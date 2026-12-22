@@ -1,5 +1,22 @@
 # Test preservation and quality gates
 
+## CI finalization timing
+
+R21 records fixed-label `GZ_CI_STAGE_TIMING` JSON lines in existing verifier logs.
+Use them to distinguish input authentication, object decoding and validation,
+RAW merging, coverage exports and audit work. Selected archive counts describe
+the actual deduplicated workload; R19/R20 selected only shard 0 per profile.
+Nested stages overlap, so do not sum every line as total wall time. Workflow
+downloads and artifact uploads remain separate job-step timings.
+
+These records are diagnostic observations, not qualification receipts or passing
+tests. `returned` means the timed block returned; `raised` means it propagated an
+exception. A nonzero child result still fails at its existing acceptance check,
+even if its invocation returned normally. No timing value replaces an
+identity, provenance, coverage, resource, deadline or cleanup check. Compare full
+cycle time as well as individual stages, and do not infer a controlled speedup
+from different hosted runners. See [the R21 contract](R21_AGGREGATION_TIMING.md).
+
 ## Verification duration and unchanged evidence
 
 For current delivery, 45 minutes is a performance goal, not a total stop deadline

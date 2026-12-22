@@ -1871,6 +1871,50 @@ SHARD_ARCHIVE_BYTES = 8 * 1024**3
 
 
 
+# Observational markers in the existing guardian stdout, never qualification data.
+CI_TIMING_STAGES = frozenset((
+    "shard_authentication", "execution_graph_validation", "selected_object_decode",
+    "object_archive_authentication", "object_decompression", "object_extraction",
+    "decoded_object_validation", "raw_merge", "json_export", "lcov_export",
+    "production_audit", "strict_coverage_validation", "object_evidence_hashing",
+))
+
+
+@contextmanager
+def ci_stage_timing(stage, *, profile=None, selected_owners=None, enabled=True):
+    if not enabled:
+        yield
+        return
+    if (stage not in CI_TIMING_STAGES or profile not in (None, "headless", "renderer")
+            or (selected_owners is not None and
+                (type(selected_owners) is not int or not 1 <= selected_owners <= CI_SHARD_COUNT))):
+        raise ValueError("invalid fixed CI timing label")
+    try:
+        started = time.monotonic()
+    except Exception:
+        started = None
+    returned = False
+    try:
+        yield
+        returned = True
+    finally:
+        # Timing is best-effort observation. A faulty clock or log stream must
+        # never replace the operation's return value or original exception.
+        try:
+            finished = time.monotonic()
+            if (type(started) in (int, float) and type(finished) in (int, float)
+                    and 0 <= finished-started < float("inf")):
+                record = dict(stage=stage, elapsed_seconds=finished-started,
+                              outcome="returned" if returned else "raised")
+                if profile is not None:
+                    record["profile"] = profile
+                if selected_owners is not None:
+                    record["selected_owners"] = selected_owners
+                print("GZ_CI_STAGE_TIMING " + json.dumps(record, separators=(",", ":")), flush=True)
+        except Exception:
+            pass
+
+
 def ci_object_guard(path):
     profile_process.remaining_budget(os.environ,10)
     if shutil.disk_usage(Path(path).parent).free < 8*1024**3:
@@ -2280,13 +2324,15 @@ def finish_profile_coverage(name, crates, command, directory, changed, llvm, ver
     if any("\n" in str(path) or "\r" in str(path) for path in raw):
         raise ValueError(f"{name}: coverage input path cannot be represented in an LLVM file list")
     raw_inputs.write_text("".join(f"{path}\n" for path in raw))
-    run([str(llvm / "llvm-profdata"), "merge", "-sparse", "--failure-mode=any",
-         "--input-files=" + str(raw_inputs), "-o", str(merged)])
+    with ci_stage_timing("raw_merge", profile=name, enabled=coverage_objects is not None):
+        run([str(llvm / "llvm-profdata"), "merge", "-sparse", "--failure-mode=any",
+             "--input-files=" + str(raw_inputs), "-o", str(merged)])
     export = [str(llvm / "llvm-cov"), "export", "--fatal-warnings", "-instr-profile=" + str(merged)]
     for binary in dict.fromkeys(objects):
         export += ["-object", str(coverage_objects[binary]) if coverage_objects is not None else binary]
-    with (directory / "proto-coverage.json").open("w") as output:
-        run(export, stdout=output)
+    with ci_stage_timing("json_export", profile=name, enabled=coverage_objects is not None):
+        with (directory / "proto-coverage.json").open("w") as output:
+            run(export, stdout=output)
     unfiltered = json.loads((directory / "proto-coverage.json").read_text())
     if name == "headless":
         claimed_gpu = {ROOT / module for proof in module_proof.values() for module in proof["modules"]}
@@ -2295,7 +2341,8 @@ def finish_profile_coverage(name, crates, command, directory, changed, llvm, ver
             raise ValueError(f"headless binary instruments renderer-owned modules: {sorted(overlap)}")
     if proto_proof is not None:
         proto_inputs.generated_report(unfiltered, proto_evidence)
-    lcov = run([*export, "-format=lcov"], capture_output=True).stdout.decode("utf-8")
+    with ci_stage_timing("lcov_export", profile=name, enabled=coverage_objects is not None):
+        lcov = run([*export, "-format=lcov"], capture_output=True).stdout.decode("utf-8")
     (directory / "coverage-unfiltered.lcov").write_text(lcov)
     report, lcov = owned_coverage(unfiltered, lcov, crates)
     del unfiltered
@@ -2334,28 +2381,31 @@ def finish_profile_coverage(name, crates, command, directory, changed, llvm, ver
                      "changed": {path: sorted(changed[path]) for path in files if path in changed}}
         selection_file = directory / "production-selection.json"
         selection_file.write_text(json.dumps(selection) + "\n")
-        with (directory / "production-coverage.json").open("w") as output, (directory / "production-check.log").open("w") as errors:
-            production_check = profile_process.call([
-                str(production_auditor), "--check", "--current", str(ROOT), name,
-                str(directory / "proto-coverage.json"), str(directory / "coverage.json"),
-                str(directory / "coverage.lcov"), str(selection_file),
-            ], cwd=ROOT, stdout=output, stderr=errors)
+        with ci_stage_timing("production_audit", profile=name, enabled=coverage_objects is not None):
+            with (directory / "production-coverage.json").open("w") as output, (directory / "production-check.log").open("w") as errors:
+                production_check = profile_process.call([
+                    str(production_auditor), "--check", "--current", str(ROOT), name,
+                    str(directory / "proto-coverage.json"), str(directory / "coverage.json"),
+                    str(directory / "coverage.lcov"), str(selection_file),
+                ], cwd=ROOT, stdout=output, stderr=errors)
         if production_check.returncode:
             print((directory / "production-check.log").read_text(), file=sys.stderr)
-    summary = check_coverage(report, crates, zero_executable)
-    counts = {Path(file["filename"]).resolve(): file["summary"]["lines"]["count"]
-              for data in report["data"] for file in data["files"]}
-    changed_totals = check_changed_coverage(lcov, changed, crates, counts, zero_executable)
+    with ci_stage_timing("strict_coverage_validation", profile=name, enabled=coverage_objects is not None):
+        summary = check_coverage(report, crates, zero_executable)
+        counts = {Path(file["filename"]).resolve(): file["summary"]["lines"]["count"]
+                  for data in report["data"] for file in data["files"]}
+        changed_totals = check_changed_coverage(lcov, changed, crates, counts, zero_executable)
     object_evidence = []
-    for artifact in artifacts:
-        path = Path(artifact["executable"])
-        measured_path = coverage_objects[str(path)] if coverage_objects is not None else path
-        with measured_path.open("rb") as executable:
-            digest = hashlib.file_digest(executable, "sha256").hexdigest()
-        object_evidence.append({"path": str(path), "sha256": digest,
-                                "package_id": artifact.get("package_id"),
-                                "target": artifact.get("target"), "profile": artifact.get("profile"),
-                                "features": artifact.get("features", [])})
+    with ci_stage_timing("object_evidence_hashing", profile=name, enabled=coverage_objects is not None):
+        for artifact in artifacts:
+            path = Path(artifact["executable"])
+            measured_path = coverage_objects[str(path)] if coverage_objects is not None else path
+            with measured_path.open("rb") as executable:
+                digest = hashlib.file_digest(executable, "sha256").hexdigest()
+            object_evidence.append({"path": str(path), "sha256": digest,
+                                    "package_id": artifact.get("package_id"),
+                                    "target": artifact.get("target"), "profile": artifact.get("profile"),
+                                    "features": artifact.get("features", [])})
     evidence = {"profile": name, "rustc": version, "coverage": summary,
                 "changed_lines": changed_totals, "sources": source_hashes,
                 "zero_executable_sources": {str(path.relative_to(ROOT)): {
@@ -2886,12 +2936,13 @@ class CiTarReader:
     def tell(self):return self.stream.tell()
 
 def ci_unpack_objects(directory, payload, work):
-    bundle=payload["object_bundle"];archive=directory/bundle["file"]
-    if (bundle["file"]!="objects.tar.zst" or archive.is_symlink()or not archive.is_file()
-            or type(bundle.get("bytes"))is not int or not 0<archive.stat().st_size==bundle["bytes"]<=SHARD_ARCHIVE_BYTES):
-        raise ValueError("CI object archive identity differs")
-    digest=ci_stream_digest(archive)
-    if digest!=bundle["sha256"]:raise ValueError("CI object archive digest differs")
+    with ci_stage_timing("object_archive_authentication"):
+        bundle=payload["object_bundle"];archive=directory/bundle["file"]
+        if (bundle["file"]!="objects.tar.zst" or archive.is_symlink()or not archive.is_file()
+                or type(bundle.get("bytes"))is not int or not 0<archive.stat().st_size==bundle["bytes"]<=SHARD_ARCHIVE_BYTES):
+            raise ValueError("CI object archive identity differs")
+        digest=ci_stream_digest(archive)
+        if digest!=bundle["sha256"]:raise ValueError("CI object archive digest differs")
     cards=bundle["objects"]
     if (len(cards)>SHARD_OBJECT_LIMIT or len({card["member"]for card in cards})!=len(cards)
             or len({card["path"]for card in cards})!=len(cards) or sum(card["bytes"]for card in cards)>SHARD_OBJECT_BYTES
@@ -2901,25 +2952,28 @@ def ci_unpack_objects(directory, payload, work):
     if shutil.disk_usage(work).free < 2*sum(card["bytes"]for card in cards)+8*1024**3+8*1024**2:
         raise ValueError("CI object expansion initial SSD allocation is insufficient")
     expanded=work/"objects.tar"
-    result=profile_process.run(["prlimit","--fsize="+str(expanded_limit),"zstd","-d","-f",str(archive),"-o",str(expanded)],
-        cwd=work,env=dict(os.environ),directory=work,label="object-expand",timeout=180,output_limit=1024**2)
-    result.check_returncode();selected={card["member"]:card for card in cards};mapping={};seen=set()
-    with expanded.open("rb")as descriptor,tarfile.open(fileobj=CiTarReader(descriptor),mode="r:")as source:
-        for member in source:
-            if (member.name not in selected or member.name in seen or not member.isreg()or member.sparse is not None or stat.S_IMODE(member.mode)!=0o500
-                    or set(member.pax_headers)-{"mtime","atime","ctime"}
-                    or sum(len(str(value))for value in member.pax_headers.values())>4096
-                    or member.size!=selected[member.name]["bytes"]):
-                raise ValueError("CI unsafe or extra object archive member")
-            card=selected[member.name];target=work/member.name;digest=hashlib.sha256()
-            with source.extractfile(member)as reader,target.open("xb")as writer:
-                for block in iter(lambda:reader.read(1024**2),b""):
-                    writer.write(block);digest.update(block);ci_object_guard(target)
-            target.chmod(0o500)
-            if digest.hexdigest()!=card["sha256"]or shard_object_card(target)!=dict(path=str(target),sha256=card["sha256"],bytes=card["bytes"]):
-                raise ValueError("CI relocated object differs")
-            seen.add(member.name);mapping[card["path"]]=target
-    if seen!=set(selected):raise ValueError("CI object archive omitted a member")
+    with ci_stage_timing("object_decompression"):
+        result=profile_process.run(["prlimit","--fsize="+str(expanded_limit),"zstd","-d","-f",str(archive),"-o",str(expanded)],
+            cwd=work,env=dict(os.environ),directory=work,label="object-expand",timeout=180,output_limit=1024**2)
+        result.check_returncode()
+    selected={card["member"]:card for card in cards};mapping={};seen=set()
+    with ci_stage_timing("object_extraction"):
+        with expanded.open("rb")as descriptor,tarfile.open(fileobj=CiTarReader(descriptor),mode="r:")as source:
+            for member in source:
+                if (member.name not in selected or member.name in seen or not member.isreg()or member.sparse is not None or stat.S_IMODE(member.mode)!=0o500
+                        or set(member.pax_headers)-{"mtime","atime","ctime"}
+                        or sum(len(str(value))for value in member.pax_headers.values())>4096
+                        or member.size!=selected[member.name]["bytes"]):
+                    raise ValueError("CI unsafe or extra object archive member")
+                card=selected[member.name];target=work/member.name;digest=hashlib.sha256()
+                with source.extractfile(member)as reader,target.open("xb")as writer:
+                    for block in iter(lambda:reader.read(1024**2),b""):
+                        writer.write(block);digest.update(block);ci_object_guard(target)
+                target.chmod(0o500)
+                if digest.hexdigest()!=card["sha256"]or shard_object_card(target)!=dict(path=str(target),sha256=card["sha256"],bytes=card["bytes"]):
+                    raise ValueError("CI relocated object differs")
+                seen.add(member.name);mapping[card["path"]]=target
+        if seen!=set(selected):raise ValueError("CI object archive omitted a member")
     return mapping
 
 
@@ -3059,9 +3113,10 @@ def ci_selected_object_mapping(directories, payloads, owners, selected_objects):
     from contextlib import ExitStack
     with ExitStack() as stack:
         mappings = {}
-        for shard in sorted(set(owners.values()) | {0}):
-            temporary = stack.enter_context(ci_object_directory("gz-ci-export-"))
-            mappings[shard] = ci_unpack_objects(directories[shard], payloads[shard], temporary)
+        with ci_stage_timing("selected_object_decode", selected_owners=len(set(owners.values()) | {0})):
+            for shard in sorted(set(owners.values()) | {0}):
+                temporary = stack.enter_context(ci_object_directory("gz-ci-export-"))
+                mappings[shard] = ci_unpack_objects(directories[shard], payloads[shard], temporary)
         mapping = dict(mappings[0])
         for row in selected_objects:
             mapping[row["path"]] = mappings[owners[row["path"]]][row["original_path"]]
@@ -3112,50 +3167,52 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
     indexes={};reports={};zeros={};provenance={}
     for name in names:
         directories=[];payloads=[];profile_indexes=[];file_maps={};profile_out=out/run_name/name;profile_out.mkdir(parents=True)
-        for shard in range(CI_SHARD_COUNT):
-            origin=ci_execution_shard_origin(name,shard,proof,
-                dict(source=identity,run=input_run_name,inputs=expected_inputs,changed=changed),
-                dict(source=current_identity,run=run_name,inputs=current_inputs,changed=current_changed))
-            base=inputs/name/f'shard{shard}'/"coverage";index_path=base/"profile-index.json"
-            original=index_path.read_bytes();index=ci_read_json(index_path)
-            if (hashlib.sha256(original).hexdigest()!=proof["index_sha256"][name][str(shard)]
-                    or index.get("ci_source")!=origin["source"] or index.get("run")!=origin["run"] or index.get("profiles")!=[name]
-                    or index.get("rustc")!=compiler or index.get("sources")!=expected_sources or index.get("inputs")!=origin["inputs"]
-                    or index.get("changed")!={path:sorted(lines)for path,lines in origin["changed"].items()}
-                    or index.get("profile_contracts")!=ci_profile_contracts({name:plan[name]})
-                    or index.get("interoperability")!="wire-protocol"or index.get("source_distribution")!="local-physics"
-                    or index.get(name+"_test_groups")!=list(HEADLESS_TEST_GROUPS)or index.get("ci_shard_complete")is not True
-                    or index.get("ci_component_complete")is not False
-                    or any(type(index.get("ci_shard",{}).get(key))is not int for key in("index","count"))
-                    or index.get("ci_shard")!=dict(index=shard,count=CI_SHARD_COUNT,state="provisional_execution_only")
-                    or ci_artifact_manifest(base)!=index.get("artifact_files")):
-                raise ValueError("CI provisional shard identity or complete artifact bytes differ")
-            directory=base/origin["run"]/name;payload=ci_read_json(directory/"shard-execution.json")
-            if (payload.get("state")!="CI_PROFILE_EXECUTION_SHARD_COMPLETE"or payload.get("provisional")is not True
-                    or payload.get("qualified")is not False or payload.get("accepted")is not False
-                    or any(type(payload.get(key))is not int for key in("shard","shard_count","auxiliary_owner"))
-                    or(payload.get("shard"),payload.get("shard_count"),payload.get("auxiliary_owner"))!=(shard,CI_SHARD_COUNT,0)
-                    or payload.get("test_profile")!=test_profile_policy()or payload.get("rustc")!=compiler
-                    or payload.get("sources")!={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()for paths in plan[name][0].values()for p in paths}
-                    or payload.get("groups_sha256")!=hashlib.sha256((directory/(name+"-test-groups.json")).read_bytes()).hexdigest()):
-                raise ValueError("CI execution-only shard did not close current Source/roster")
-            directories.append(directory);payloads.append(payload);profile_indexes.append(index);file_maps[str(shard)]={}
-            original_out=profile_out/"ci-shards"/f'shard{shard}';original_out.mkdir(parents=True)
-            for relative,card in index["artifact_files"].items():
-                source=base/relative
-                if source.is_relative_to(directory)and source.name!="objects.tar.zst":
-                    local=source.relative_to(directory)
-                    if source.is_relative_to(directory/"raw"):
-                        continue
-                    if re.fullmatch(r'tests-(cli|primary|scene)-[0-9]+\.(stdout|stderr)',source.name):
-                        file_maps[str(shard)][local.as_posix()]=local.as_posix();continue
-                    if shard==0 and (any(part.endswith("-discovery-raw")for part in local.parts)or source.name=="pressure-prepared"):
-                        file_maps[str(shard)][local.as_posix()]=local.as_posix();continue
-                    target=original_out/local;ci_copy_file(source,target,card)
-                    file_maps[str(shard)][local.as_posix()]=target.relative_to(profile_out).as_posix()
-            (original_out/"profile-index.json").write_bytes(original)
-        selected_objects,object_owners=ci_execution_object_selection(payloads,
-            [ci_read_json(directory/(name+"-test-groups.json"),TEST_GROUP_PLAN_LIMIT) for directory in directories])
+        with ci_stage_timing("shard_authentication", profile=name):
+            for shard in range(CI_SHARD_COUNT):
+                origin=ci_execution_shard_origin(name,shard,proof,
+                    dict(source=identity,run=input_run_name,inputs=expected_inputs,changed=changed),
+                    dict(source=current_identity,run=run_name,inputs=current_inputs,changed=current_changed))
+                base=inputs/name/f'shard{shard}'/"coverage";index_path=base/"profile-index.json"
+                original=index_path.read_bytes();index=ci_read_json(index_path)
+                if (hashlib.sha256(original).hexdigest()!=proof["index_sha256"][name][str(shard)]
+                        or index.get("ci_source")!=origin["source"] or index.get("run")!=origin["run"] or index.get("profiles")!=[name]
+                        or index.get("rustc")!=compiler or index.get("sources")!=expected_sources or index.get("inputs")!=origin["inputs"]
+                        or index.get("changed")!={path:sorted(lines)for path,lines in origin["changed"].items()}
+                        or index.get("profile_contracts")!=ci_profile_contracts({name:plan[name]})
+                        or index.get("interoperability")!="wire-protocol"or index.get("source_distribution")!="local-physics"
+                        or index.get(name+"_test_groups")!=list(HEADLESS_TEST_GROUPS)or index.get("ci_shard_complete")is not True
+                        or index.get("ci_component_complete")is not False
+                        or any(type(index.get("ci_shard",{}).get(key))is not int for key in("index","count"))
+                        or index.get("ci_shard")!=dict(index=shard,count=CI_SHARD_COUNT,state="provisional_execution_only")
+                        or ci_artifact_manifest(base)!=index.get("artifact_files")):
+                    raise ValueError("CI provisional shard identity or complete artifact bytes differ")
+                directory=base/origin["run"]/name;payload=ci_read_json(directory/"shard-execution.json")
+                if (payload.get("state")!="CI_PROFILE_EXECUTION_SHARD_COMPLETE"or payload.get("provisional")is not True
+                        or payload.get("qualified")is not False or payload.get("accepted")is not False
+                        or any(type(payload.get(key))is not int for key in("shard","shard_count","auxiliary_owner"))
+                        or(payload.get("shard"),payload.get("shard_count"),payload.get("auxiliary_owner"))!=(shard,CI_SHARD_COUNT,0)
+                        or payload.get("test_profile")!=test_profile_policy()or payload.get("rustc")!=compiler
+                        or payload.get("sources")!={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()for paths in plan[name][0].values()for p in paths}
+                        or payload.get("groups_sha256")!=hashlib.sha256((directory/(name+"-test-groups.json")).read_bytes()).hexdigest()):
+                    raise ValueError("CI execution-only shard did not close current Source/roster")
+                directories.append(directory);payloads.append(payload);profile_indexes.append(index);file_maps[str(shard)]={}
+                original_out=profile_out/"ci-shards"/f'shard{shard}';original_out.mkdir(parents=True)
+                for relative,card in index["artifact_files"].items():
+                    source=base/relative
+                    if source.is_relative_to(directory)and source.name!="objects.tar.zst":
+                        local=source.relative_to(directory)
+                        if source.is_relative_to(directory/"raw"):
+                            continue
+                        if re.fullmatch(r'tests-(cli|primary|scene)-[0-9]+\.(stdout|stderr)',source.name):
+                            file_maps[str(shard)][local.as_posix()]=local.as_posix();continue
+                        if shard==0 and (any(part.endswith("-discovery-raw")for part in local.parts)or source.name=="pressure-prepared"):
+                            file_maps[str(shard)][local.as_posix()]=local.as_posix();continue
+                        target=original_out/local;ci_copy_file(source,target,card)
+                        file_maps[str(shard)][local.as_posix()]=target.relative_to(profile_out).as_posix()
+                (original_out/"profile-index.json").write_bytes(original)
+        with ci_stage_timing("execution_graph_validation", profile=name):
+            selected_objects,object_owners=ci_execution_object_selection(payloads,
+                [ci_read_json(directory/(name+"-test-groups.json"),TEST_GROUP_PLAN_LIMIT) for directory in directories])
         # Canonical auxiliary/build/discovery originals come from their declared owner.
         for source in directories[0].rglob("*"):
             if source.is_file()and source.name not in("objects.tar.zst","shard-execution.json",name+"-test-groups.json","test-output.log","tests.stdout","tests.stderr")and not source.is_relative_to(directories[0]/"raw")and not re.fullmatch(r'tests-(cli|primary|scene)(?:-[0-9]+)?\.(stdout|stderr)',source.name):
@@ -3173,8 +3230,9 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
         final=payloads[0]["finalization"]
         if not isinstance(final,dict):raise ValueError("CI auxiliary leader did not complete")
         with ci_selected_object_mapping(directories,payloads,object_owners,selected_objects) as mapping:
-            if any(shard_object_card(mapping[row["path"]])!=dict(path=str(mapping[row["path"]]),sha256=row["sha256"],bytes=row["bytes"])for row in selected_objects):
-                raise ValueError("CI object transport does not cover execution graph")
+            with ci_stage_timing("decoded_object_validation", profile=name):
+                if any(shard_object_card(mapping[row["path"]])!=dict(path=str(mapping[row["path"]]),sha256=row["sha256"],bytes=row["bytes"])for row in selected_objects):
+                    raise ValueError("CI object transport does not cover execution graph")
             artifacts=[dict(executable=row["path"],package_id=row["package_id"],target=row["target"],profile=row["profile"],features=row["features"])for row in selected_objects]
             reports[name],zeros[name]=finish_profile_coverage(name,plan[name][0],plan[name][1],profile_out,changed,llvm,compiler,
                 [row["path"]for row in selected_objects],artifacts,payloads[0]["gpu_module_ownership"],final["early"],
@@ -4174,6 +4232,27 @@ def staged_reuse_tree(tree):
 
 def staged_reuse_policy(baseline, current):
     """Authenticate the reviewed tooling correction; all other gates stay identical."""
+    # R21 observation-only projection: authenticate each complete instrumented
+    # kernel before unwrapping, then require the exact original AST afterward.
+    # The historical reviewed kernel hashes below remain unchanged.
+    timing_functions = {'finish_profile_coverage': ('efb35695ed934a93732e65d72d354fe0479b03cc3aa212a58881c70e51e7059c', 'e8f86e8882396b013f833f4182b29c21722a5f729f86f26b78cebf3348304fe7'), 'ci_unpack_objects': ('0362372c1aa029e86213f7a5b34da4d1704073bb8ce5989edfcfec034d6eae4d', '95b0f9f34f3c2a22b8cb3e8f3ee6cda86cc0832e2fb3363d2ad0c4b41d5396fa'), 'ci_selected_object_mapping': ('d874926141397dc884c0838049d22a185d1704488fed72c3a27cf0007096396f', '141965b43e27abcd9416c91b3f4176ee0999a1205f9c12697ce798ad01f2db51'), 'aggregate_ci_execution_shards': ('4b5818e027b680c090eb447b04060f69ae8828bea3af817dce452ab76ad81cc5', 'fc090ac841bd6f0a6191c159e9cc00068f61f2957445a9c33d88df8032bb9401')}
+    timing_support = {'ci_stage_timing': '9c2c4dbca3a6d7a695ce48de70e12fe70ee9f2f66d38096ba1b15730ccd22069', 'CI_TIMING_STAGES': '9a6b639b4265ea277f06ef77d3bc40435c8c819f66cd55de2f64d7ad6619ca01'}
+    def untimed(node):
+        before, after = timing_functions[node.name]
+        if hashlib.sha256(ast.dump(node).encode()).hexdigest() != after:
+            return node, False  # Historical/unrecognized bodies face the old gates.
+        class RemoveTiming(ast.NodeTransformer):
+            def visit_With(self, value):
+                value = self.generic_visit(value)
+                if (len(value.items) == 1 and isinstance(value.items[0].context_expr, ast.Call)
+                        and isinstance(value.items[0].context_expr.func, ast.Name)
+                        and value.items[0].context_expr.func.id == 'ci_stage_timing'):
+                    return value.body
+                return value
+        restored = RemoveTiming().visit(copy.deepcopy(node))
+        if hashlib.sha256(ast.dump(restored).encode()).hexdigest() != before:
+            raise ValueError('reviewed timing projection changed a verification gate')
+        return restored, True
     reviewed_functions = {
         'write_execution_shard': ('e8f075ef6a0402f528a7fef0d8dc404ad01730a2aea6baf10cf4bfdc7e690e1a', 'bf2402e53cca62a78c99f156777a0beb9adac4265d4e3772b99676cce85dd552'),
         'ci_join_execution_groups': ('0df02d4db5871acce1cffed6246d8ffc9f28bb6758ee799b2b1e63d9f11a0681', '856db2cc32a7da8c7a750f73d6d4c825b51b58edab48c3ac70943fceb8ff363a'),
@@ -4248,7 +4327,23 @@ def staged_reuse_policy(baseline, current):
         return Restore().visit(node)
     def normalize(raw, *, selected):
         result, names, imports, dispatched, reviewed = [], [], 0, False, set()
+        timing_nodes, timing_kernels, timing_seen = set(), set(), set()
         for node in ast.parse(raw).body:
+            name = (node.name if isinstance(node, ast.FunctionDef) else
+                    node.targets[0].id if isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) else None)
+            if name in timing_support:
+                if name in timing_nodes or hashlib.sha256(ast.dump(node).encode()).hexdigest() != timing_support[name]:
+                    raise ValueError('reviewed timing helper Source differs')
+                timing_nodes.add(name)
+                continue
+            if isinstance(node, ast.FunctionDef) and node.name in timing_functions:
+                if node.name in timing_seen:
+                    raise ValueError('duplicate reviewed timing kernel')
+                timing_seen.add(node.name)
+                node, projected = untimed(node)
+                if projected:
+                    timing_kernels.add(node.name)
             if isinstance(node, ast.FunctionDef) and node.name in reviewed_functions:
                 old, new = reviewed_functions[node.name]
                 digest = hashlib.sha256(ast.dump(node).encode()).hexdigest()
@@ -4270,6 +4365,9 @@ def staged_reuse_policy(baseline, current):
                 elif selected:
                     raise ValueError('staged reuse dispatch differs')
             result.append(recovery(node) if isinstance(node, ast.FunctionDef) else node)
+        if ((selected or timing_nodes or timing_kernels)
+                and (timing_nodes != set(timing_support) or timing_kernels != set(timing_functions))):
+            raise ValueError('reviewed timing projection roster differs')
         if (len(names) != len(set(names)) or imports > 1
                 or (selected and (set(names) != helpers or imports != 1 or not dispatched
                     or reviewed != set(reviewed_functions)))

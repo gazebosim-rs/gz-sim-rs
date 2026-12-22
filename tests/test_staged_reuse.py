@@ -356,6 +356,47 @@ class StagedReuse(unittest.TestCase):
             with self.subTest(before=before):
                 self.assertIn(before,current)
                 with self.assertRaises(ValueError):self.verify.staged_reuse_policy(old,current.replace(before,after,1))
+        # These invoke the AST policy directly: an enclosing verifier file hash
+        # cannot exempt altered timing helpers or the gates inside their spans.
+        for defect in ('helper_semantics', 'roster_semantics', 'wrapped_gate', 'missing_helper', 'missing_roster',
+                       'duplicate_helper', 'duplicate_roster', 'duplicate_kernel',
+                       'missing_wrapper', 'unknown_wrapper'):
+            with self.subTest(timing_defect=defect):
+                candidate = ast.parse(current)
+                helper = next(node for node in candidate.body if isinstance(node, ast.FunctionDef)
+                              and node.name == 'ci_stage_timing')
+                roster = next(node for node in candidate.body if isinstance(node, ast.Assign)
+                              and any(isinstance(target, ast.Name) and target.id == 'CI_TIMING_STAGES'
+                                      for target in node.targets))
+                kernel = next(node for node in candidate.body if isinstance(node, ast.FunctionDef)
+                              and node.name == 'finish_profile_coverage')
+                wrapper = next(node for node in kernel.body if isinstance(node, ast.With)
+                               and isinstance(node.items[0].context_expr, ast.Call)
+                               and isinstance(node.items[0].context_expr.func, ast.Name)
+                               and node.items[0].context_expr.func.id == 'ci_stage_timing')
+                if defect == 'helper_semantics':
+                    returned = next(node for node in ast.walk(helper) if isinstance(node, ast.Constant)
+                                    and node.value == 'returned')
+                    returned.value = 'qualified'
+                elif defect == 'roster_semantics':
+                    label = next(node for node in ast.walk(roster) if isinstance(node, ast.Constant)
+                                 and node.value == 'raw_merge')
+                    label.value = 'unreviewed_stage'
+                elif defect == 'wrapped_gate':
+                    gate = next(node for node in ast.walk(kernel) if isinstance(node, ast.Call)
+                                and isinstance(node.func, ast.Name) and node.func.id == 'check_coverage')
+                    gate.func.id = 'bypass_coverage'
+                elif defect == 'missing_helper': candidate.body.remove(helper)
+                elif defect == 'missing_roster': candidate.body.remove(roster)
+                elif defect == 'duplicate_helper': candidate.body.append(helper)
+                elif defect == 'duplicate_roster': candidate.body.append(roster)
+                elif defect == 'duplicate_kernel': candidate.body.append(kernel)
+                elif defect == 'missing_wrapper':
+                    index = kernel.body.index(wrapper)
+                    kernel.body[index:index+1] = wrapper.body
+                else: wrapper.items[0].context_expr.func.id = 'unreviewed_timer'
+                with self.assertRaises(ValueError):
+                    self.verify.staged_reuse_policy(old, ast.unparse(candidate))
 
     def test_actual_export_executes_fresh_python_and_retains_only_explicit_references(self):
         original = (self.packet/'original.profraw').read_bytes()

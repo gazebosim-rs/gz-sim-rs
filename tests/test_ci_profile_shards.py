@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -879,12 +880,20 @@ class CiExecutionObjectOwnership(unittest.TestCase):
         directories = [Path(f"/shard{index}") for index in range(4)]
         def unpack(directory, payload, temporary):
             return {row["path"]: directory / str(index) for index, row in enumerate(payload["object_bundle"]["objects"])}
-        with patch.object(verify, "ci_object_directory", side_effect=lambda prefix: nullcontext(Path("/unpack"))), \
-                patch.object(verify, "ci_unpack_objects", side_effect=unpack):
+        output = io.StringIO()
+        with redirect_stdout(output), \
+                patch.object(verify, "ci_object_directory", side_effect=lambda prefix: nullcontext(Path("/unpack"))), \
+                patch.object(verify, "ci_unpack_objects", side_effect=unpack) as decoder:
             with verify.ci_selected_object_mapping(directories, payloads, owners, selected) as mapping:
                 gpu = [row for row in selected if row["original_path"] == "/gpu-test"]
                 self.assertEqual(len(gpu), 2)
                 self.assertEqual({mapping[row["path"]] for row in gpu}, {Path("/shard0/1"), Path("/shard3/0")})
+        self.assertEqual([call.args[0] for call in decoder.call_args_list], [directories[0], directories[3]])
+        records = CiStageTiming.markers(output)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["stage"], "selected_object_decode")
+        self.assertEqual(records[0]["selected_owners"], 2)
+        self.assertEqual(records[0]["outcome"], "returned")
 
     def test_export_alias_cannot_shadow_a_real_compiler_object(self):
         payloads, plans = self.fixture()
@@ -1024,6 +1033,204 @@ class CiRecoveryProjection(unittest.TestCase):
         with patch.object(verify, "run") as command:
             self.assertIsNone(verify.ci_recovery_projection({}, {"commit": "a"*40}, {}))
         command.assert_not_called()
+
+
+class CiStageTiming(unittest.TestCase):
+    @staticmethod
+    def markers(output):
+        return [json.loads(line.removeprefix("GZ_CI_STAGE_TIMING "))
+                for line in output.getvalue().splitlines() if line.startswith("GZ_CI_STAGE_TIMING ")]
+
+    def test_fixed_stage_timings_preserve_success_failure_and_do_not_log_exception_details(self):
+        sentinel = object()
+        for failure in (None, ValueError("secret URL/token/body"), KeyboardInterrupt("private detail")):
+            with self.subTest(failure=type(failure).__name__):
+                output = io.StringIO()
+                with redirect_stdout(output), patch.object(verify.time, "monotonic", side_effect=[20.0, 23.25]):
+                    def operation():
+                        with verify.ci_stage_timing("raw_merge", profile="headless"):
+                            if failure is not None:
+                                raise failure
+                            return sentinel
+                    if failure is None:
+                        self.assertIs(operation(), sentinel)
+                    else:
+                        with self.assertRaises(type(failure)) as raised:
+                            operation()
+                        self.assertIs(raised.exception, failure)
+                self.assertEqual(self.markers(output), [dict(stage="raw_merge", profile="headless",
+                    elapsed_seconds=3.25, outcome="returned" if failure is None else "raised")])
+                self.assertNotIn("secret", output.getvalue())
+                self.assertNotIn("private", output.getvalue())
+
+    def test_timing_opt_out_and_broken_output_preserve_operation_semantics(self):
+        output = io.StringIO()
+        with redirect_stdout(output), patch.object(verify.time, "monotonic") as clock:
+            with verify.ci_stage_timing("raw_merge", enabled=False):
+                pass
+            clock.assert_not_called()
+        self.assertEqual(output.getvalue(), "")
+        class BrokenOutput:
+            def write(self, value):
+                raise OSError("private sink detail")
+            def flush(self):
+                raise OSError("private sink detail")
+        for failure in (None, RuntimeError("original failure")):
+            with self.subTest(failure=failure), redirect_stdout(BrokenOutput()):
+                if failure is None:
+                    with verify.ci_stage_timing("decoded_object_validation"):
+                        pass
+                else:
+                    with self.assertRaises(RuntimeError) as raised:
+                        with verify.ci_stage_timing("decoded_object_validation"):
+                            raise failure
+                    self.assertIs(raised.exception, failure)
+
+        for readings in ([OSError("private clock"), 20], [20, OSError("private clock")],
+                         [20, 19], [20, float("nan")], [20, float("inf")], [None, 20]):
+            for failure in (None, RuntimeError("original operation")):
+                output = io.StringIO()
+                with self.subTest(readings=readings, failure=failure), redirect_stdout(output), \
+                        patch.object(verify.time, "monotonic", side_effect=readings):
+                    if failure is None:
+                        with verify.ci_stage_timing("raw_merge"):
+                            pass
+                    else:
+                        with self.assertRaises(RuntimeError) as raised:
+                            with verify.ci_stage_timing("raw_merge"):
+                                raise failure
+                        self.assertIs(raised.exception, failure)
+                self.assertEqual(output.getvalue(), "")
+
+    def test_timing_rejects_arbitrary_labels_profiles_and_unbounded_owner_counts(self):
+        for kwargs in (dict(stage="https://secret.invalid/token"),
+                       dict(stage="raw_merge", profile="secret"),
+                       dict(stage="selected_object_decode", selected_owners=True),
+                       dict(stage="selected_object_decode", selected_owners=-1),
+                       dict(stage="selected_object_decode", selected_owners=5)):
+            output = io.StringIO()
+            with self.subTest(kwargs=kwargs), redirect_stdout(output), self.assertRaises(ValueError):
+                with verify.ci_stage_timing(**kwargs):
+                    self.fail("invalid timing metadata admitted the operation")
+            self.assertEqual(output.getvalue(), "")
+
+    def test_coverage_markers_enclose_actual_commands_without_claiming_audit_acceptance(self):
+        for defect in (None, "merge", "json", "lcov", "audit", "audit_nonzero", "coverage", "local"):
+            with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve(); (root / "raw").mkdir()
+                (root / "raw/input.profraw").write_bytes(b"original RAW")
+                source = root / "src/lib.rs"; source.parent.mkdir(); source.write_text("fn f() {}")
+                binary = root / "controlled.elf"; binary.write_bytes(b"\x7fELForiginal coverage object")
+                report = {"data": [{"files": [{"filename": str(source), "summary": {"lines": {"count": 1}}}]}]}
+                output = io.StringIO(); elapsed = [0.0]; observed = []
+                original = RuntimeError("private command detail")
+                def command(argv, **kwargs):
+                    label = "merge" if "merge" in argv else "lcov" if "-format=lcov" in argv else "json"
+                    # Each previous operation has already emitted its own completed marker;
+                    # the current marker cannot be emitted before its command returns.
+                    self.assertEqual(len(self.markers(output)), 0 if defect == "local" else len(observed))
+                    observed.append(label); elapsed[0] += 2
+                    if label == defect: raise original
+                    if label == "json": kwargs["stdout"].write(json.dumps(report))
+                    return subprocess.CompletedProcess(argv, 0, b"SF:controlled\nDA:1,1\nend_of_record\n", b"")
+                def audit(argv, **kwargs):
+                    self.assertEqual(len(self.markers(output)), 0 if defect == "local" else 3)
+                    observed.append("audit"); elapsed[0] += 2
+                    if defect == "audit": raise original
+                    return subprocess.CompletedProcess(argv, 9 if defect == "audit_nonzero" else 0)
+                def coverage(*args):
+                    self.assertEqual(len(self.markers(output)), 0 if defect == "local" else 4)
+                    observed.append("coverage"); elapsed[0] += 3
+                    if defect == "coverage": raise original
+                    return {"workspace": {}}
+                with ExitStack() as stack:
+                    stack.enter_context(redirect_stdout(output))
+                    stack.enter_context(redirect_stderr(io.StringIO()))
+                    stack.enter_context(patch.object(verify, "ROOT", root))
+                    stack.enter_context(patch.object(verify.time, "monotonic", side_effect=lambda: elapsed[0]))
+                    stack.enter_context(patch.object(verify, "run", side_effect=command))
+                    stack.enter_context(patch.object(verify.profile_process, "call", side_effect=audit))
+                    stack.enter_context(patch.object(verify, "owned_coverage", return_value=(report, "controlled LCOV")))
+                    stack.enter_context(patch.object(verify, "check_coverage", side_effect=coverage))
+                    stack.enter_context(patch.object(verify, "check_changed_coverage", return_value={}))
+                    stack.enter_context(patch.object(verify, "check_test_artifact_profiles"))
+                    def finish():
+                        return verify.finish_profile_coverage("headless", {"fixture": {source}}, [], root,
+                            {}, root, "controlled compiler", [str(binary)], [dict(executable=str(binary))], {}, None, {}, None, None, None,
+                            None, root / "auditor", None, None,
+                            coverage_objects=None if defect == "local" else {str(binary): binary}, package_profiles={})
+                    if defect in (None, "local"):
+                        actual, zero = finish()
+                        self.assertIs(actual, report); self.assertEqual(zero, frozenset())
+                        evidence = json.loads((root / "evidence.json").read_text())
+                        self.assertEqual(evidence["objects"][0]["sha256"], hashlib.sha256(binary.read_bytes()).hexdigest())
+                    elif defect == "audit_nonzero":
+                        with self.assertRaises(subprocess.CalledProcessError) as raised: finish()
+                        self.assertEqual(raised.exception.returncode, 9)
+                    else:
+                        with self.assertRaises(RuntimeError) as raised: finish()
+                        self.assertIs(raised.exception, original)
+                labels = dict(merge="raw_merge", json="json_export", lcov="lcov_export", audit="production_audit",
+                              coverage="strict_coverage_validation")
+                records = self.markers(output)
+                if defect == "local":
+                    self.assertEqual(records, [])
+                else:
+                    expected_stages = [labels[name] for name in observed]
+                    if defect in (None, "audit_nonzero"): expected_stages += ["object_evidence_hashing"]
+                    self.assertEqual([r["stage"] for r in records], expected_stages)
+                    self.assertTrue(all(r["elapsed_seconds"] == (3.0 if r["stage"] == "strict_coverage_validation"
+                        else 0.0 if r["stage"] == "object_evidence_hashing" else 2.0)
+                        and r["profile"] == "headless" for r in records))
+                    self.assertEqual([r["outcome"] for r in records], ["returned"] * (len(records) - 1)
+                        + ["raised" if defect in ("merge", "json", "lcov", "audit", "coverage") else "returned"])
+                self.assertNotIn("private command detail", output.getvalue())
+
+    def test_real_archive_boundaries_record_digest_extraction_and_decompress_failures(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            body = b"\x7fELFtiny controlled object"
+            plain = root / "plain.tar"
+            with tarfile.open(plain, "w") as stream:
+                member = tarfile.TarInfo("object-0000.elf")
+                member.size = len(body); member.mode = 0o500
+                stream.addfile(member, io.BytesIO(body))
+            archive = root / "objects.tar.zst"; archive.write_bytes(b"controlled compressed input")
+            payload = dict(object_bundle=dict(file=archive.name, bytes=archive.stat().st_size,
+                sha256=hashlib.sha256(archive.read_bytes()).hexdigest(), objects=[dict(
+                    path="/original/object", member="object-0000.elf", bytes=len(body),
+                    sha256=hashlib.sha256(body).hexdigest())]))
+            for defect in (None, "archive_digest", "decompress", "member_digest"):
+                with self.subTest(defect=defect):
+                    modified = json.loads(json.dumps(payload))
+                    if defect == "archive_digest": modified["object_bundle"]["sha256"] = "0" * 64
+                    if defect == "member_digest": modified["object_bundle"]["objects"][0]["sha256"] = "0" * 64
+                    def decompress(command, **kwargs):
+                        if defect != "decompress": shutil.copyfile(plain, kwargs["directory"] / "objects.tar")
+                        return subprocess.CompletedProcess(command, 7 if defect == "decompress" else 0, "", "")
+                    output = io.StringIO(); work = None
+                    with redirect_stdout(output), patch.object(verify, "ci_object_guard"), \
+                            patch.object(verify.profile_process, "remaining_budget", return_value=120), \
+                            patch.object(verify.profile_process, "run", side_effect=decompress) as decompressor, \
+                            patch.object(verify.shutil, "disk_usage", return_value=shutil._ntuple_diskusage(2**40, 0, 2**40)):
+                        with verify.ci_object_directory("gz-ci-timing-test-") as work:
+                            if defect is None:
+                                mapping = verify.ci_unpack_objects(root, modified, work)
+                                self.assertEqual(mapping["/original/object"].read_bytes(), body)
+                            else:
+                                expected = subprocess.CalledProcessError if defect == "decompress" else ValueError
+                                with self.assertRaises(expected): verify.ci_unpack_objects(root, modified, work)
+                    self.assertFalse(work.exists())
+                    records = self.markers(output)
+                    stages = [row["stage"] for row in records]
+                    expected = ["object_archive_authentication"]
+                    if defect != "archive_digest": expected += ["object_decompression"]
+                    if defect not in ("archive_digest", "decompress"): expected += ["object_extraction"]
+                    self.assertEqual(stages, expected)
+                    self.assertEqual([row["outcome"] for row in records],
+                        ["returned"] * (len(records) - 1) + ["returned" if defect is None else "raised"])
+                    self.assertEqual(decompressor.call_count, 0 if defect == "archive_digest" else 1)
+                    self.assertTrue(all(row["elapsed_seconds"] >= 0 for row in records))
 
 
 class CiCostAwareOwnership(unittest.TestCase):

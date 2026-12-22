@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-22",
-  "execution_state": "implementing_R20_ci_authentication",
-  "current_phase": "R20",
+  "execution_state": "R21 implementation, regression and independent Source review; final required verification not started",
+  "current_phase": "R21",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22267,7 +22267,7 @@
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-12-22",
   "active_phases": [
-    "R20"
+    "R21"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23808,8 +23808,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R20",
-  "current_development_phase": "R20",
+  "current_delivery_group": "R21",
+  "current_development_phase": "R21",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -23978,7 +23978,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Sanitized input-authentication diagnostics and bounded transient API handling without relaxing exact proof gates.",
+  "current_development_task": "Measure authenticated CI finalization stages with bounded fixed-label timing in existing logs; original proof and operation behavior unchanged.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R20 explicitly authorized through completion and shipment; prior delivery fields are historical.",
+  "active_phases_scope": "R21 measured CI finalization stages; fixed-label diagnostic timing only, no speculative archive concurrency",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74718,9 +74718,11 @@
     "base": "839a6cd807f9947660d66f5df082437e9364fe09",
     "contract": "docs/R20_CI_AUTHENTICATION.md",
     "scope": "Sanitized bounded API diagnostics and narrowly classified transient handling; fail closed on invalid proof.",
-    "state": "implementation_and_independent_source_review",
+    "state": "accepted_and_published",
     "acceptance": "One consolidated required cycle after full implementation/review; normal hooks, strict coverage, hosted CI, independent local/official audits, actual Main reuse and downstream; honest inclusive timing.",
-    "performance_goal": "Under45 minutes; not an aggregate stop deadline."
+    "performance_goal": "Under45 minutes; not an aggregate stop deadline.",
+    "historical_state_before_acceptance": "implementation_and_independent_source_review",
+    "accepted_commit": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae"
   },
   "R19_acceptance": {
     "commit": "839a6cd807f9947660d66f5df082437e9364fe09",
@@ -74730,5 +74732,44 @@
     "accepted": true,
     "work_log": "../WORK_LOG.md",
     "evidence": "../gz-sim-r19-cache-footprint-20261221/artifacts/r19/acceptance.json"
+  },
+  "historical_current_fields_before_R21": {
+    "current_phase": "R20",
+    "current_delivery_group": "R20",
+    "current_development_phase": "R20",
+    "current_development_task": "Sanitized input-authentication diagnostics and bounded transient API handling without relaxing exact proof gates.",
+    "active_phases": [
+      "R20"
+    ],
+    "execution_state": "implementing_R20_ci_authentication",
+    "active_phases_scope": "R20 explicitly authorized through completion and shipment; prior delivery fields are historical."
+  },
+  "R20_acceptance": {
+    "commit": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae",
+    "review_run": 50952701672,
+    "main_run": 50960067875,
+    "downstream_run": 50960067916,
+    "accepted": true,
+    "work_log": "../WORK_LOG.md",
+    "evidence": "../gz-sim-r20-ci-authentication-20261222/artifacts/r20/acceptance.json"
+  },
+  "current_R21_selection": {
+    "phase": "R21",
+    "base": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae",
+    "contract": "docs/R21_AGGREGATION_TIMING.md",
+    "scope": "Measure authenticated CI finalization stages with bounded fixed-label timing in existing logs; original proof and operation behavior unchanged.",
+    "state": "implementation_and_independent_source_review",
+    "acceptance": "Complete batch and independent review before one consolidated required cycle; retain normal hooks, strict coverage, hosted CI, local/official audits, actual Main reuse/downstream and honest inclusive timing.",
+    "performance_goal": "Measure actual stage costs and inclusive time; no claimed speedup. Under45 minutes remains a goal, not an aggregate stop deadline.",
+    "scope_correction": "Retained R19/R20 selected only owner0 per profile; parallel archives would not improve those runs. No concurrency code/tests implemented."
+  },
+  "historical_R21_archive_concurrency_proposal": {
+    "phase": "R21",
+    "base": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae",
+    "contract": "docs/R21_PARALLEL_OBJECT_DECODE.md",
+    "scope": "Bounded two-worker authenticated shard-object decoding with aggregate storage admission, cooperative cancellation and unchanged proof gates.",
+    "state": "implementation_and_independent_source_review",
+    "acceptance": "Complete batch and independent review before one consolidated required cycle; retain normal hooks, strict coverage, hosted CI, local/official audits, actual Main reuse/downstream and honest inclusive timing.",
+    "performance_goal": "Under45 minutes; not an aggregate stop deadline; speedup unproven."
   }
 }

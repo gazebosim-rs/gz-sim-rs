@@ -1,3 +1,17 @@
+# Current delivery: R21 measured CI finalization stages
+
+R20 is accepted at Main `cb1291eba6e57b4ff2752132cb298e639ba3c5ae`.
+Independent retained-evidence review corrected the initial concurrency proposal:
+R19/R20 selected one archive per profile, not four. R21 adds bounded fixed-label
+timing to existing finalization logs so the next optimization targets measured
+work. See [the R21 contract](R21_AGGREGATION_TIMING.md). No speculative concurrency or
+speedup claim. Complete implementation, regressions, docs and independent review
+before one consolidated required verification cycle; reuse valid evidence and
+warm caches. Retain all hooks, coverage, proof, resource, audit and publication
+gates. Report inclusive timing; preserve Fuel, the persistent demo, pending/frozen
+trees and original evidence. No new package/tag. WORK_LOG.md records checkpoints.
+Historical delivery records follow.
+
 # Current delivery: R20 actionable bounded CI authentication
 
 R19 is accepted at Main `839a6cd807f9947660d66f5df082437e9364fe09`. R20 adds sanitized
