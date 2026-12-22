@@ -226,11 +226,12 @@ fn course() {
  fs::write(root.join("pressure.observed-compiler"),b"overlapped").unwrap();
 }
 mod carry { mod tests { mod pressure_tests {
- #[test] #[ignore] fn serial_pressure_matrix_half_ms() { crate::course(); }
- #[test] #[ignore] fn serial_pressure_matrix_historical() { crate::course(); }
+__PRESSURE_CELLS__
 }}}
 fn main() {}
-''')
+'''.replace('__PRESSURE_CELLS__', '\n'.join(
+                '#[test] #[ignore] fn '+case.rsplit('::', 1)[1]+'() { crate::course(); }'
+                for case in verify.local_release_scope.PRESSURE)))
             wrapper = root / "compiler-wrapper"
             wrapper.write_text('#!/usr/bin/python3\n' + r'''
 import os,sys,time
@@ -288,12 +289,12 @@ os.execvp(args[0],[*args,'-C','instrument-coverage'])
                     else:
                         _, rows = verify.profile_process.run_many(jobs, workers=2)
                         verify.validate_early_pressure(early, rows, output)
-                self.assertEqual(len(observed), 3)
+                self.assertEqual(len(observed), len(verify.local_release_scope.PRESSURE)+1)
                 self.assertTrue(all(child.returncode is not None for child in observed))
                 self.assertTrue((root / "compiler.observed-pressure").is_file())
                 self.assertTrue((root / "pressure.observed-compiler").is_file())
                 if not fail_full:
-                    self.assertEqual(len(list((output / "raw").glob("local-pressure-*.profraw"))), 2)
+                    self.assertEqual(len(list((output / "raw").glob("local-pressure-*.profraw"))), len(verify.local_release_scope.PRESSURE))
                 if fail_full:
                     self.assertFalse((output / "early-pressure.json").exists())
                 else:
@@ -458,3 +459,41 @@ os.execvp(args[0],args)
                         verify.local_release_scope.pressure_cases(root,root,env,[artifact],on_reaped=callback)
                 callback.assert_not_called()
                 self.assertFalse((root/'local-pressure.json').exists())
+            failure = RuntimeError('batch retirement could not be confirmed')
+            callback = Mock()
+            with patch.object(verify.profile_process, 'run_many', side_effect=failure):
+                with self.assertRaises(RuntimeError) as raised:
+                    verify.local_release_scope.pressure_cases(root, root, env, [artifact], on_reaped=callback)
+            self.assertIs(raised.exception, failure)
+            callback.assert_not_called()
+            # Controlled completed-owner records isolate observational clocks;
+            # the separate real harness tests authenticate actual LLVM output.
+            import json
+            (root / 'raw').mkdir()
+            def completed(jobs, *, workers):
+                self.assertEqual(workers, 2)
+                self.assertEqual(len(jobs), 9)
+                callback.assert_not_called()
+                results = []
+                for job in jobs:
+                    case = job['command'][-1]
+                    stdout = f'test {case} ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored;\n'
+                    (root / (job['label']+'.stdout')).write_text(stdout)
+                    (root / (job['label']+'.stderr')).write_text('')
+                    (root / 'raw' / (job['label']+'-1.profraw')).write_bytes(b'controlled unit fixture')
+                    results.append(subprocess.CompletedProcess(job['command'], 0, stdout, ''))
+                callback.assert_not_called()
+                return results
+            for readings, expected in (([10., 13.25], 3.25), ([10., 9.], None),
+                    ([10., float('inf')], None), ([10., float('nan')], None),
+                    ([RuntimeError('clock unavailable')], None), ([10., RuntimeError('clock unavailable')], None)):
+                callback = Mock()
+                with self.subTest(readings=readings), \
+                        patch.object(verify.profile_process, 'run_many', side_effect=completed), \
+                        patch.object(verify.local_release_scope.time, 'monotonic', side_effect=readings):
+                    verify.local_release_scope.pressure_cases(root, root, env, [artifact], on_reaped=callback)
+                self.assertEqual([call.args for call in callback.call_args_list], [(0,), (1,)])
+                receipt = json.loads((root / 'local-pressure.json').read_text())
+                if expected is None: self.assertNotIn('batch_elapsed_seconds', receipt)
+                else: self.assertEqual(receipt['batch_elapsed_seconds'], expected)
+                verify.local_release_scope.check_pressure_receipt(root, receipt)

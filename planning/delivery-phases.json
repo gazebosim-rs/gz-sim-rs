@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-21",
-  "execution_state": "implementing_R17_verification_balancing",
-  "current_phase": "R17",
+  "as_of": "2026-12-22",
+  "execution_state": "R24 implementation, regression and independent source review; final checks not started",
+  "current_phase": "R24",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22265,9 +22265,9 @@
     "R16": "in_progress"
   },
   "resumed_at": "2026-11-02T22:33:50.311634Z",
-  "phase_started_at": "2026-12-15",
+  "phase_started_at": "2026-12-22",
   "active_phases": [
-    "R16"
+    "R24"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23808,8 +23808,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R16",
-  "current_development_phase": "R16",
+  "current_delivery_group": "R24",
+  "current_development_phase": "R24",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -23978,7 +23978,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "One ideal world-mounted fixed Rapier impulse joint; measured six-axis reaction with retained frame, demand and wire lifecycle.",
+  "current_development_task": "Stagger complete workload groups across existing nonzero shards without changing tests, resources or qualification.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R17 explicitly authorized; prior current fields are historical.",
+  "active_phases_scope": "R24 deterministic workload-group placement and actual timing",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74674,8 +74674,272 @@
     "base": "618137ee58c2e8ed1bf24fae7bb1932ced26acb0",
     "contract": "docs/R17_VERIFICATION_BALANCING.md",
     "scope": "Deterministic cost-aware assignment of complete CI execution units; retain auxiliary owner zero and all original execution/evidence boundaries.",
-    "state": "implementation_and_independent_source_review",
+    "state": "accepted_and_published",
     "acceptance": "One consolidated required cycle, complete disjoint rosters, strict coverage, normal staged hook, exact hosted CI, independent local/official audits and normal publication. Report actual critical-path timing.",
-    "performance_goal": "Under 45 minutes; not an aggregate stop deadline."
+    "performance_goal": "Under 45 minutes; not an aggregate stop deadline.",
+    "accepted_commit": "6e47c5eb63c22a423121337328340fa503084b56"
+  },
+  "current_R18_selection": {
+    "phase": "R18",
+    "base": "6e47c5eb63c22a423121337328340fa503084b56",
+    "contract": "docs/R18_CI_REUSE_DISCOVERY.md",
+    "scope": "Bounded repository exact-SHA candidate discovery with unchanged strict eligibility and complete-proof gates.",
+    "state": "accepted_and_published",
+    "acceptance": "Consolidated normal/coverage/hosted checks and independent audits; confirm actual Main reuse and report inclusive elapsed time.",
+    "performance_goal": "Under 45 minutes; not an aggregate stop deadline.",
+    "accepted_commit": "475bd9826d0085251bc5a6278a4c64908e878197"
+  },
+  "current_R19_selection": {
+    "phase": "R19",
+    "base": "475bd9826d0085251bc5a6278a4c64908e878197",
+    "contract": "docs/R19_CACHE_FOOTPRINT.md",
+    "scope": "One canonical renderer compiler-cache namespace and writer; retain independent fresh execution and exact proof gates.",
+    "state": "accepted_and_published",
+    "acceptance": "Consolidated normal/coverage/hosted checks and independent audits; observe single renderer cache writer and actual Main reuse, report inclusive timing.",
+    "performance_goal": "Under45 minutes; not an aggregate stop deadline.",
+    "historical_state_before_R20": "implementation_and_independent_source_review",
+    "accepted_commit": "839a6cd807f9947660d66f5df082437e9364fe09"
+  },
+  "historical_current_fields_before_R20": {
+    "execution_state": "implementing_R19_cache_footprint",
+    "current_phase": "R19",
+    "current_delivery_group": "R16",
+    "current_development_phase": "R16",
+    "current_development_task": "One ideal world-mounted fixed Rapier impulse joint; measured six-axis reaction with retained frame, demand and wire lifecycle.",
+    "active_phases": [
+      "R16"
+    ],
+    "phase_started_at": "2026-12-21",
+    "active_phases_scope": "R19 explicitly authorized through the next release milestone; prior current fields are historical.",
+    "as_of": "2026-12-21"
+  },
+  "current_R20_selection": {
+    "phase": "R20",
+    "base": "839a6cd807f9947660d66f5df082437e9364fe09",
+    "contract": "docs/R20_CI_AUTHENTICATION.md",
+    "scope": "Sanitized bounded API diagnostics and narrowly classified transient handling; fail closed on invalid proof.",
+    "state": "accepted_and_published",
+    "acceptance": "One consolidated required cycle after full implementation/review; normal hooks, strict coverage, hosted CI, independent local/official audits, actual Main reuse and downstream; honest inclusive timing.",
+    "performance_goal": "Under45 minutes; not an aggregate stop deadline.",
+    "historical_state_before_acceptance": "implementation_and_independent_source_review",
+    "accepted_commit": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae"
+  },
+  "R19_acceptance": {
+    "commit": "839a6cd807f9947660d66f5df082437e9364fe09",
+    "review_run": 50928518040,
+    "main_run": 50937159090,
+    "downstream_run": 50937158898,
+    "accepted": true,
+    "work_log": "../WORK_LOG.md",
+    "evidence": "../gz-sim-r19-cache-footprint-20261221/artifacts/r19/acceptance.json"
+  },
+  "historical_current_fields_before_R21": {
+    "current_phase": "R20",
+    "current_delivery_group": "R20",
+    "current_development_phase": "R20",
+    "current_development_task": "Sanitized input-authentication diagnostics and bounded transient API handling without relaxing exact proof gates.",
+    "active_phases": [
+      "R20"
+    ],
+    "execution_state": "implementing_R20_ci_authentication",
+    "active_phases_scope": "R20 explicitly authorized through completion and shipment; prior delivery fields are historical."
+  },
+  "R20_acceptance": {
+    "commit": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae",
+    "review_run": 50952701672,
+    "main_run": 50960067875,
+    "downstream_run": 50960067916,
+    "accepted": true,
+    "work_log": "../WORK_LOG.md",
+    "evidence": "../gz-sim-r20-ci-authentication-20261222/artifacts/r20/acceptance.json"
+  },
+  "current_R21_selection": {
+    "phase": "R21",
+    "base": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae",
+    "contract": "docs/R21_AGGREGATION_TIMING.md",
+    "scope": "Measure authenticated CI finalization stages with bounded fixed-label timing in existing logs; original proof and operation behavior unchanged.",
+    "state": "ACCEPTED_SHIPPED",
+    "acceptance": "Complete batch and independent review before one consolidated required cycle; retain normal hooks, strict coverage, hosted CI, local/official audits, actual Main reuse/downstream and honest inclusive timing.",
+    "performance_goal": "Measure actual stage costs and inclusive time; no claimed speedup. Under45 minutes remains a goal, not an aggregate stop deadline.",
+    "scope_correction": "Retained R19/R20 selected only owner0 per profile; parallel archives would not improve those runs. No concurrency code/tests implemented.",
+    "historical_state_before_acceptance": "implementation_and_independent_source_review",
+    "accepted_commit": "a7cfec412961250caccdc4aa7dc31ca506b8b263"
+  },
+  "historical_R21_archive_concurrency_proposal": {
+    "phase": "R21",
+    "base": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae",
+    "contract": "docs/R21_PARALLEL_OBJECT_DECODE.md",
+    "scope": "Bounded two-worker authenticated shard-object decoding with aggregate storage admission, cooperative cancellation and unchanged proof gates.",
+    "state": "implementation_and_independent_source_review",
+    "acceptance": "Complete batch and independent review before one consolidated required cycle; retain normal hooks, strict coverage, hosted CI, local/official audits, actual Main reuse/downstream and honest inclusive timing.",
+    "performance_goal": "Under45 minutes; not an aggregate stop deadline; speedup unproven."
+  },
+  "historical_current_fields_before_R22": {
+    "execution_state": "R21 implementation, regression and independent Source review; final required verification not started",
+    "current_phase": "R21",
+    "current_delivery_group": "R21",
+    "current_development_phase": "R21",
+    "current_development_task": "Measure authenticated CI finalization stages with bounded fixed-label timing in existing logs; original proof and operation behavior unchanged.",
+    "active_phases_scope": "R21 measured CI finalization stages; fixed-label diagnostic timing only, no speculative archive concurrency",
+    "active_phases": [
+      "R21"
+    ]
+  },
+  "accepted_R21": {
+    "commit": "a7cfec412961250caccdc4aa7dc31ca506b8b263",
+    "review_run": 50968726707,
+    "main_run": 50975681515,
+    "main_downstream_run": 50975681820,
+    "acceptance": "../gz-sim-r21-parallel-object-decode-20261222/artifacts/r21/acceptance.json",
+    "checks": "normal, local, hosted, official, Main exact reuse and downstream passed; no gate waiver"
+  },
+  "current_R22_selection": {
+    "id": "R22",
+    "state": "ACCEPTED_SHIPPED",
+    "title": "Bounded streaming decode of authenticated coverage objects",
+    "scope": "Stream one authenticated zstd object archive into validated tar extraction through a narrow extension of the maintained process owner; avoid the intermediate expanded-tar write/read. Keep profile ordering and logical object mapping unchanged.",
+    "dependencies": [
+      "Accepted R21 exact Main and original measured stage evidence",
+      "Maintained profile_process process ownership extended for bounded binary consumption and concurrent stderr draining"
+    ],
+    "evidence": {
+      "review_run": 50968726707,
+      "jobs_zip_sha256": "5e49a98651ba9671b4f491ea2813b227980a03cab9f8b076293b63bb9c240dd6",
+      "core_decode_seconds": 219.308538253,
+      "core_verifier_step_seconds": 435,
+      "core_decompression_seconds": 83.341499256,
+      "core_extraction_seconds": 113.236817751,
+      "selected_archives_per_profile": 1,
+      "speedup_not_yet_proven": true
+    },
+    "acceptance": "Finish implementation/regressions/docs and independent source review before one consolidated required cycle. Preserve compressed archive SHA/size/custody, all member allowlists/mode/size/PAX/link/traversal/sparse/duplicate controls, exact closure, hashes/ELF/owner mapping, strict coverage, hooks/hosted/local/official audits and Main reuse. Count ALL expanded bytes including headers and padding under the existing bound; require bounded valid end padding, decoder EOF and actual zero exit. Preserve original deadline, 180s decoder cap, bounded buffering/stderr, owned process-group TERM/KILL/reap, resource floors and identity-guarded cleanup. Regress truncated/extra/oversized streams, parser failure, stderr pressure, cancellation and nonzero decoder. Measure actual stage and end-to-end time without an assumed speedup.",
+    "next_safe_action": "After R21 acceptance, inspect existing binary-process interfaces in an isolated candidate and implement only the narrow reviewed streaming path; frozen R21 and all original evidence remain unchanged.",
+    "contract": "docs/R22_STREAMING_OBJECT_DECODE.md",
+    "accepted_commit": "85edf3b56c74d6725653427cc2779a3ac3cbbb4b"
+  },
+  "historical_current_fields_before_R23": {
+    "execution_state": "R22 implementation, regression and independent Source review; final checks not started",
+    "current_phase": "R22",
+    "current_delivery_group": "R22",
+    "current_development_phase": "R22",
+    "current_development_task": "Bounded streaming decode of one authenticated object archive without the intermediate expanded tar; preserve all proof and process gates.",
+    "active_phases_scope": "R22 streaming authenticated object decode; measure actual stage and total elapsed time",
+    "active_phases": [
+      "R22"
+    ]
+  },
+  "accepted_R22": {
+    "commit": "85edf3b56c74d6725653427cc2779a3ac3cbbb4b",
+    "review_run": 50989180279,
+    "main_run": 50996532166,
+    "main_downstream_run": 50996533391,
+    "acceptance": "../gz-sim-r22-streaming-object-decode-20261222/artifacts/r22/acceptance.json",
+    "checks": "All required gates passed; no waiver or replay"
+  },
+  "current_R23_selection": {
+    "id": "R23",
+    "state": "ACCEPTED_SHIPPED",
+    "title": "Balance unchanged pressure scenarios within two existing process slots",
+    "scope": "Extract one existing friction/load cell body unchanged, expose a fixed explicit roster covering5 half-ms cells and4 historical cells (each retaining observe/direct/guarded modes), and have the maintained pressure owner run the exact roster through its existing workers=2 pool. Keep legacy aggregate entry points for manual compatibility; qualification must prove exact matrix union without omissions/duplicates and avoid rerunning aggregate plus partitions.",
+    "dependencies": [
+      "Accepted R22 exact Main and original pressure receipts",
+      "Independent design review of exact scenario union, two-slot Cargo leasing and evidence ownership"
+    ],
+    "evidence": {
+      "producer_analysis_sha256": "7047d5bb4bfbea9e489985efa3e5635eadd1cba6c863262122e3dd32312f6116",
+      "review_run": 50989180279,
+      "half_ms_seconds": 636.01,
+      "historical_seconds": 288.21,
+      "headless_verifier_seconds": 913,
+      "build_seconds": 0.59
+    },
+    "acceptance": [
+      "Same15 half-ms and12 historical physical scenarios, fixtures,0.5ms/1ms physics clocks, control cadence,pull timing,force and friction values.",
+      "Each scenario still executes cold and reset runs and asserts exact outcome+visual-frame equality in repeated_clock; no shorter simulated duration, weaker tolerance or removed assertion.",
+      "Same two total pressure slots, shared process cap, per-command output limits, original deadlines, cancellation,reaping and RAW capture.",
+      "Keep auxiliary ownership on shard0; every new process identity,source/executable hash,stdout/stderr and RAW is retained and independently joined to exact expected matrix membership.",
+      "Update pressure_compiler_allocation lease accounting carefully: leases represent the two concurrent slots, not two original case indices; do not issue one new Cargo token per finer unit or permit CPU over-allocation.",
+      "Fresh full local/hosted verification and independent coverage/provenance audits must confirm all old scenario assertions still execute.",
+      "Reject omitted or duplicated cells and aggregate-plus-cell double execution. Retain both Cargo leases until the entire two-worker batch joins, or release each only after its worker has no further cells and its final child is reaped. Never release a slot token per cell."
+    ],
+    "risks": [
+      "The measured slowest ordinary renderer terrain case is613.42s on shard1; reducing headless pressure may expose that as the next workflow critical path.",
+      "Headless runtime checks execute before coverage, and artifact packaging follows it; their full elapsed contribution is not isolated by these receipts.",
+      "Keep previous R21/R22 finalizer improvements and proof gates; do not spend another qualification cycle merely measuring a known pressure bottleneck."
+    ],
+    "performance": "Measure actual whole-cycle and pressure-stage timing; the arithmetic balancing opportunity is not a promised speedup.",
+    "next_safe_action": "After R22 acceptance and next-phase authorization, implement in an isolated candidate, complete regressions/docs and independent Source review before one consolidated cycle. Preserve frozen R22, all original evidence, Fuel and live demo.",
+    "independent_scope_review": "CLEAR",
+    "contract": "docs/R23_PRESSURE_CELLS.md"
+  },
+  "authorized_through_phase": "R24",
+  "historical_current_fields_before_R24": {
+    "execution_state": "R23 implementation, regression and independent source review; R24 authorized next",
+    "current_phase": "R23",
+    "current_delivery_group": "R23",
+    "current_development_phase": "R23",
+    "current_development_task": "Balance unchanged pressure scenarios within the existing two process slots",
+    "active_phases_scope": "R23 pressure cell partition; after acceptance select and complete R24",
+    "active_phases": [
+      "R23"
+    ]
+  },
+  "accepted_R23": {
+    "commit": "4786de48b6f2be17c7b5357f210ee7eef8b25ea6",
+    "review_run": 51001438733,
+    "main_run": 51009931529,
+    "main_downstream_run": 51009931524,
+    "acceptance": "../gz-sim-r23-pressure-cells-20261222/artifacts/r23/acceptance.json",
+    "checks": "All required gates passed; no waiver or replay"
+  },
+  "current_R24_selection": {
+    "id": "R24",
+    "state": "IMPLEMENTATION_AND_REVIEW",
+    "title": "Stagger independent workload groups across existing CI shards",
+    "scope": "Apply fixed nonzero shard-label bijections after unchanged per-group longest-estimated-work assignment. Preserve auxiliary shard zero, exact whole units, unit IDs and order, all tests and assertions, process slots, coverage and provenance.",
+    "maps": {
+      "cli": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "primary": [
+        0,
+        2,
+        3,
+        1
+      ],
+      "scene": [
+        0,
+        3,
+        1,
+        2
+      ]
+    },
+    "dependencies": [
+      "R23 exact accepted Main",
+      "Independent scope review CLEAR",
+      "Warm compiler-cache preservation of all815 referenced executables before qualification"
+    ],
+    "acceptance": [
+      "No omitted, duplicated or changed execution unit; deterministic mapping under roster reordering, empty roster safe, shard0 unchanged and per-group cost multiset unchanged.",
+      "Producer and finalizer share canonical assignment; independent audit reconstructs expected maps and rejects wrong-owner or physical-object substitution.",
+      "Complete implementation, meaningful regression code, documentation and independent source review before one consolidated normal cycle.",
+      "Retain strict coverage, exact hosted CI, independent local/official audits and Main reuse/downstream proof.",
+      "Measure actual whole-cycle timing and report regressions; no speedup inferred from static estimates or sums of overlapping unit durations."
+    ],
+    "performance_expectation": "Modest contention-placement refinement. Static maximum cost changes below0.1%; R23 observed overlapping-duration sums are diagnostic only, not wall predictions. No guaranteed speedup.",
+    "independent_scope_review": "CLEAR",
+    "evidence_sha256": "da0c7f978d7b2d9819e621f71014be24f549013beca6a724fffad29daf317472",
+    "preserve": [
+      "Fuel",
+      "persistent demo",
+      "pending/frozen worktrees",
+      "compiler products",
+      "all original verification evidence"
+    ],
+    "new_package_or_tag": false,
+    "contract": "docs/R24_GROUP_PLACEMENT.md"
   }
 }

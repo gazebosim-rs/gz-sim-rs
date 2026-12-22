@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -317,6 +318,131 @@ raise SystemExit(99)
                 with self.assertRaises(ProcessLookupError):
                     os.kill(pid, 0)
                 self.assertEqual((root / (label + ".stdout")).read_text(), label + " ready\n")
+
+
+class BinaryProfileProcessTests(unittest.TestCase):
+    @staticmethod
+    def consume(reader):
+        body = bytearray()
+        while block := reader.read(65536):
+            body.extend(block)
+        return bytes(body)
+
+    def invoke(self, source, directory, consumer, **bounds):
+        return profile.run([sys.executable, "-c", source], cwd=directory,
+            env=dict(os.environ, PROFILE_CONTROL="preserved"), directory=directory,
+            label="binary", stdout_consumer=consumer, stdout_limit=bounds.pop("stdout_limit", 2**20),
+            timeout=bounds.pop("timeout", 10), termination_grace=.1, **bounds)
+
+    def assert_reaped(self, processes):
+        self.assertTrue(processes)
+        for process in processes:
+            self.assertIsNotNone(process.returncode)
+            with self.assertRaises(ProcessLookupError): os.kill(process.pid, 0)
+
+    def test_binary_stream_preserves_bytes_and_drains_stderr_before_stdout(self):
+        for code in (0, 7):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as directory:
+                bodies = []; processes = []
+                source = ("import os,sys; from pathlib import Path; "
+                    "assert os.environ['PROFILE_CONTROL']=='preserved'; "
+                    "assert Path.cwd()==Path(" + repr(directory) + "); "
+                    "os.write(2,b'e'*262144); "
+                    "sys.stdout.buffer.write(bytes(range(256))*1024); sys.stdout.buffer.flush(); "
+                    f"os.close(1); sys.exit({code})")
+                result = self.invoke(source, directory, lambda reader: bodies.append(self.consume(reader)),
+                                     on_start=processes.append)
+                self.assertEqual(bodies, [bytes(range(256))*1024])
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr, "e"*262144)
+                self.assertEqual(result.returncode, code)
+                self.assertEqual((Path(directory)/"binary.stderr").read_bytes(), b"e"*262144)
+                self.assert_reaped(processes)
+
+    def test_parser_failure_and_early_return_cannot_leave_a_streaming_child_alive(self):
+        for mode in ("failure", "early", "oversize_read", "unbounded_read"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                processes = []; original = ValueError("controlled parser refusal")
+                source = ("import os,signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                          "os.write(1,b'x'*262144); time.sleep(60)")
+                def parser(reader):
+                    self.assertEqual(reader.read(1), b"x")
+                    if mode == "failure": raise original
+                    if mode == "oversize_read": reader.read(8*1024**2+1)
+                    if mode == "unbounded_read": reader.read(-1)
+                with self.assertRaises((ValueError, RuntimeError)) as raised:
+                    self.invoke(source, directory, parser, on_start=processes.append)
+                if mode == "failure": self.assertIs(raised.exception, original)
+                self.assert_reaped(processes)
+        with tempfile.TemporaryDirectory() as directory:
+            processes = []; original = RuntimeError("controlled consumer launch refusal")
+            with patch.object(profile.threading.Thread, "start", side_effect=original):
+                with self.assertRaises(RuntimeError) as raised:
+                    self.invoke("import time; time.sleep(60)", directory, self.consume, on_start=processes.append)
+            self.assertIs(raised.exception, original)
+            self.assert_reaped(processes)
+
+    def test_binary_and_stderr_limits_are_hard_failures_with_owned_reaping(self):
+        for channel in (1, 2):
+            with self.subTest(channel=channel), tempfile.TemporaryDirectory() as directory:
+                processes = []; delivered = []
+                def parser(reader):
+                    while block := reader.read(128): delivered.append(block)
+                source = f"import os,time; os.write({channel},b'x'*262144); time.sleep(60)"
+                with self.assertRaises((RuntimeError, ValueError)):
+                    self.invoke(source, directory, parser, stdout_limit=1024, output_limit=1024,
+                                on_start=processes.append)
+                self.assertLessEqual(sum(map(len, delivered)), 1024)
+                self.assertLessEqual((Path(directory)/"binary.stderr").stat().st_size, 1024)
+                self.assert_reaped(processes)
+
+    def test_stream_eof_does_not_override_live_child_timeout_or_expired_common_budget(self):
+        with tempfile.TemporaryDirectory() as directory:
+            processes = []
+            source = ("import os,signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                      "os.close(1); os.close(2); time.sleep(60)")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                self.invoke(source, directory, self.consume, timeout=2, on_start=processes.append)
+            self.assert_reaped(processes)
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, GZ_VERIFY_DEADLINE=str(time.monotonic()-1)), \
+                patch.object(profile.subprocess, "Popen") as launch:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                self.invoke("raise AssertionError('must not launch')", directory, self.consume)
+            launch.assert_not_called()
+
+    def test_parallel_parser_failure_cancels_and_reaps_streaming_sibling(self):
+        for mode in ("read", "guard"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                ready = threading.Event(); processes = []; original = ValueError("controlled peer failure")
+                def parser(reader):
+                    ready.set()
+                    if mode == "read": return self.consume(reader)
+                    while True:
+                        profile.check_budget(os.environ)
+                        time.sleep(.01)
+                def stream_job():
+                    return self.invoke("import os,time; os.write(1,b'x'); time.sleep(60)", directory,
+                                       parser, on_start=processes.append)
+                def failure():
+                    self.assertTrue(ready.wait(5), "stream consumer was never admitted")
+                    raise original
+                with self.assertRaises(ValueError) as raised:
+                    profile.run_many([stream_job, failure], workers=2)
+                self.assertIs(raised.exception, original)
+                self.assert_reaped(processes)
+
+    def test_owner_signal_during_binary_launch_preserves_signal_and_reaps_child(self):
+        with tempfile.TemporaryDirectory() as directory:
+            processes = []
+            previous = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+            def started(process):
+                processes.append(process)
+                os.kill(os.getpid(), signal.SIGTERM)
+            with self.assertRaises(profile.CommandInterrupted):
+                self.invoke("import time; time.sleep(60)", directory, self.consume, on_start=started)
+            self.assert_reaped(processes)
+            self.assertEqual({number: signal.getsignal(number) for number in previous}, previous)
 
 
 if __name__ == "__main__":

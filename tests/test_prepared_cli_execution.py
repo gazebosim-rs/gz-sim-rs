@@ -729,9 +729,12 @@ mod tests {
                         archive=root/f'retained-{shard}';output.rename(archive);retained.append(archive);plans.append(item)
                     for plan in plans[1:]:
                         self.assertEqual(plans[0]['unit_roster'], plan['unit_roster'])
-                    self.assertEqual(
-                        plans[0]['unit_roster'],
-                        verify.assign_execution_unit_owners(plans[0]['unit_roster']))
+                    # Equal synthetic costs give logical owners 1,2,3,0 in
+                    # ID order. This oracle does not call the producer's helper.
+                    owner_cycle = (1,2,3,0) if group == 'cli' else (2,3,1,0)
+                    expected_owners = {unit['id']:owner_cycle[index % 4]
+                        for index,unit in enumerate(sorted(plans[0]['unit_roster'], key=lambda unit:unit['id']))}
+                    self.assertEqual({unit['id']:unit['owner'] for unit in plans[0]['unit_roster']}, expected_owners)
                     observed = set()
                     for plan in plans:
                         selected_ids = {r['unit_id'] for r in plan['executions']}
@@ -780,6 +783,20 @@ mod tests {
                     self.assertEqual(len(joined[0]['executions']),len(observed))
                     self.assertEqual((output/f'tests-{group}.stdout').read_bytes(),b''.join((output/r['stdout']).read_bytes()for r in joined[0]['executions']))
                     originals=[(path/'headless-test-groups.json').read_bytes()for path in retained]
+                    if group == 'primary':
+                        # Even unanimous producer metadata cannot restore the old
+                        # logical labels: finalization reconstructs ownership from
+                        # Source, not a consensus of the four supplied rosters.
+                        for path, original in zip(retained, originals):
+                            altered = json.loads(original)
+                            for unit in altered[0]['unit_roster']:
+                                unit['owner'] = (0,3,1,2)[unit['owner']]
+                            (path/'headless-test-groups.json').write_text(json.dumps(altered))
+                        rejected = root/'unanimous-unstaggered-roster'; rejected.mkdir()
+                        with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected),self.assertRaises(ValueError):
+                            verify.ci_join_execution_groups('headless',retained,rejected,hashes)
+                        for path, original in zip(retained, originals):
+                            (path/'headless-test-groups.json').write_bytes(original)
                     varied = json.loads(originals[3])
                     varied_hashes = [dict(card) for card in hashes]
                     for entry in varied[0]['executions']:
@@ -847,6 +864,39 @@ mod tests {
                         with self.subTest(defect=defect),self.assertRaisesRegex(ValueError,'four distinct'):
                             verify.ci_join_execution_groups('headless',inputs,rejected,hashes)
                 self.assertEqual(list(private.iterdir()),[])
+
+    def test_finalizer_reconstructs_fixed_group_owners_from_source_without_supplied_roster(self):
+        with tempfile.TemporaryDirectory(prefix="group ownership Source ") as temporary:
+            root = Path(temporary).resolve()
+            package = root/'crates/gz-sim-scene'
+            (package/'examples').mkdir(parents=True)
+            (package/'Cargo.toml').write_text('[package]\nname="gz-sim-scene"\nversion="2.0.0"\n')
+            prepared = []
+            for index in range(8):
+                source = package/'examples'/f'fixture_{index}.rs'
+                source.write_text(f'fn main() {{ println!("{index}"); }}\n')
+                prepared.append(dict(executable=str(root/f'fixture-{index}'), profile=dict(test=True),
+                    manifest_path=str(package/'Cargo.toml'),
+                    package_id='path+'+package.as_uri()+'#gz-sim-scene@2.0.0', features=[],
+                    target=dict(src_path=str(source), name=f'fixture_{index}', kind=['example'])))
+            for group, cycle in (('cli',(1,2,3,0)), ('primary',(2,3,1,0)), ('scene',(3,1,2,0))):
+                with self.subTest(group=group), patch.object(verify,'ROOT',root), \
+                        patch.object(verify,'execution_unit_cost',return_value=100000):
+                    context = dict(name=group, test_executables=[row['executable'] for row in prepared])
+                    roots, roster = verify.ci_expected_units(context, prepared, root)
+                    expected = {unit['id']:cycle[index % 4]
+                        for index,unit in enumerate(sorted(roster, key=lambda unit:unit['id']))}
+                    self.assertEqual({unit['id']:unit['owner'] for unit in roster}, expected)
+                    self.assertEqual(set(roots), set(context['test_executables']))
+                    self.assertEqual({unit['executable'] for unit in roster}, set(roots))
+                    self.assertEqual(len(roster), 8)
+                    self.assertEqual([unit['index'] for unit in roster], list(range(8)))
+                    self.assertEqual({unit['owner'] for unit in roster}, {0,1,2,3})
+                    # Reordering Cargo events does not change the reconstruction.
+                    self.assertEqual(verify.ci_expected_units(context, list(reversed(prepared)), root)[1], roster)
+                    # Supplied owner fields are not inputs to the Source oracle.
+                    context['unit_roster'] = [dict(unit, owner=(unit['owner']+1)%4) for unit in roster]
+                    self.assertEqual(verify.ci_expected_units(context, prepared, root)[1], roster)
 
     def test_execution_unit_identity_is_stable_before_complete_roster_assignment(self):
         with tempfile.TemporaryDirectory(prefix="unit identity policy ") as temporary:
@@ -919,7 +969,14 @@ mod tests {
         root, output, private, markers, env, runner, rows, item = self.fixture(uncovered=True)
         deadline = min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')), time.monotonic() + 90)
         env['GZ_VERIFY_DEADLINE'] = str(deadline)
-        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, env, clear=True):
+        original_run = verify.profile_process.run
+        def fixture_process(command, **kwargs):
+            # Tiny real zstd fault fixtures need no five-second TERM grace;
+            # retain the actual owner, original deadline, TERM/KILL and reap.
+            if kwargs.get('label') == 'object-expand': kwargs['termination_grace'] = .1
+            return original_run(command, **kwargs)
+        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, env, clear=True), \
+                patch.object(verify.profile_process, 'run', side_effect=fixture_process):
             result = verify.prepared_cli_execution(item, rows, output, env, runner, [item], output/'headless-test-groups.json')
             self.assertEqual(result.returncode, 0, result.stderr)
             artifacts = list({row['executable']: row for row in rows if row.get('executable')}.values())

@@ -1667,6 +1667,7 @@ jobs:
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
       - name: Restore authenticated compiler source timestamps
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -2254,6 +2255,9 @@ jobs:
               output.write('fingerprint=' + fingerprint + '\n')
           PYTHON
       - name: Restore build-only cache
+        # Both renderer roles compile the same profile; core shard zero owns saves.
+        # Legacy fallback restores compiler products with native/Cargo admission,
+        # never test or proof results.
         if: steps.qualification.outputs.reused != 'true'
         id: cache_restore
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -2265,11 +2269,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
-          key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
+          key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-core-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
           restore-keys: |
-            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
-            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-core-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-core-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
       - name: Restore authenticated compiler source timestamps
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -2403,29 +2407,6 @@ jobs:
           compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
-      - name: Admit optional build-only cache
-        id: cache_admission
-        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          GZ_CACHE_MUTABLE_CHECKOUT: '1'
-        run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
-      - name: Save completed build-only cache
-        # A failed check stays failed; only a returned/reaped child admits products.
-        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
-          ZSTD_CLEVEL: '1'
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ${{ env.GZ_VERIFY_BUILD_CACHE }}
-          key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core:
     name: verify-core
     needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]

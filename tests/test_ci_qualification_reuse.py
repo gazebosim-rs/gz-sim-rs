@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Authenticated API and native cache-archive controls; no hosted job or network."""
 from copy import deepcopy
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import io
+import json
+import socket
+import ssl
+import traceback
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
 import importlib.util
 import os
@@ -127,14 +134,14 @@ class ExactReviewQualification(unittest.TestCase):
         def fetch(path):
             paths.append(path)
             if path.endswith('/runs/20'): return self.current
-            if '/workflows/ci.yml/runs?' in path:
+            if '/actions/runs?' in path:
                 return {'workflow_runs': [dict(self.run, head_branch='main'), self.run]}
             if '/attempts/2/jobs?' in path: return self.jobs
             if '/runs/10/artifacts?' in path: return self.artifacts
             self.fail(path)
         self.assertEqual(reuse.lookup(self.environment, fetch, self.now), self.run)
         self.assertEqual(len(paths), 4)
-        self.assertIn('head_sha=' + self.sha, paths[1])
+        self.assertEqual(paths[1], f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20')
         self.assertIn('/runs/10/attempts/2/jobs?', paths[2])
 
     def test_main_push_can_reuse_prior_dispatch_only_with_complete_original_proof(self):
@@ -143,12 +150,12 @@ class ExactReviewQualification(unittest.TestCase):
         def fetch(path):
             calls.append(path)
             if path.endswith('/runs/20'): return self.current
-            if '/workflows/ci.yml/runs?' in path: return {'workflow_runs': [dispatched]}
+            if '/actions/runs?' in path: return {'workflow_runs': [dispatched]}
             if '/attempts/2/jobs?' in path: return self.jobs
             if '/runs/10/artifacts?' in path: return self.artifacts
             self.fail(path)
         self.assertEqual(reuse.lookup(self.environment, fetch, self.now), dispatched)
-        self.assertNotIn('event=', calls[1])
+        self.assertEqual(calls[1], f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20')
         for field, value in [('head_sha', 'b' * 40), ('conclusion', 'failure'),
                              ('head_branch', 'main'), ('head_repository', {'full_name': 'fork/repo'}),
                              ('updated_at', self.current['created_at'])]:
@@ -162,6 +169,90 @@ class ExactReviewQualification(unittest.TestCase):
             self.assertIsNone(reuse.lookup(dict(self.environment, GZ_CI_PRIOR_RUN_ID='10'),
                                           lambda _: self.fail('recovery input cannot claim Main reuse'), self.now))
             review.assert_not_called()
+
+    def test_repository_discovery_filters_unrelated_rows_before_the_eligible_budget(self):
+        dispatched = dict(self.run, event='workflow_dispatch')
+        unrelated = [
+            dict(self.run, path='.github/workflows/downstream.yml'),
+            dict(self.run, head_branch='main'),
+            dict(self.run, head_sha='b'*40),
+            dict(self.run, repository={'full_name':'foreign/repo'}),
+            dict(self.run, head_repository={'full_name':'contributor/fork'}),
+            dict(self.run, status='in_progress', conclusion=None),
+            dict(self.run, conclusion='failure'),
+        ]
+        for index, run in enumerate(unrelated):
+            run['id'] = 100 + index
+        calls = []
+        def fetch(path):
+            calls.append(path)
+            if path.endswith('/runs/20'): return self.current
+            if path == f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20':
+                return {'workflow_runs': unrelated + [dispatched]}
+            if path == '/repos/owner/repo/actions/runs/10/attempts/2/jobs?per_page=100': return self.jobs
+            if path == '/repos/owner/repo/actions/runs/10/artifacts?per_page=100': return self.artifacts
+            self.fail('unrelated run queried or wrong discovery endpoint: ' + path)
+        with patch.object(reuse, 'complete_proof', wraps=reuse.complete_proof) as proof:
+            result = reuse.lookup(self.environment, fetch, self.now)
+        self.assertEqual(result, dispatched)
+        self.assertEqual(proof.call_count, 1)
+        self.assertEqual(len(calls), 4)
+
+    def test_repository_discovery_inspects_at_most_twenty_rows_even_if_api_overreturns(self):
+        rows = [dict(self.run, id=100+i, path='.github/workflows/downstream.yml') for i in range(20)]
+        rows.append(self.run)
+        calls = []
+        def fetch(path):
+            calls.append(path)
+            if path.endswith('/runs/20'): return self.current
+            if path == f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20':
+                return {'workflow_runs': rows}
+            self.fail('row beyond page budget triggered proof IO: ' + path)
+        with patch.object(reuse, 'review_run', wraps=reuse.review_run) as review, \
+                patch.object(reuse, 'complete_proof', wraps=reuse.complete_proof) as proof:
+            self.assertIsNone(reuse.lookup(self.environment, fetch, self.now))
+        self.assertEqual(review.call_count, 20)
+        proof.assert_not_called()
+        self.assertEqual(len(calls), 2)
+
+    def test_only_three_eligible_runs_get_full_proof_and_incomplete_proof_never_qualifies(self):
+        # A passing third eligible run is reachable through unrelated rows;
+        # a passing fourth cannot extend the bounded proof search.
+        for valid_position in (3, 4):
+            runs = [dict(self.run, id=i, run_number=i, event='workflow_dispatch') for i in range(1,5)]
+            rows = []
+            for run in runs:
+                rows.extend((dict(run, id=100+run['id'], head_branch='main'), run))
+            paths = []
+            def fetch(path):
+                paths.append(path)
+                if path.endswith('/runs/20'): return self.current
+                if path == f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20':
+                    return {'workflow_runs': rows}
+                for run in runs[:3]:
+                    run_id = run['id']
+                    if path == f'/repos/owner/repo/actions/runs/{run_id}/attempts/2/jobs?per_page=100':
+                        jobs = deepcopy(self.jobs)
+                        for job in jobs['jobs']: job['run_id'] = run_id
+                        if run_id != valid_position:
+                            jobs['jobs'].pop()
+                            jobs['total_count'] -= 1
+                        return jobs
+                    if path == f'/repos/owner/repo/actions/runs/{run_id}/artifacts?per_page=100':
+                        artifacts = deepcopy(self.artifacts)
+                        for artifact, prefix in zip(artifacts['artifacts'], reuse.ARTIFACTS):
+                            artifact['name'] = f'{prefix}-{run_id}-2'
+                            artifact['workflow_run']['id'] = run_id
+                        return artifacts
+                self.fail('proof search exceeded three eligible runs: ' + path)
+            with self.subTest(valid_position=valid_position), \
+                    patch.object(reuse, 'complete_proof', wraps=reuse.complete_proof) as proof, \
+                    patch.object(reuse, 'complete_recovery_review', side_effect=ValueError('not recovery proof')) as recovery:
+                result = reuse.lookup(self.environment, fetch, self.now)
+            self.assertEqual(result, runs[2] if valid_position == 3 else None)
+            self.assertEqual(proof.call_count, 3)
+            self.assertEqual(recovery.call_count, 2 if valid_position == 3 else 3)
+            self.assertEqual(len(paths), 8)
 
     def test_unknown_api_falls_back_to_full_gate_without_a_passing_claim(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1220,7 +1311,7 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
                          GZ_CI_PRIOR_RUN_ID='',GZ_CI_PRIOR_RUN_ATTEMPT='')
                 def fetch(path):
                     if path.endswith('/runs/30'):return main
-                    if '/workflows/ci.yml/runs?'in path:return {'workflow_runs':[run]}
+                    if '/actions/runs?'in path:return {'workflow_runs':[run]}
                     if '/runs/20/attempts/2/jobs?'in path:return jobs
                     if '/runs/20/artifacts?'in path:return artifacts
                     return self.fetch(path)
@@ -1381,6 +1472,193 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
                 Opener('https://fixture.blob.core.windows.net/log',body=b'x'*(4*1024**2+1))):
             with self.subTest(location=opener.location,length=opener.length),patch.object(reuse,'build_opener',return_value=opener),self.assertRaises(ValueError):
                 reuse.api_log_fetcher(environment)(123)
+
+
+
+class BoundedAuthenticationApi(unittest.TestCase):
+    SECRET = 'private-token-url-body-exception-marker'
+    PATH = '/repos/owner/repo/actions/runs/20?signature=' + SECRET
+
+    @contextmanager
+    def scripted(self, actions, *, inherited=999):
+        clock, delays, requests = [0.0], [], []
+        pending = list(actions)
+        def open_request(request, timeout):
+            requests.append((request, timeout))
+            self.assertTrue(pending, 'unexpected extra API request')
+            elapsed, result = pending.pop(0)
+            clock[0] += elapsed
+            if isinstance(result, BaseException): raise result
+            return io.BytesIO(result)
+        def sleep(delay):
+            delays.append(delay)
+            clock[0] += delay
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(reuse, 'build_opener') as build, \
+                patch.object(reuse.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(reuse.time, 'sleep', side_effect=sleep), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            build.return_value.open.side_effect = open_request
+            fetch = reuse.api_fetcher(dict(GH_TOKEN=self.SECRET, GZ_VERIFY_DEADLINE=str(inherited)))
+            yield fetch, clock, delays, requests
+        self.assertNotIn(self.SECRET, stdout.getvalue()+stderr.getvalue())
+        self.assertNotIn('api.github.com', stdout.getvalue()+stderr.getvalue())
+
+    def http_error(self, code):
+        return HTTPError('https://api.github.com' + self.PATH, code, self.SECRET,
+                         {'Retry-After':'999999', 'X-Private':self.SECRET}, io.BytesIO(self.SECRET.encode()))
+
+    def assert_safe(self, error, category):
+        self.assertIsInstance(error, reuse.InputProofError)
+        self.assertEqual(str(error), category)
+        diagnostic = ''.join(traceback.format_exception(error))
+        self.assertNotIn(self.SECRET, diagnostic)
+        self.assertNotIn('api.github.com', diagnostic)
+        self.assertNotIn('Bearer', diagnostic)
+
+    def test_transient_service_errors_retry_then_return_only_the_valid_response(self):
+        for code in (500, 502, 503, 504):
+            with self.subTest(code=code), self.scripted([(0, self.http_error(code)), (0, b'{"ok":true}')]) as state:
+                fetch, _, delays, requests = state
+                self.assertEqual(fetch(self.PATH), {'ok':True})
+                self.assertEqual(delays, [.25])
+                self.assertEqual(len(requests), 2)
+                self.assertTrue(all(request.get_header('Authorization') == 'Bearer '+self.SECRET
+                                    for request, _ in requests))
+
+    def test_only_selected_transient_transport_errors_retry(self):
+        errors = [TimeoutError(self.SECRET), ConnectionResetError(self.SECRET),
+                  ConnectionAbortedError(self.SECRET), URLError(TimeoutError(self.SECRET)),
+                  URLError(ConnectionResetError(self.SECRET)),
+                  URLError(ConnectionAbortedError(self.SECRET)),
+                  URLError(socket.gaierror(socket.EAI_AGAIN, self.SECRET))]
+        for error in errors:
+            with self.subTest(error_type=type(error).__name__), self.scripted([(0,error),(0,b'{}')]) as state:
+                fetch, _, delays, requests = state
+                self.assertEqual(fetch(self.PATH), {})
+                self.assertEqual((delays, len(requests)), ([.25], 2))
+
+    def test_transient_exhaustion_is_bounded_and_sanitized(self):
+        with self.scripted([(0,self.http_error(503)) for _ in range(3)]) as state:
+            fetch, _, delays, requests = state
+            with self.assertRaises(reuse.InputProofError) as raised:
+                fetch(self.PATH)
+            self.assert_safe(raised.exception, 'api_transient_exhausted')
+            self.assertEqual(delays, [.25,.5])
+            self.assertEqual(len(requests), 3)
+
+    def test_one_original_deadline_covers_multiple_requests_retries_and_late_response(self):
+        for inherited, budget in ((4,4), (999,30)):
+            with self.subTest(inherited=inherited), self.scripted([
+                    (budget-3,b'{}'), (1.5,TimeoutError(self.SECRET)), (1.25,b'{}')], inherited=inherited) as state:
+                fetch, _, delays, requests = state
+                self.assertEqual(fetch(self.PATH), {})
+                with self.assertRaises(reuse.InputProofError) as raised:
+                    fetch(self.PATH)
+                self.assert_safe(raised.exception, 'api_deadline')
+                self.assertEqual(delays, [.25])
+                self.assertEqual([timeout for _,timeout in requests], [min(5,budget),3,1.25])
+                with self.assertRaises(reuse.InputProofError) as again:
+                    fetch(self.PATH)
+                self.assert_safe(again.exception, 'api_deadline')
+                self.assertEqual(len(requests), 3)
+
+    def test_retry_backoff_cannot_cross_the_inherited_deadline(self):
+        with self.scripted([(0,TimeoutError(self.SECRET))], inherited=.2) as state:
+            fetch, clock, delays, requests = state
+            with self.assertRaises(reuse.InputProofError) as raised:
+                fetch(self.PATH)
+            self.assert_safe(raised.exception, 'api_deadline')
+            self.assertEqual(delays, [])
+            self.assertEqual(clock[0], 0)
+            self.assertEqual(len(requests), 1)
+
+    def test_permanent_http_tls_and_unclassified_transport_failures_never_retry(self):
+        errors = [(self.http_error(code),'api_http_refused') for code in (301,302,400,401,403,404,422,501)]
+        errors.append((self.http_error(429), 'api_rate_limited'))
+        errors += [(error,'api_transport_refused') for error in (
+            ssl.SSLCertVerificationError(self.SECRET), URLError(ssl.SSLCertVerificationError(self.SECRET)),
+            URLError(socket.gaierror(socket.EAI_NONAME,self.SECRET)), URLError(self.SECRET), OSError(self.SECRET))]
+        for error, category in errors:
+            with self.subTest(category=category,error_type=type(error).__name__), self.scripted([(0,error)]) as state:
+                fetch, _, delays, requests = state
+                with self.assertRaises(reuse.InputProofError) as raised:
+                    fetch(self.PATH)
+                self.assert_safe(raised.exception, category)
+                self.assertEqual((delays,len(requests)), ([],1))
+
+        with self.assertRaises(reuse.InputProofError) as redirected:
+            reuse.NoRedirect().redirect_request(None, None, 302, self.SECRET, {}, 'https://foreign.invalid/'+self.SECRET)
+        self.assert_safe(redirected.exception, 'api_redirect_refused')
+
+    def test_malformed_or_oversized_response_never_retries_or_exposes_body(self):
+        for body, category in ((self.SECRET.encode(),'api_response_invalid'),
+                               (b'x'*(8*1024**2+1),'api_response_bounds')):
+            with self.subTest(category=category), self.scripted([(0,body)]) as state:
+                fetch, _, delays, requests = state
+                with self.assertRaises(reuse.InputProofError) as raised:
+                    fetch(self.PATH)
+                self.assert_safe(raised.exception, category)
+                self.assertEqual((delays,len(requests)), ([],1))
+
+    def test_current_identity_and_proof_refusals_are_categorized_without_retries(self):
+        fixture = ExactReviewQualification()
+        fixture.setUp()
+        for category in (None, 'current_source_identity', 'aggregate_role', 'trusted_outputs', 'run_identity',
+                         'jobs_roster', 'job_identity', 'job_status', 'job_interval', 'job_verifier_step',
+                         'artifacts_roster', 'artifact_identity', 'artifact_lifetime', 'artifact_interval'):
+            environment, run, jobs, artifacts, now, _ = fixture.current_input_fixture()
+            if category == 'current_source_identity': environment['GZ_CI_RUN_HEAD_SHA'] = self.SECRET
+            elif category == 'aggregate_role': environment['CHECK_NAME'] = 'verify-core-inputs'
+            elif category == 'trusted_outputs': environment['GZ_CI_HEADLESS_INDEX_SHA_0'] = ''
+            elif category == 'run_identity': run['path'] = self.SECRET
+            elif category == 'jobs_roster': jobs['total_count'] += 1
+            elif category == 'job_identity': jobs['jobs'][0]['head_sha'] = self.SECRET
+            elif category == 'job_status': jobs['jobs'][0]['conclusion'] = self.SECRET
+            elif category == 'job_interval': jobs['jobs'][0]['completed_at'] = '2026-12-15T00:00:59Z'
+            elif category == 'job_verifier_step': jobs['jobs'][0]['steps'] = []
+            elif category == 'artifacts_roster': artifacts['total_count'] += 1
+            elif category == 'artifact_identity': artifacts['artifacts'][0]['workflow_run']['head_sha'] = self.SECRET
+            elif category == 'artifact_lifetime': artifacts['artifacts'][0]['expired'] = True
+            elif category == 'artifact_interval': artifacts['artifacts'][0]['updated_at'] = '2026-12-15T00:03:01Z'
+            actions = [(0,json.dumps(data).encode()) for data in (run,jobs,artifacts)]
+            with self.subTest(category=category), self.scripted(actions) as state:
+                fetch, _, delays, requests = state
+                if category is None:
+                    proof = reuse.authenticate_current_inputs(environment, fetch, now)
+                    self.assertEqual(proof['run_id'], 20)
+                    self.assertEqual(proof['ordinary_result_sha256'], environment['GZ_CI_ORDINARY_RESULT_SHA'])
+                    self.assertEqual(len(requests), 3)
+                else:
+                    with self.assertRaises(reuse.InputProofError) as raised:
+                        reuse.authenticate_current_inputs(environment, fetch, now)
+                    self.assert_safe(raised.exception, category)
+                self.assertEqual(delays, [])
+                self.assertEqual(len({request.full_url for request,_ in requests}), len(requests))
+                self.assertLessEqual(len(requests), 3)
+
+    def test_mandatory_wrapper_and_optional_main_never_leak_arbitrary_exception_text(self):
+        fixture = ExactReviewQualification()
+        fixture.setUp()
+        environment = dict(fixture.environment, GH_TOKEN=self.SECRET)
+        for error in (OSError(self.SECRET), reuse.InputProofError('job_status'), reuse.InputProofError(self.SECRET)):
+            with patch.object(reuse, 'api_fetcher', side_effect=error):
+                with self.assertRaisesRegex(ValueError, 'unavailable or invalid') as raised:
+                    reuse.current_inputs_proof(environment)
+            expected = 'job_status' if str(error) == 'job_status' else 'metadata_invalid'
+            self.assertTrue(str(raised.exception).endswith(': '+expected))
+            self.assertNotIn(self.SECRET, ''.join(traceback.format_exception(raised.exception)))
+        with tempfile.TemporaryDirectory() as directory:
+            output, summary = Path(directory)/'output', Path(directory)/'summary'
+            environment.update(GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with patch.dict(os.environ, environment, clear=True), \
+                    patch.object(reuse, 'api_fetcher', side_effect=OSError(self.SECRET)), \
+                    redirect_stdout(stdout), redirect_stderr(stderr):
+                reuse.main()
+            self.assertEqual(output.read_text(), 'reused=false\n')
+            self.assertFalse(summary.exists())
+            self.assertNotIn(self.SECRET, stdout.getvalue()+stderr.getvalue()+output.read_text())
 
 
 class ContentAuthenticatedSourceTimes(unittest.TestCase):

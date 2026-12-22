@@ -3,12 +3,14 @@
 """Additional release checks for a checkout that physically ships local physics."""
 import hashlib
 import json
+import math
 import os
 import stat
 from pathlib import Path
 import re
 import subprocess
 import tomllib
+import time
 
 import profile_process
 
@@ -23,8 +25,28 @@ WORKER = "gz-physics-distributed"
 GPU_REFERENCE = "docs/measurements/local-manipulation/physics-mvp-216a6e1-platform.json"
 GPU_REFERENCE_SHA256 = "f058cfbe8b955964d0882b44f1959f37411b86a3f97c93d1d180d52ad7c7dcbe"
 SERIAL = "crates/gz-sim-cli/examples/serial_transfer.rs"
-PRESSURE = tuple("carry::tests::pressure_tests::serial_pressure_matrix_" + course
-                 for course in ("half_ms", "historical"))
+# Complete fixed matrix: five half-ms and four historical friction/load cells.
+# Every cell retains observe/direct/guarded plus the original cold/reset equality.
+PRESSURE_CELLS = (
+    ("half_ms_mu028_n0", 500, 2, 6201, 64, 0.28, 0),
+    ("half_ms_mu028_n6", 500, 2, 6201, 64, 0.28, 6),
+    ("half_ms_mu028_n8", 500, 2, 6201, 64, 0.28, 8),
+    ("half_ms_mu028_n12", 500, 2, 6201, 64, 0.28, 12),
+    ("half_ms_mu035_n8", 500, 2, 6201, 64, 0.35, 8),
+    ("historical_mu028_n0", 1000, 1, 6200, 65, 0.28, 0),
+    ("historical_mu028_n6", 1000, 1, 6200, 65, 0.28, 6),
+    ("historical_mu028_n8", 1000, 1, 6200, 65, 0.28, 8),
+    ("historical_mu028_n12", 1000, 1, 6200, 65, 0.28, 12),
+)
+PRESSURE = tuple("carry::tests::pressure_tests::serial_pressure_" + row[0]
+                 for row in PRESSURE_CELLS)
+
+
+def pressure_cell_roster():
+    return [dict(case=case, physics_us=us, control_ms=control, pull_start_ms=start,
+                 pull_duration_ms=duration, friction=mu, pull_force_n=force,
+                 modes=["observe", "direct", "guarded"])
+            for case, (_, us, control, start, duration, mu, force) in zip(PRESSURE, PRESSURE_CELLS)]
 
 
 def require(condition, message):
@@ -84,7 +106,7 @@ def require_cases(stdout, names):
 
 
 def pressure_cases(root, directory, env, artifacts, *, prepared=None, on_reaped=None):
-    """Run both previously worker-hosted, fully local pressure courses in this graph."""
+    """Run every unchanged pressure cell once within two existing process slots."""
     require(on_reaped is None or callable(on_reaped), "pressure reap observer must be callable")
     source = root / SERIAL
     target = Path(env["CARGO_TARGET_DIR"]).resolve()
@@ -109,20 +131,30 @@ def pressure_cases(root, directory, env, artifacts, *, prepared=None, on_reaped=
         local_env = dict(env, LLVM_PROFILE_FILE=str(raw.with_name(label + "-" + raw.name)))
         jobs.append(dict(command=[str(exe), "--ignored", "--exact", "--test-threads=1", case],
                          cwd=root, env=local_env, directory=directory, label=label))
-    # Separate processes isolate the two simulations. The maintained owner shares
-    # its existing command cap/deadline/cancellation with all enclosing batches.
-    def execute(index):
-        result = profile_process.run(**jobs[index])
-        # A normal return, including nonzero status, means the owner reaped this
-        # child. Exceptions may include failed cleanup and must retain the lease.
-        if on_reaped is not None:
-            on_reaped(index)
-        return result
-    results = profile_process.run_many([lambda index=index: execute(index) for index in range(len(jobs))], workers=2)
+    # Separate processes isolate cells while retaining only TWO worker slots.
+    # Cargo's two leases belong to this whole batch, not each of its nine cells.
+    # A normal batch return (even with a nonzero child) means all owners reaped;
+    # any exception/unconfirmed cleanup retains the leases for batch failure.
+    # Observational wall time only: a faulty clock cannot qualify or invalidate
+    # the original process results, and overlapping child times are never summed.
+    try:
+        started = time.monotonic()
+    except Exception:
+        started = None
+    results = profile_process.run_many(jobs, workers=2)
+    try:
+        elapsed = time.monotonic() - started if type(started) in (int, float) else None
+        if elapsed is not None and (not math.isfinite(elapsed) or elapsed < 0):
+            elapsed = None
+    except Exception:
+        elapsed = None
     require(len(results) == len(PRESSURE), "pressure process result roster changed")
+    if on_reaped is not None:
+        on_reaped(0)
+        on_reaped(1)
     for channel in ("stdout", "stderr"):
         # Preserve original transcripts in stable case order; never invent an
-        # aggregate libtest summary for the two independent one-case processes.
+        # aggregate libtest summary for the independent one-cell processes.
         (directory / ("local-pressure." + channel)).write_text(
             "".join(getattr(result, channel) for result in results))
     processes = []
@@ -136,14 +168,22 @@ def pressure_cases(root, directory, env, artifacts, *, prepared=None, on_reaped=
                               stdout_sha256=digest(directory / (job["label"] + ".stdout")),
                               stderr_sha256=digest(directory / (job["label"] + ".stderr"))))
     require(before == digest(exe), "serial-transfer test executable changed")
-    receipt = {"source": SERIAL, "cases": list(PRESSURE), "source_sha256": digest(source),
+    receipt = {"source": SERIAL, "cases": list(PRESSURE), "cells": pressure_cell_roster(),
+               "workers": 2, "scenario_count": 27, "source_sha256": digest(source),
                "target_sha256": before, "stdout_sha256": digest(directory / "local-pressure.stdout"),
                "stderr_sha256": digest(directory / "local-pressure.stderr"), "processes": processes}
+    if elapsed is not None:
+        receipt["batch_elapsed_seconds"] = elapsed
     (directory / "local-pressure.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
 
 def check_pressure_receipt(directory, pressure):
-    """Validate both exact original case transcripts and their combined view."""
+    """Validate the exact complete matrix, original cell channels and combined view."""
+    require(pressure.get("cases") == list(PRESSURE)
+            and json.dumps(pressure.get("cells"), sort_keys=True) == json.dumps(pressure_cell_roster(), sort_keys=True)
+            and type(pressure.get("workers")) is int and pressure["workers"] == 2
+            and type(pressure.get("scenario_count")) is int and pressure["scenario_count"] == 27,
+            "staged pressure cell roster changed")
     processes = pressure.get("processes", [])
     require(len(processes) == len(PRESSURE), "staged pressure process roster changed")
     combined = {"stdout": [], "stderr": []}

@@ -1,3 +1,103 @@
+# Current delivery: R24 workload-group placement
+
+R23 is accepted at Main `4786de48b6f2be17c7b5357f210ee7eef8b25ea6`. R24 applies fixed
+per-group permutations after the unchanged cost-based CI assignment: CLI keeps
+its labels, primary rotates nonzero labels once, and scene rotates them twice.
+Keep shard zero, every whole test unit, its identity and order, all assertions,
+process limits, coverage and evidence unchanged. This spreads the longest group
+units across different runners without adding work or CPU slots.
+See [the R24 contract](R24_GROUP_PLACEMENT.md). Complete implementation, regression
+source, documentation and independent review before one consolidated required
+verification cycle. Reuse warm caches and valid evidence; retain hooks, strict
+coverage, hosted CI, independent audits and exact Main reuse/downstream proof.
+Report actual inclusive time and measured changes, including regressions; the
+placement estimates do not promise a wall-time speedup. Preserve Fuel, the live
+demo, pending/frozen trees and original evidence. No new package or tag is selected.
+Workspace WORK_LOG.md records current results. Historical checkpoints follow.
+
+# Current delivery: R23 pressure workload balancing; R24 follows
+
+R22 is accepted at Main `85edf3b56c74d6725653427cc2779a3ac3cbbb4b`. The owner authorized
+work through R24 without stopping. R23 partitions the unchanged pressure matrix
+into nine explicit friction/load cells under the existing two process slots.
+Retain all 27 physical scenarios, cold/reset comparisons, assertions and evidence;
+keep CPU leases until the worker batch retires. See [the R23 contract](R23_PRESSURE_CELLS.md).
+Finish implementation, regressions, documentation and independent source review
+before one consolidated verification cycle. Reuse valid evidence and warm caches;
+retain hooks, strict coverage, hosted CI, independent audits and Main reuse proof.
+Measure actual timing, including all waits and publication. After R23 acceptance,
+select R24 from measured remaining work and complete it under the same gates.
+Preserve Fuel, the live demo, pending/frozen trees and original evidence. No new
+tag or package is selected. Workspace WORK_LOG.md records current results.
+
+# Current delivery: R22 bounded streaming object decode
+
+R21 is accepted at Main `a7cfec412961250caccdc4aa7dc31ca506b8b263`.
+R22 removes the intermediate expanded-tar write/read while preserving every
+archive/member/object proof and process/resource guard. R21 measured decode at
+219.309 seconds of the core verifier's 435 seconds, with one archive per profile.
+See [the R22 contract](R22_STREAMING_OBJECT_DECODE.md). Finish implementation, regressions,
+documentation and independent review before one consolidated required cycle.
+Reuse valid checks and warm caches; report actual stage changes and inclusive
+elapsed time without assuming a speedup. Keep all gates and Main reuse proof.
+Preserve Fuel, the live demo, frozen/pending trees and evidence. No new package
+or tag. Workspace WORK_LOG.md records actual checkpoints; history follows.
+
+# Current delivery: R21 measured CI finalization stages
+
+R20 is accepted at Main `cb1291eba6e57b4ff2752132cb298e639ba3c5ae`.
+Independent retained-evidence review corrected the initial concurrency proposal:
+R19/R20 selected one archive per profile, not four. R21 adds bounded fixed-label
+timing to existing finalization logs so the next optimization targets measured
+work. See [the R21 contract](R21_AGGREGATION_TIMING.md). No speculative concurrency or
+speedup claim. Complete implementation, regressions, docs and independent review
+before one consolidated required verification cycle; reuse valid evidence and
+warm caches. Retain all hooks, coverage, proof, resource, audit and publication
+gates. Report inclusive timing; preserve Fuel, the persistent demo, pending/frozen
+trees and original evidence. No new package/tag. WORK_LOG.md records checkpoints.
+Historical delivery records follow.
+
+# Current delivery: R20 actionable bounded CI authentication
+
+R19 is accepted at Main `839a6cd807f9947660d66f5df082437e9364fe09`. R20 adds sanitized
+API authentication diagnostics and narrowly bounded transient-failure handling
+under the existing deadlines; invalid identity/proof stays fail-closed.
+See [the R20 contract](R20_CI_AUTHENTICATION.md). Finish implementation, regression source,
+documentation and independent Source review before one consolidated required
+verification cycle. Reuse valid evidence and warm caches; preserve normal hooks,
+strict coverage, hosted CI, independent audits, actual Main reuse and all resource
+guards. Report honest inclusive time; 45 minutes is a goal, not a renewable
+operation deadline. Preserve Fuel, the live demo, pending/frozen trees and original
+evidence. No new package or tag. Workspace WORK_LOG.md holds actual checkpoints.
+Historical delivery records follow.
+
+# Current delivery: R19 sustainable compiler-cache footprint
+
+R18 is accepted at Main `475bd9826d0085251bc5a6278a4c64908e878197` with all fifteen Main jobs
+reusing exact review evidence in 38 seconds. R19 removes duplicate renderer
+compiler-cache writes while retaining independent fresh test/coverage cohorts.
+See [the R19 contract](R19_CACHE_FOOTPRINT.md). Finish the implementation, regression
+and documentation batch plus independent Source review before one consolidated
+required cycle. Preserve normal hooks, strict coverage, hosted CI, independent
+audits, actual Main reuse, all resource/fault guards and original evidence.
+Reuse valid evidence and warm compiler products. Report inclusive elapsed time;
+the 45-minute target is a goal, not an aggregate stop deadline. Preserve Fuel,
+frozen/pending trees and the persistent demo. No new package or release tag.
+Workspace WORK_LOG.md records actual operations. Historical checkpoints follow.
+
+# Current delivery: R18 reliable CI reuse discovery
+
+R17 is accepted on Main `6e47c5eb63c22a423121337328340fa503084b56`.
+R18 fixes bounded exact-SHA review-run discovery while retaining all proof gates.
+See [the R18 contract](R18_CI_REUSE_DISCOVERY.md). Finish implementation, regressions,
+documentation and independent Source review before one consolidated required
+cycle. Reuse valid evidence and warm compiler products; confirm actual Main
+reuse. Preserve normal hooks, strict coverage, exact hosted CI, independent audits,
+finite resource/operation guards, Fuel, the live demo and all original evidence.
+The 45-minute target is a goal, not an aggregate stop deadline. No new package/tag.
+Workspace WORK_LOG.md records actual operations and inclusive elapsed time.
+Historical checkpoints follow.
+
 # Current delivery: R17 verification workload balancing
 
 R16 is accepted and shipped on Main `618137ee58c2e8ed1bf24fae7bb1932ced26acb0`.

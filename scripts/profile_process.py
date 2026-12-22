@@ -70,9 +70,73 @@ def _retire(process, grace):
     process.wait(timeout=5)
 
 
+_STREAM = threading.local()
+
+
+def check_budget(env, reserve=0):
+    """Check the original deadline and any owned streaming/batch cancellation."""
+    reader = getattr(_STREAM, "reader", None)
+    if reader is not None:
+        reader.check()
+    context = getattr(_PARALLEL, "context", None)
+    if context is not None:
+        context.check(reserve)
+    return remaining_budget(env, reserve)
+
+
+class _BinaryReader:
+    """One trusted consumer owns the pipe; the supervisor owns child cleanup."""
+    def __init__(self, stream, limit, deadline, command, timeout, parallel):
+        self.stream = stream
+        self.limit = limit
+        self.deadline = deadline
+        self.command = command
+        self.timeout = timeout
+        self.parallel = parallel
+        self.cancelled = threading.Event()
+        self.position = 0
+        self.eof = False
+
+    def check(self):
+        if self.cancelled.is_set():
+            raise RuntimeError("binary profile consumer cancelled")
+        if self.parallel is not None:
+            self.parallel.check()
+        if time.monotonic() >= self.deadline:
+            raise subprocess.TimeoutExpired(self.command, self.timeout)
+
+    def tell(self):
+        return self.position
+
+    def read(self, size=-1):
+        if type(size) is not int or not 0 <= size <= 8 * 1024**2:
+            raise ValueError("binary profile read bound exceeded")
+        self.check()
+        blocks = []; total = 0
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.stream, selectors.EVENT_READ)
+            while total < size and not self.eof:
+                self.check()
+                if not selector.select(min(.1, max(0, self.deadline - time.monotonic()))):
+                    continue
+                try:
+                    block = os.read(self.stream.fileno(), min(65536, size - total))
+                except BlockingIOError:
+                    continue
+                if not block:
+                    self.eof = True
+                    break
+                self.position += len(block)
+                if self.position > self.limit:
+                    raise RuntimeError("binary profile stdout exceeded expanded byte limit")
+                blocks.append(block); total += len(block)
+        self.check()
+        return b"".join(blocks)
+
+
 def _run(command, *, cwd, env, directory, label, timeout=3600,
         output_limit=64 * 1024 * 1024, termination_grace=5, on_start=None,
-        supervisor_deadline=None, channel_budget=None, _parallel=None):
+        supervisor_deadline=None, channel_budget=None, stdout_consumer=None, stdout_limit=None, _parallel=None):
     """Return ordinary captured output; timeout or overflow is always failure.
 
     Both pipes are drained concurrently into exclusive files before command
@@ -84,7 +148,15 @@ def _run(command, *, cwd, env, directory, label, timeout=3600,
     An optional trusted observer may record the assigned child's identity after
     exec. It must not reap, signal or mutate the child. Observer failure uses the
     same owned cleanup path and can never produce successful command evidence.
+    With stdout_consumer/stdout_limit a trusted cooperative parser consumes a
+    bounded binary pipe; the stdout transcript stays empty and stderr remains
+    bounded. Parser EOF and actual child exit are independent requirements;
+    callers retain their ordinary return-code policy.
     """
+    if ((stdout_consumer is None) != (stdout_limit is None)
+            or (stdout_consumer is not None and (not callable(stdout_consumer)
+                or type(stdout_limit) is not int or stdout_limit <= 0))):
+        raise ValueError("invalid binary profile consumer or byte bound")
     if channel_budget is not None and not callable(channel_budget):
         raise ValueError("channel budget must be a trusted callable")
     if timeout <= 0 or output_limit <= 0 or termination_grace < 0:
@@ -107,6 +179,23 @@ def _run(command, *, cwd, env, directory, label, timeout=3600,
     retiring = False
     reaping = False
     previous_handlers = {}
+    consumer_thread = None
+    binary_reader = None
+    consumer_done = threading.Event()
+    consumer_errors = []
+
+    def consume():
+        _STREAM.reader = binary_reader
+        try:
+            stdout_consumer(binary_reader)
+            binary_reader.check()
+            if not binary_reader.eof:
+                raise ValueError("binary profile consumer returned before EOF")
+        except BaseException as error:
+            consumer_errors.append(error)
+        finally:
+            del _STREAM.reader
+            consumer_done.set()
 
     def interrupted(number, _frame):
         nonlocal first_signal
@@ -154,10 +243,18 @@ def _run(command, *, cwd, env, directory, label, timeout=3600,
                 for name in files:
                     stream = getattr(process, name)
                     os.set_blocking(stream.fileno(), False)
-                    selector.register(stream, selectors.EVENT_READ, name)
+                    if name != "stdout" or stdout_consumer is None:
+                        selector.register(stream, selectors.EVENT_READ, name)
                 if on_start is not None:
                     on_start(process)
-                while selector.get_map():
+                if stdout_consumer is not None:
+                    binary_reader = _BinaryReader(process.stdout, stdout_limit, deadline,
+                                                  command, timeout, _parallel)
+                    consumer_thread = threading.Thread(target=consume, name="profile-binary-consumer", daemon=True)
+                    consumer_thread.start()
+                while selector.get_map() or (consumer_thread is not None and not consumer_done.is_set()):
+                    if consumer_errors:
+                        raise consumer_errors[0]
                     if _parallel is not None:
                         _parallel.check(termination_grace + 5)
                     remaining = deadline - time.monotonic()
@@ -175,6 +272,12 @@ def _run(command, *, cwd, env, directory, label, timeout=3600,
                         sizes[name] += available
                         if len(chunk) > available:
                             raise RuntimeError(f"profile {name} exceeded {output_limit} bytes; partial files: {paths}")
+                if consumer_thread is not None:
+                    consumer_thread.join(max(0, min(5, deadline - time.monotonic())))
+                    if consumer_thread.is_alive():
+                        raise subprocess.TimeoutExpired(command, timeout)
+                    if consumer_errors:
+                        raise consumer_errors[0]
                 # Observe without reaping so an interruption cannot invalidate
                 # the process-group PID pin between waitpid and returncode.
                 while os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None:
@@ -197,6 +300,8 @@ def _run(command, *, cwd, env, directory, label, timeout=3600,
                 if _parallel is not None:
                     _parallel.cancelled.set()
                 retiring = True
+                if binary_reader is not None:
+                    binary_reader.cancelled.set()
                 if process is not None:
                     try:
                         _retire(process, termination_grace)
@@ -232,6 +337,14 @@ def _run(command, *, cwd, env, directory, label, timeout=3600,
                             if len(chunk) > available:
                                 error.add_note(f"partial {name} exceeded {output_limit} bytes")
                                 break
+                if consumer_thread is not None and consumer_thread.ident is not None:
+                    # This allowance is the original reserved cleanup tail, not
+                    # a renewed consumer deadline. Never delete its workspace
+                    # if an uninterruptible filesystem operation has not ended.
+                    consumer_thread.join(max(0, min(5, deadline + termination_grace + 5 - time.monotonic())))
+                    if consumer_thread.is_alive():
+                        error.preserve_profile_workspace = Path(cwd).resolve()
+                        error.add_note("binary consumer did not retire; workspace must be preserved")
                 if first_signal is not None:
                     error.add_note(f"first profile interruption signal: {first_signal}")
                 raise
@@ -241,7 +354,8 @@ def _run(command, *, cwd, env, directory, label, timeout=3600,
                 if process is not None:
                     for name in files:
                         stream = getattr(process, name)
-                        if stream is not None:
+                        if stream is not None and not (name == "stdout" and consumer_thread is not None
+                                                       and consumer_thread.is_alive()):
                             stream.close()
     # Preserve the previous subprocess.run(text=True) channel semantics and the
     # existing caller's stdout+stderr test-output.log representation.
@@ -335,13 +449,14 @@ class _ParallelContext:
 
 def run(command, *, cwd, env, directory, label, timeout=3600,
         output_limit=64 * 1024 * 1024, termination_grace=5, on_start=None,
-        supervisor_deadline=None, channel_budget=None):
+        supervisor_deadline=None, channel_budget=None, stdout_consumer=None, stdout_limit=None):
     """Capture one command; a trusted run_many worker inherits cancellation."""
     context = getattr(_PARALLEL, "context", None)
     arguments = dict(cwd=cwd, env=env, directory=directory, label=label,
                      timeout=timeout, output_limit=output_limit,
                      termination_grace=termination_grace, on_start=on_start,
-                     supervisor_deadline=supervisor_deadline, channel_budget=channel_budget)
+                     supervisor_deadline=supervisor_deadline, channel_budget=channel_budget,
+                     stdout_consumer=stdout_consumer, stdout_limit=stdout_limit)
     if context is None:
         return _run(command, **arguments)
     environment = dict(env)

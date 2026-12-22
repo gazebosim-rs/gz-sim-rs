@@ -23,7 +23,7 @@ CACHE_PIN = '0057852bfaa89a56745cba8c7296529d2fc39830'
 DOWNLOAD_PIN = 'd3f86a106a0bac45b974a628896c90dbdf5c8093'
 INPUTS = ('verify-ordinary', 'verify-core-inputs', 'verify-core-renderer', 'verify-renderer-inputs')
 PROFILE_INPUTS = INPUTS[1:]
-CACHE_SAVERS = INPUTS
+CACHE_SAVERS = INPUTS[:3]
 ROLES = (*INPUTS, 'verify-core', 'verify-renderer')
 
 
@@ -358,18 +358,18 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                         exec(compile(snippet, '<owned manual deadline>', 'exec'), {})
                     self.assertFalse(output.exists())
 
-    def test_cache_is_pinned_build_only_role_partitioned_and_optional_only_after_admission(self):
+    def test_cache_is_pinned_build_only_and_optional_only_after_admission(self):
         for role in INPUTS:
             job = self.jobs[role]
             restore = named_step(job, 'Restore build-only cache')
-            save = named_step(job, 'Save completed build-only cache')
-            selected = [(restore, 'restore'), (save, 'save')]
+            save = named_step(job, 'Save completed build-only cache') if role in CACHE_SAVERS else None
+            selected = [(restore, 'restore')] + ([(save, 'save')] if save is not None else [])
             for block, action in selected:
                 self.assertIn('actions/cache/' + action + '@' + CACHE_PIN, block)
                 paths = block.split('          path: |\n', 1)[1].split('          key:', 1)[0]
                 self.assertEqual({line.strip() for line in paths.splitlines()},
                                  {'~/.cargo/registry', '~/.cargo/git', '${{ env.GZ_VERIFY_BUILD_CACHE }}'})
-            for key in ('runner.os', 'runner.arch', 'env.CHECK_NAME', 'rust1971',
+            for key in ('runner.os', 'runner.arch', 'rust1971',
                         'steps.cache_inputs.outputs.fingerprint', 'github.sha', '**/Cargo.toml',
                         '**/Cargo.lock', '.cargo/config.toml', 'scripts/rustc-coverage.py',
                         'scripts/profile_process.py', 'planning/coverage-profiles.json'):
@@ -383,6 +383,10 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertNotIn('continue-on-error', restore)
             self.assertNotIn('TAR_OPTIONS', restore)
             self.assertNotIn('ZSTD_CLEVEL', restore)
+            if save is None:
+                self.assertNotIn('name: Admit optional build-only cache', job)
+                self.assertNotIn('actions/cache/save@', job)
+                continue
             if role in PROFILE_INPUTS:
                 self.assertIn('if: matrix.shard == 0 &&', save)
                 self.assertIn('if: matrix.shard == 0 &&', named_step(job, 'Admit optional build-only cache'))
@@ -401,28 +405,89 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                   '-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-')
         for role in INPUTS:
             restore = named_step(self.jobs[role], 'Restore build-only cache')
-            save = named_step(self.jobs[role], 'Save completed build-only cache')
             key = restore.split('          key: ', 1)[1].splitlines()[0]
             fallback = [line.strip() for line in restore.split('          restore-keys: |\n', 1)[1].splitlines()]
-            self.assertTrue(key.startswith(prefix))
+            expected_prefix = prefix.replace('${{ env.CHECK_NAME }}', 'verify-core-renderer') if role == 'verify-renderer-inputs' else prefix
+            self.assertTrue(key.startswith(expected_prefix))
             self.assertEqual(fallback[0], key.removesuffix('${{ github.sha }}'))
-            self.assertEqual(fallback[1], prefix)
-            if role == 'verify-renderer-inputs':
-                self.assertEqual(fallback[2:], [prefix.replace('${{ env.CHECK_NAME }}', 'verify-core-renderer')])
-            else:
-                self.assertEqual(fallback[2:], [])
-            self.assertIn('        timeout-minutes: 2\n', save)
-            self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
-            # Upload original verification data before trying any optional save.
-            self.assertLess(self.jobs[role].index('name: Retain separate coverage profiles'),
-                            self.jobs[role].index('name: Admit optional build-only cache'))
+            self.assertEqual(fallback[1], expected_prefix)
+            legacy = [prefix.replace('${{ env.CHECK_NAME }}', 'verify-renderer')] if role in ('verify-core-renderer', 'verify-renderer-inputs') else []
+            self.assertEqual(fallback[2:], legacy)
+            if role in CACHE_SAVERS:
+                save = named_step(self.jobs[role], 'Save completed build-only cache')
+                self.assertIn('        timeout-minutes: 2\n', save)
+                self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
+                # Upload original verification data before any optional save.
+                self.assertLess(self.jobs[role].index('name: Retain separate coverage profiles'),
+                                self.jobs[role].index('name: Admit optional build-only cache'))
         companion = self.jobs['verify-renderer-inputs']
         self.assertIn('CHECK_NAME: verify-renderer\n', companion)
         self.assertIn('--renderer-companion', named_step(companion, 'Run python3 scripts/verify.py'))
-        for name in ('Admit optional build-only cache', 'Save completed build-only cache'):
-            self.assertEqual(named_step(companion, name).strip(), named_step(self.jobs['verify-core-renderer'], name).strip(),
-                             'Companion must use the maintained shard0 completed-child admission/save unchanged')
+        self.assertNotIn('name: Admit optional build-only cache', companion)
+        self.assertNotIn('name: Save completed build-only cache', companion)
         self.assertNotIn('name: Restore build-only cache', self.jobs['verify-core'])
+
+    def test_equivalent_renderer_keys_share_one_writer_without_crossing_other_profiles(self):
+        resolved = {}
+        for role in INPUTS:
+            job = self.jobs[role]
+            check_name = re.search(r'^      CHECK_NAME: (.+)$', job, re.MULTILINE).group(1)
+            block = named_step(job, 'Restore build-only cache')
+            key = block.split('          key: ', 1)[1].splitlines()[0]
+            fallback = [line.strip() for line in block.split('          restore-keys: |\n', 1)[1].splitlines()]
+            resolved[role] = tuple(line.replace('${{ env.CHECK_NAME }}', check_name) for line in [key, *fallback])
+        self.assertEqual(resolved['verify-core-renderer'], resolved['verify-renderer-inputs'])
+        self.assertEqual(len({value[0] for value in resolved.values()}), 3)
+        for role in ('verify-ordinary', 'verify-core-inputs'):
+            self.assertTrue(set(resolved[role]).isdisjoint(resolved['verify-core-renderer']))
+            self.assertEqual(len(resolved[role]), 3)
+        for keys in resolved.values():
+            for key in keys:
+                for boundary in ('${{ runner.os }}', '${{ runner.arch }}', '-rust1971-',
+                                 '${{ steps.cache_inputs.outputs.fingerprint }}'):
+                    self.assertIn(boundary, key)
+            self.assertIn("hashFiles('rust-toolchain.toml'", keys[0])
+            self.assertTrue(keys[0].endswith('${{ github.sha }}'))
+        writers = [role for role, job in self.jobs.items() if 'actions/cache/save@' in job]
+        self.assertEqual(writers, list(CACHE_SAVERS))
+        renderer_save = named_step(self.jobs['verify-core-renderer'], 'Save completed build-only cache')
+        self.assertIn('if: matrix.shard == 0 &&', renderer_save)
+        self.assertIn("steps.cache_restore.outputs.cache-hit != 'true'", renderer_save)
+        self.assertIn("steps.qualification.outputs.reused != 'true'", renderer_save)
+
+    def test_shared_cache_fingerprint_changes_with_compiler_native_packages_or_runner_image(self):
+        snippets = [inline_python(named_step(self.jobs[role], 'Fingerprint compiler and native build environment'))
+                    for role in INPUTS]
+        self.assertEqual(len(set(snippets)), 1)
+        with patch.object(sys, 'path', [str(ROOT/'scripts'), *sys.path]):
+            import profile_process
+        values = []
+        for compiler, native, image_os, image_version in (
+                (b'rustc stable', b'native v1', 'ubuntu24', '1'),
+                (b'rustc next', b'native v1', 'ubuntu24', '1'),
+                (b'rustc stable', b'native v2', 'ubuntu24', '1'),
+                (b'rustc stable', b'native v1', 'ubuntu26', '1'),
+                (b'rustc stable', b'native v1', 'ubuntu24', '2')):
+            with tempfile.TemporaryDirectory() as directory:
+                output = Path(directory)/'fingerprint'
+                def command(argv):
+                    if argv == ['rustc', '-vV']: return compiler
+                    self.assertEqual(argv[:3], ['dpkg-query', '-W', '-f=${binary:Package}=${Version}\n'])
+                    self.assertTrue({'libssl-dev', 'mesa-vulkan-drivers', 'libvulkan1'} <= set(argv[3:]))
+                    return native
+                with patch.dict(os.environ, dict(GITHUB_OUTPUT=str(output), ImageOS=image_os,
+                                                ImageVersion=image_version), clear=True), \
+                        patch.object(sys, 'path', list(sys.path)), \
+                        patch.object(subprocess, 'check_output', side_effect=command), \
+                        patch.object(profile_process, 'remaining_budget', return_value=1000) as budget:
+                    exec(compile(snippets[0], '<cache fingerprint>', 'exec'), {})
+                budget.assert_called_once_with(os.environ, reserve=120)
+                # The environment passed to the guard is restored now; its
+                # identity is what matters, not its temporary key contents.
+                value = output.read_text().strip().removeprefix('fingerprint=')
+                self.assertRegex(value, r'^[0-9a-f]{64}$')
+                values.append(value)
+        self.assertEqual(len(set(values)), len(values))
 
     def test_index_outputs_and_exact_named_downloads_bind_both_original_component_bytes(self):
         for role in PROFILE_INPUTS:
