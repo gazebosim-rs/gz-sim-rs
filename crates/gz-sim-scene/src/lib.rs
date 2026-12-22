@@ -1224,8 +1224,21 @@ fn retain_visual_geometry(
 #[derive(Resource)]
 struct SdfDefaultFriction;
 
+/// Whether a collision states surface parameters an engine must honour. A
+/// surface that only zeroes torsional friction says what every engine already
+/// does, since none models it, so it loads as an omitted one.
+fn explicit_surface(surface: &sdformat::Surface) -> bool {
+    let law = &surface.friction;
+    let zero_torsion_only = surface.bounce.is_none()
+        && surface.contact.source.is_none()
+        && law.ode.source.is_none()
+        && law.bullet.is_none()
+        && law.torsional.as_ref().is_some_and(|t| t.coefficient == 0.);
+    surface.source.is_some() && !zero_torsion_only
+}
+
 fn surface_coefficient(surface: &sdformat::Surface, use_sdf_default: bool) -> Option<f64> {
-    (surface.source.is_some() || use_sdf_default).then_some(surface.friction.ode.mu)
+    (explicit_surface(surface) || use_sdf_default).then_some(surface.friction.ode.mu)
 }
 
 fn local_isotropic_friction(surface: &sdformat::Surface) -> Option<IsotropicFriction> {
@@ -1510,7 +1523,7 @@ fn build_model(
         let mut local_friction = None;
         for collision in &link.collisions {
             if context.engine == PhysicsEngine::MultiFidelity || context.gpu_tool_scene {
-                let material = if use_sdf_default && collision.surface.source.is_none() {
+                let material = if use_sdf_default && !explicit_surface(&collision.surface) {
                     Some(IsotropicFriction::new(collision.surface.friction.ode.mu)?)
                 } else {
                     local_isotropic_friction(&collision.surface)
@@ -1525,7 +1538,7 @@ fn build_model(
                 local_friction = material;
             }
             require(
-                collision.surface.source.is_none() || local_friction.is_some(),
+                !explicit_surface(&collision.surface) || local_friction.is_some(),
                 name,
                 "collision surface parameters",
             )?;
