@@ -9,7 +9,7 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 
 Added:
 
-- Carried payloads (FW9): `attach_payload` moves a world-editable model rigidly
+- Carried payloads (FW9): `attach_payload` moves a dynamic, world-editable model
   with a carrier link after every step, at its current or a given offset, until
   `detach_payload` releases it; reset drops every carry. The payload puts no
   force on its carrier. `Server` exposes both behind its world-edit checks.

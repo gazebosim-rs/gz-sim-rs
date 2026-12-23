@@ -123,11 +123,21 @@ fn carries_refuse_unsupported_payloads_carriers_and_chains() {
     let other = CRATE
         .replace("name='crate'", "name='other'")
         .replace("1.5 0 0.15", "-1.5 0 0.15");
-    let mut sim = load(&[CRATE, &other]);
+    let fixed = CRATE
+        .replace("name='crate'", "name='fixed'")
+        .replace("1.5 0 0.15", "0 1.5 0.15")
+        .replace("<link", "<static>true</static><link");
+    let mut sim = load(&[CRATE, &other, &fixed]);
     let robot = id(&sim, "default::robot");
     let base = id(&sim, "default::robot::base_link");
     let payload = id(&sim, "default::crate");
     let payload_link = id(&sim, "default::crate::body");
+    // A fixed model cannot follow a moving carrier.
+    let fixed = id(&sim, "default::fixed");
+    assert!(matches!(
+        attach_payload(&mut sim, base, fixed, None),
+        Err(CarryError::FixedPayload)
+    ));
     let second = id(&sim, "default::other");
     let second_link = id(&sim, "default::other::body");
 

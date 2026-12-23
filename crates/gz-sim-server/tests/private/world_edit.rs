@@ -435,10 +435,10 @@ fn payloads_attach_and_detach_through_the_server() {
         gz_sim_scene::payload_carrier(server.simulation(), a),
         Some(carrier)
     );
-    // b carries a, so b cannot itself be carried.
+    // b is fixed, so it cannot follow a carrier.
     assert!(matches!(
         server.attach_payload(carrier, b, None),
-        Err(Error::Carry(gz_sim_scene::CarryError::CarriesPayload))
+        Err(Error::Carry(gz_sim_scene::CarryError::FixedPayload))
     ));
     server.detach_payload(a).unwrap();
     assert_eq!(gz_sim_scene::payload_carrier(server.simulation(), a), None);
