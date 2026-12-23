@@ -14,6 +14,7 @@ pub(super) struct FootprintCommand {
     swing_foot: usize,
     handoff_peak_speed_m_s: f64,
     follow_through: Option<bool>,
+    settling_return: Option<bool>,
     swing_ankle_roll_adjustment_rad: Option<f64>,
     anchor_xy_m: Option<[f64; 2]>,
     anchor_offset_m: [f64; 2],
@@ -81,11 +82,12 @@ fn translate([x, z]: [f64; 2], dx: f64, dz: f64) -> [f64; 2] {
 struct Handoff {
     speed_m_s: f64,
     follow_through: bool,
+    settling_return: bool,
 }
 
 #[derive(Default)]
 pub(super) struct FootprintAudit {
-    three_step: bool,
+    horizon: usize,
     step: Option<usize>,
     outgoing_peak_m_s: f64,
     incoming: Option<Handoff>,
@@ -93,9 +95,9 @@ pub(super) struct FootprintAudit {
 }
 
 impl FootprintAudit {
-    pub fn new(three_step: bool) -> Self {
+    pub fn new(horizon: usize) -> Self {
         Self {
-            three_step,
+            horizon,
             ..Self::default()
         }
     }
@@ -108,25 +110,20 @@ impl FootprintAudit {
         let remaining = interval.steps - interval.step - 1;
         if self.step != Some(interval.step) {
             let speed = std::mem::take(&mut self.outgoing_peak_m_s);
-            let follow = self.three_step
-                && remaining == 0
-                && self.incoming.is_some_and(|h| !h.follow_through);
+            let follow = remaining + 3 <= self.horizon && self.incoming.is_some();
+            let settling_return = follow && self.incoming.is_some_and(|h| h.follow_through);
             self.incoming =
                 (speed > 0.00125 / 0.044 || (follow && speed > 0.)).then_some(Handoff {
                     speed_m_s: speed,
                     follow_through: follow,
+                    settling_return,
                 });
             self.anchor = None;
             self.step = Some(interval.step);
         }
-        let observe = match remaining {
-            2 => self.three_step && interval.follows_partial,
-            1 => {
-                interval.follows_partial
-                    || (self.three_step && self.incoming.is_some_and(|h| !h.follow_through))
-            }
-            _ => false,
-        };
+        let observe = remaining > 0
+            && ((remaining < self.horizon && interval.follows_partial)
+                || (remaining + 1 < self.horizon && self.incoming.is_some()));
         if observe && (6950.0..7000.0).contains(&interval.phase()) {
             let prev = preceding.ok_or("handoff cannot start at reset")?;
             let brace = interval.step % 2;
@@ -178,7 +175,8 @@ impl FootprintAudit {
             .sqrt();
         let mut offset = [0.; 2];
         if let Some(ms) = age.filter(|&ms| {
-            !handoff.follow_through && ms < 750 && prev.upward_impulse_ns[swing] > 0.001
+            ((!handoff.follow_through && ms < 750) || (handoff.settling_return && ms < 1200))
+                && prev.upward_impulse_ns[swing] > 0.001
         }) {
             let anchor = *self.anchor.get_or_insert([x, y]);
             let (dx, dy) = (anchor[0] - x, anchor[1] - y);
@@ -186,10 +184,18 @@ impl FootprintAudit {
             offset =
                 [dx * fx + dy * fy, -dx * fy + dy * fx].map(|d| d.clamp(-0.004, 0.004) * blend);
         }
+        if handoff.settling_return {
+            offset[1] = 0.;
+        }
         let damping = (-0.001 * (-vx * fy + vy * fx)).clamp(-0.004, 0.004) * envelope;
         let brace_load = (prev.upward_impulse_ns[brace] / interval.weight_impulse()).clamp(0., 1.);
         let brace_envelope = if handoff.follow_through { 0. } else { envelope };
-        let shortening = 0.000125 * load * brace_load * brace_envelope;
+        let stroke = if handoff.settling_return {
+            0.000250 * envelope
+        } else {
+            0.000125 * brace_envelope
+        };
+        let shortening = stroke * load * brace_load;
         let up = prev
             .sole_up_local
             .ok_or("missing incoming sole orientation")?;
@@ -249,9 +255,11 @@ impl FootprintAudit {
         if c.step_index != interval.step
             || c.swing_foot != swing
             || c.follow_through
-                .map_or(self.three_step, |follow| follow != handoff.follow_through)
+                .map_or(self.horizon >= 3, |follow| follow != handoff.follow_through)
+            || c.settling_return
+                .map_or(self.horizon == 4, |value| value != handoff.settling_return)
             || c.swing_ankle_roll_adjustment_rad
-                .map_or(self.three_step, |change| !near(change, swing_delta))
+                .map_or(self.horizon >= 3, |change| !near(change, swing_delta))
             || !near(c.handoff_peak_speed_m_s, handoff.speed_m_s)
             || c.anchor_xy_m != self.anchor
             || !offset
@@ -344,7 +352,7 @@ mod tests {
 
     #[test]
     fn recent_loaded_bracing_speed_is_required_before_any_footprint_feedback() {
-        let mut audit = FootprintAudit::default();
+        let mut audit = FootprintAudit::new(2);
         let mut prior = load();
         let mut row = load();
         let limits = [[-0.3, 0.3]; 2];
@@ -371,6 +379,7 @@ mod tests {
             swing_foot: 0,
             handoff_peak_speed_m_s: 0.1,
             follow_through: None,
+            settling_return: None,
             swing_ankle_roll_adjustment_rad: None,
             anchor_xy_m: None,
             anchor_offset_m: [0.; 2],
@@ -426,7 +435,7 @@ mod tests {
 
     #[test]
     fn last_handoff_requires_fresh_loaded_motion_and_damps_only_closing_roll() {
-        let mut audit = FootprintAudit::new(true);
+        let mut audit = FootprintAudit::new(3);
         let mut prior = load();
         let mut row = load();
         // Four placements, with a partial return on the first one. The second
@@ -467,6 +476,7 @@ mod tests {
             swing_foot: 0,
             handoff_peak_speed_m_s: 0.002,
             follow_through: Some(true),
+            settling_return: None,
             swing_ankle_roll_adjustment_rad: Some(-0.004),
             anchor_xy_m: None,
             anchor_offset_m: [0.; 2],
@@ -500,7 +510,12 @@ mod tests {
         row.roll_targets_rad.as_mut().unwrap()[0] = [0., -0.004];
         for forged in [
             FootprintCommand {
+                settling_return: Some(true),
+                ..command
+            },
+            FootprintCommand {
                 follow_through: None,
+                settling_return: None,
                 ..command
             },
             FootprintCommand {
@@ -546,6 +561,28 @@ mod tests {
             audit.check(&row, Some(&prior), final_step, limits).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn final_settling_return_requires_three_observed_loaded_handoffs() {
+        let mut row = load();
+        row.foot_origin_velocity_m_s = Some([[0.100, 0., 0.]; 2]);
+        for (horizon, last_load, expected) in [(4, 0.1, true), (4, 0.001, false), (3, 0.1, false)] {
+            let mut audit = FootprintAudit::new(horizon);
+            for step in 1..=4 {
+                let interval = ControlInterval {
+                    step,
+                    steps: 5,
+                    tick: step * 3000 + 2990,
+                    touchdown: step * 3000 + 1900,
+                    follows_partial: step == 1,
+                    mass_kg: 7.5,
+                };
+                row.upward_impulse_ns = [if step == 3 { last_load } else { 0.1 }; 2];
+                audit.observe_handoff(interval, Some(&row)).unwrap();
+            }
+            assert_eq!(audit.incoming.is_some_and(|h| h.settling_return), expected);
+        }
     }
 
     #[test]

@@ -602,7 +602,7 @@ impl Report {
         }
         let report = Self {
             course,
-            recontact_model: course.cushioned().then_some("three-step-footprint-v1"),
+            recontact_model: course.cushioned().then_some("four-step-footprint-v1"),
             mass_kg: first.mass_kg,
             steps,
             advance_m: last.com_m[0] - first.com_m[0],

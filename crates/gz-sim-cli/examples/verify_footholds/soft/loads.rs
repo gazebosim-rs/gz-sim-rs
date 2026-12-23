@@ -291,9 +291,14 @@ pub(super) fn read(
     let mut braking_recorded = None;
     let mut origin_recorded = None;
     let mut roll_limits = None;
-    let three_step_footprint = model == Some(RecontactModel::ThreeStepFootprint);
-    let has_footprint = three_step_footprint || model == Some(RecontactModel::Footprint);
-    let mut footprint = FootprintAudit::new(three_step_footprint);
+    let horizon = match model {
+        Some(RecontactModel::FourStepFootprint) => 4,
+        Some(RecontactModel::ThreeStepFootprint) => 3,
+        Some(RecontactModel::Footprint) => 2,
+        _ => 0,
+    };
+    let has_footprint = horizon > 0;
+    let mut footprint = FootprintAudit::new(horizon);
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
         .lines()
         .enumerate()
@@ -306,9 +311,9 @@ pub(super) fn read(
                 format!("missing current candidate foot-origin velocity at {tick} ms").into(),
             );
         }
-        if require_rebound && !three_step_footprint {
+        if require_rebound && model != Some(RecontactModel::FourStepFootprint) {
             return Err(
-                "missing current candidate recontact model (three-step-footprint-v1)".into(),
+                "missing current candidate recontact model (four-step-footprint-v1)".into(),
             );
         }
         if *origin_recorded.get_or_insert(has_origin) != has_origin

@@ -11,6 +11,7 @@ const LOADED_DELAY_MS: f64 = 17.;
 pub(super) enum PartialHandoff {
     #[default]
     Continuing,
+    FourStepsThenStand,
     ThreeStepsThenStand,
     TwoStepsThenStand,
     StepThenStand,
@@ -24,6 +25,7 @@ impl PartialHandoff {
             Some(2) => Self::StepThenStand,
             Some(3) => Self::TwoStepsThenStand,
             Some(4) => Self::ThreeStepsThenStand,
+            Some(5) => Self::FourStepsThenStand,
             _ => Self::Continuing,
         }
     }

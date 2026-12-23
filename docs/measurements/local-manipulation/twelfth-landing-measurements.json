@@ -1,0 +1,372 @@
+{
+  "baseline_commit": "c214fa0f953c01b650e47933242216d05a7bb5d9",
+  "tread_seed": 23003,
+  "matched_main_to_candidate": {
+    "identical_through_tick_ms": 22960,
+    "common_readback_sha256": "0ff5a24d7911b3c00f4a98114a9f99c4f3b00355a24482ab17e04155e98a7d93",
+    "first_changed_impulse_ms": 22961,
+    "first_changed_readback_ms": 22961
+  },
+  "matched_terminal_intervention": {
+    "identical_through_tick_ms": 35041,
+    "common_readback_sha256": "abedda884b0663b07252e6268e9afb26a1ad4d7d92b5db7b0ec4bee586ebe4eb",
+    "first_changed_impulse_ms": 35042,
+    "first_changed_readback_ms": 35042
+  },
+  "intervention": "The same earlier transfers and entering ankle feedback, with final bracing-knee yielding and forward footprint hold removed. Matched readback includes preceding impulses, slip, leg motor targets, sole positions and velocities. Each 1 ms solved interval contributes one data row.",
+  "baseline": {
+    "peaks_left_right_together": {
+      "1": [
+        {
+          "peak_ns": 0.7756354619517669,
+          "offset_ms": 745
+        },
+        {
+          "peak_ns": 0.7636870754310912,
+          "offset_ms": 2
+        },
+        {
+          "peak_ns": 1.0803924644227558,
+          "offset_ms": 71
+        }
+      ],
+      "20": [
+        {
+          "peak_ns": 14.701467669259948,
+          "offset_ms": 830
+        },
+        {
+          "peak_ns": 13.777400864818897,
+          "offset_ms": 0
+        },
+        {
+          "peak_ns": 16.12063978712232,
+          "offset_ms": 0
+        }
+      ]
+    },
+    "travel_mm": [
+      2.0044354626556458,
+      5.193304574968582
+    ],
+    "hold_ms": 46
+  },
+  "without_terminal_yield_or_forward_hold": {
+    "peaks_left_right_together": {
+      "1": [
+        {
+          "peak_ns": 0.7682915189455412,
+          "offset_ms": 748
+        },
+        {
+          "peak_ns": 0.7637178951946102,
+          "offset_ms": 2
+        },
+        {
+          "peak_ns": 1.1028529820198414,
+          "offset_ms": 71
+        }
+      ],
+      "20": [
+        {
+          "peak_ns": 14.697652753849777,
+          "offset_ms": 830
+        },
+        {
+          "peak_ns": 13.794248384418664,
+          "offset_ms": 0
+        },
+        {
+          "peak_ns": 16.135849403452152,
+          "offset_ms": 1
+        }
+      ]
+    },
+    "travel_mm": [
+      2.0232575755634805,
+      5.160640446781743
+    ],
+    "hold_ms": 46
+  },
+  "release": {
+    "peaks_left_right_together": {
+      "1": [
+        {
+          "peak_ns": 0.7673601627601078,
+          "offset_ms": 748
+        },
+        {
+          "peak_ns": 0.747272209567226,
+          "offset_ms": 2
+        },
+        {
+          "peak_ns": 1.0435295558347015,
+          "offset_ms": 69
+        }
+      ],
+      "20": [
+        {
+          "peak_ns": 14.69796478022807,
+          "offset_ms": 830
+        },
+        {
+          "peak_ns": 13.715985329305898,
+          "offset_ms": 389
+        },
+        {
+          "peak_ns": 16.044958371307757,
+          "offset_ms": 1
+        }
+      ]
+    },
+    "travel_mm": [
+      1.9779424044415095,
+      5.1725140719836915
+    ],
+    "hold_ms": 45
+  },
+  "isolated_terminal_commands": {
+    "knee_only": {
+      "hold_delay_ms": 45,
+      "individual_1ms_peaks_ns": [
+        0.7746977633622912,
+        0.747272209567226
+      ],
+      "individual_20ms_peaks_ns": [
+        14.698149540076813,
+        13.718529177543378
+      ],
+      "simultaneous_1ms_peak_ns": 1.0365613863399896,
+      "simultaneous_20ms_peak_ns": 16.047586497078985,
+      "loaded_slide_mm": [
+        2.019077645066167,
+        5.167972159087233
+      ]
+    },
+    "forward_footprint_only": {
+      "hold_delay_ms": 46,
+      "individual_1ms_peaks_ns": [
+        0.7611460999771302,
+        0.7637178951946102
+      ],
+      "individual_20ms_peaks_ns": [
+        14.697418889620185,
+        13.79424560207877
+      ],
+      "simultaneous_1ms_peak_ns": 1.08732210341245,
+      "simultaneous_20ms_peak_ns": 16.13302068327608,
+      "loaded_slide_mm": [
+        1.9858664835541042,
+        5.164731698602664
+      ]
+    }
+  },
+  "qualified_steps": [
+    {
+      "step": 1,
+      "hold_delay_ms_main_release": [
+        17,
+        17
+      ],
+      "touchdown_ms_main_release": [
+        2056,
+        2056
+      ]
+    },
+    {
+      "step": 2,
+      "hold_delay_ms_main_release": [
+        39,
+        39
+      ],
+      "touchdown_ms_main_release": [
+        4981,
+        4981
+      ]
+    },
+    {
+      "step": 3,
+      "hold_delay_ms_main_release": [
+        26,
+        26
+      ],
+      "touchdown_ms_main_release": [
+        7998,
+        7998
+      ]
+    },
+    {
+      "step": 4,
+      "hold_delay_ms_main_release": [
+        31,
+        31
+      ],
+      "touchdown_ms_main_release": [
+        11013,
+        11013
+      ]
+    },
+    {
+      "step": 5,
+      "hold_delay_ms_main_release": [
+        1,
+        1
+      ],
+      "touchdown_ms_main_release": [
+        14023,
+        14023
+      ]
+    },
+    {
+      "step": 6,
+      "hold_delay_ms_main_release": [
+        36,
+        36
+      ],
+      "touchdown_ms_main_release": [
+        17038,
+        17038
+      ]
+    },
+    {
+      "step": 7,
+      "hold_delay_ms_main_release": [
+        66,
+        66
+      ],
+      "touchdown_ms_main_release": [
+        19942,
+        19942
+      ]
+    },
+    {
+      "step": 8,
+      "hold_delay_ms_main_release": [
+        87,
+        83
+      ],
+      "touchdown_ms_main_release": [
+        22913,
+        22913
+      ]
+    },
+    {
+      "step": 9,
+      "hold_delay_ms_main_release": [
+        21,
+        20
+      ],
+      "touchdown_ms_main_release": [
+        25996,
+        25996
+      ]
+    },
+    {
+      "step": 10,
+      "hold_delay_ms_main_release": [
+        63,
+        62
+      ],
+      "touchdown_ms_main_release": [
+        29076,
+        29076
+      ]
+    },
+    {
+      "step": 11,
+      "hold_delay_ms_main_release": [
+        37,
+        37
+      ],
+      "touchdown_ms_main_release": [
+        32023,
+        32023
+      ]
+    },
+    {
+      "step": 12,
+      "hold_delay_ms_main_release": [
+        46,
+        45
+      ],
+      "touchdown_ms_main_release": [
+        35041,
+        35041
+      ]
+    }
+  ],
+  "rejected_changed_recordings": {
+    "missing-mode": {
+      "tick_ms": 35042,
+      "rejection": "footprint correction disagrees with preceding native motion and load at 35042 ms"
+    },
+    "false-stroke": {
+      "tick_ms": 35042,
+      "rejection": "footprint correction disagrees with preceding native motion and load at 35042 ms"
+    },
+    "sideways-anchor": {
+      "tick_ms": 35042,
+      "rejection": "footprint correction disagrees with preceding native motion and load at 35042 ms"
+    },
+    "stale-after-release": {
+      "tick_ms": 37999,
+      "rejection": "unexpected inactive footprint command at 37999 ms"
+    }
+  },
+  "units": {
+    "peak_ns": "newton-seconds (N\u00b7s)",
+    "offset_ms": "window start since measured touchdown, milliseconds",
+    "travel_mm": "impulse-weighted loaded contact travel in the first second, millimetres"
+  },
+  "course_comparisons": {
+    "total": 354,
+    "identical": 353,
+    "completed_by_both": 352,
+    "existing_falls": [
+      21020,
+      26011
+    ],
+    "new_seeds": [
+      20270101,
+      20270102,
+      20270103,
+      20270104,
+      20270105,
+      20270106,
+      20270107,
+      20270108
+    ],
+    "new_seed_placement_counts": [
+      11,
+      12
+    ],
+    "middle_tread_displacements_mm": [
+      -0.5,
+      -0.25,
+      0.25,
+      0.5
+    ]
+  },
+  "p95_ms": {
+    "whole_walk": {
+      "main": [
+        2.249424,
+        2.235444
+      ],
+      "candidate": [
+        2.371144,
+        2.246724
+      ]
+    },
+    "first_second_of_step_12": {
+      "main": [
+        0.582091,
+        0.577591
+      ],
+      "candidate": [
+        0.604301,
+        0.802302
+      ]
+    }
+  }
+}

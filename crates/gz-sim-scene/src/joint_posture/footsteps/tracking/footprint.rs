@@ -18,6 +18,8 @@ pub struct FootprintSupportAdjustment {
     pub handoff_peak_speed_m_s: f64,
     /// A measured handoff from a leg that previously received footprint feedback.
     pub follow_through: bool,
+    /// The returning foot follows a full footprint capture and a damped handoff.
+    pub settling_return: bool,
     /// Limited ankle motor offset while the loaded incoming sole rolls toward flat.
     pub swing_ankle_roll_adjustment_rad: f64,
     /// World xy at the first loaded sample of the returning foot.
@@ -34,11 +36,23 @@ pub struct FootprintSupportAdjustment {
     pub swing_shorten_m: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ReturnMode {
+    Capture,
+    DampRoll,
+    Settle,
+}
+
+#[derive(Clone, Copy)]
+struct Handoff {
+    speed_m_s: f64,
+    mode: ReturnMode,
+}
+
 #[derive(Clone, Default)]
 pub(super) struct FootprintTracking {
     outgoing_speed_m_s: f64,
-    follow_through: bool,
-    handoff_speed_m_s: Option<f64>,
+    incoming: Option<Handoff>,
     anchor: Option<DVec2>,
     last: Option<FootprintSupportAdjustment>,
 }
@@ -52,13 +66,23 @@ impl FootprintTracking {
             return Self::default();
         };
         let speed = prior.footprint.outgoing_speed_m_s;
-        let follow_through = prior.partial_handoff == PartialHandoff::StepThenStand
-            && prior.footprint.handoff_speed_m_s.is_some()
-            && !prior.footprint.follow_through
-            && speed > 0.;
+        let previous_mode = prior.footprint.incoming.map(|h| h.mode);
+        let mode = match (prior.partial_handoff, previous_mode) {
+            (
+                PartialHandoff::TwoStepsThenStand | PartialHandoff::StepThenStand,
+                Some(ReturnMode::Capture),
+            ) if speed > 0. => Some(ReturnMode::DampRoll),
+            (PartialHandoff::StepThenStand, Some(ReturnMode::DampRoll)) if speed > 0. => {
+                Some(ReturnMode::Settle)
+            }
+            _ if speed > threshold => Some(ReturnMode::Capture),
+            _ => None,
+        };
         Self {
-            follow_through,
-            handoff_speed_m_s: (follow_through || speed > threshold).then_some(speed),
+            incoming: mode.map(|mode| Handoff {
+                speed_m_s: speed,
+                mode,
+            }),
             ..Self::default()
         }
     }
@@ -94,9 +118,9 @@ impl FootstepController {
             .following_transfer()
             .is_some_and(|g| g.walking_partial);
         let observe_handoff = match step.tracking.partial_handoff {
-            PartialHandoff::TwoStepsThenStand => walking_partial,
-            PartialHandoff::StepThenStand => {
-                walking_partial || step.tracking.footprint.handoff_speed_m_s.is_some()
+            PartialHandoff::ThreeStepsThenStand => walking_partial,
+            PartialHandoff::TwoStepsThenStand | PartialHandoff::StepThenStand => {
+                walking_partial || step.tracking.footprint.incoming.is_some()
             }
             _ => false,
         };
@@ -114,10 +138,11 @@ impl FootstepController {
                 *peak = peak.max(speed);
             }
         }
-        let Some(handoff_peak_speed_m_s) = step.tracking.footprint.handoff_speed_m_s else {
+        let Some(handoff) = step.tracking.footprint.incoming else {
             return Ok(());
         };
-        let follow_through = step.tracking.footprint.follow_through;
+        let follow_through = handoff.mode != ReturnMode::Capture;
+        let settling_return = handoff.mode == ReturnMode::Settle;
         let end_ms = if follow_through { 1200 } else { 750 };
         let age = step.tracking.first_load.map(|t| tick - t + 1);
         let envelope = trajectory::ramp(target.phase, 3800, 4200)
@@ -151,7 +176,9 @@ impl FootstepController {
             }
         }
         let mut anchor_offset_m = [0.; 2];
-        if !follow_through && let Some(ms) = age.filter(|_| landing_ns > LOADED_IMPULSE_NS) {
+        if handoff.mode != ReturnMode::DampRoll
+            && let Some(ms) = age.filter(|_| landing_ns > LOADED_IMPULSE_NS)
+        {
             let here = DVec3::from_array(state.position).truncate();
             let anchor = *step.tracking.footprint.anchor.get_or_insert(here);
             let error = anchor - here;
@@ -159,6 +186,11 @@ impl FootstepController {
                 * (1. - trajectory::ramp(ms as f64, 500, 750));
             anchor_offset_m = [forward, forward.perp()]
                 .map(|axis| error.dot(axis).clamp(-0.004, 0.004) * blend * load);
+            // In the last transfer the other leg still supports the lateral
+            // shift. Hold the landing footprint only along the sole's forward axis.
+            if settling_return {
+                anchor_offset_m[1] = 0.;
+            }
             if anchor_offset_m[1] != 0. {
                 target.adjust_swing_lateral(anchor_offset_m[1]);
             }
@@ -179,13 +211,20 @@ impl FootstepController {
                 target.adjust_swing_lateral(lateral_damping_m);
             }
         }
-        if envelope > 0. && !follow_through {
+        if envelope > 0. && handoff.mode != ReturnMode::DampRoll {
             let brace_ns = native.upward_fixed_impulse(self.foot_ids[brace])?;
             bracing_leg_shortening_m =
                 0.000125 * load * (brace_ns / weight_ns).clamp(0., 1.) * envelope;
+            // On the final handoff the bracing knee can yield up to 0.25 mm
+            // while both legs carry load. Its ankle keeps the gait reference.
+            if settling_return {
+                bracing_leg_shortening_m *= 2.;
+            }
             if bracing_leg_shortening_m != 0. {
                 target.shorten_bracing_leg(bracing_leg_shortening_m);
             }
+        }
+        if envelope > 0. && handoff.mode == ReturnMode::Capture {
             let state = be
                 .state(self.foot_ids[brace])
                 .ok_or(PhysicsError::MissingBody)?;
@@ -207,8 +246,9 @@ impl FootstepController {
             step.tracking.footprint.last = Some(FootprintSupportAdjustment {
                 step_index: step.decision.step_index,
                 swing_foot: swing,
-                handoff_peak_speed_m_s,
+                handoff_peak_speed_m_s: handoff.speed_m_s,
                 follow_through,
+                settling_return,
                 swing_ankle_roll_adjustment_rad,
                 anchor_xy_m: step.tracking.footprint.anchor.map(|p| p.to_array()),
                 anchor_offset_m,
@@ -262,18 +302,28 @@ mod tests {
             },
             ..Default::default()
         };
-        assert_eq!(FootprintTracking::next(None).handoff_speed_m_s, None);
         assert_eq!(
-            FootprintTracking::next(Some(&prior)).handoff_speed_m_s,
+            FootprintTracking::next(None).incoming.map(|h| h.speed_m_s),
+            None
+        );
+        assert_eq!(
+            FootprintTracking::next(Some(&prior))
+                .incoming
+                .map(|h| h.speed_m_s),
             None
         );
         prior.footprint.outgoing_speed_m_s = threshold.next_up();
         let handoff = FootprintTracking::next(Some(&prior));
-        assert_eq!(handoff.handoff_speed_m_s, Some(threshold.next_up()));
+        assert_eq!(
+            handoff.incoming.map(|h| h.speed_m_s),
+            Some(threshold.next_up())
+        );
         assert_eq!(handoff.anchor, None);
         prior.cushion_enabled = false;
         assert_eq!(
-            FootprintTracking::next(Some(&prior)).handoff_speed_m_s,
+            FootprintTracking::next(Some(&prior))
+                .incoming
+                .map(|h| h.speed_m_s),
             None
         );
         prior.cushion_enabled = true;
@@ -281,11 +331,19 @@ mod tests {
         prior.partial_handoff = PartialHandoff::StepThenStand;
         prior.footprint.outgoing_speed_m_s = 0.001;
         let next = FootprintTracking::next(Some(&prior));
-        assert!(next.follow_through);
-        assert_eq!(next.handoff_speed_m_s, Some(0.001));
+        assert_eq!(next.incoming.unwrap().mode, ReturnMode::DampRoll);
+        assert_eq!(next.incoming.map(|h| h.speed_m_s), Some(0.001));
+        let mut returning = prior.clone();
+        returning.footprint = next;
+        returning.footprint.outgoing_speed_m_s = 0.002;
+        let final_foot = FootprintTracking::next(Some(&returning));
+        assert_eq!(final_foot.incoming.unwrap().mode, ReturnMode::Settle);
+        assert!(final_foot.anchor.is_none());
         prior.footprint.outgoing_speed_m_s = 0.;
         assert_eq!(
-            FootprintTracking::next(Some(&prior)).handoff_speed_m_s,
+            FootprintTracking::next(Some(&prior))
+                .incoming
+                .map(|h| h.speed_m_s),
             None
         );
     }
@@ -332,7 +390,8 @@ mod tests {
         assert_eq!(PartialHandoff::for_step(7, 9), StepThenStand);
         assert_eq!(PartialHandoff::for_step(7, 10), TwoStepsThenStand);
         assert_eq!(PartialHandoff::for_step(7, 11), ThreeStepsThenStand);
-        assert_eq!(PartialHandoff::for_step(7, 12), Continuing);
+        assert_eq!(PartialHandoff::for_step(7, 12), FourStepsThenStand);
+        assert_eq!(PartialHandoff::for_step(7, 13), Continuing);
         assert_eq!(PartialHandoff::for_step(7, 7), Continuing);
         assert_eq!(PartialHandoff::for_step(7, 6), Continuing);
     }

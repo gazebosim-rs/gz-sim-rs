@@ -1,5 +1,61 @@
 # Local physics worklog
 
+## 2026-12-22 — v2.1.1 twelve-step walking release
+
+The comparison starts from main `c214fa0f` on course 23003. A direct
+extension of the eleven-step feedback raised the combined 20 ms impulse to
+16.13585 N·s at the twelfth landing. Its largest load on the bracing foot
+started in the first 20 ms after touchdown. The correction lets the bracing
+knee yield by up to 0.25 mm in proportion to both feet's measured loads.
+As the new foot takes weight, it damps roll and follows the first loaded
+footprint along its forward axis. Lateral motion is left to the walking gait.
+Only a measured sequence of loaded handoffs enables this final correction.
+Starting from the same state on step 12, allowing the bracing knee to yield
+by itself brought support forward 1 ms but still gave 2.019 mm of left-foot
+travel. Holding the forward footprint alone brought travel below the
+baseline, but the bracing foot still had a higher 20 ms impulse. This
+comparison uses the same motors and physics clock in all four cases.
+
+On the twelve-step walk, support began 4, 1, 1 and 1 ms sooner on
+steps 8, 9, 10 and 12. On step 12 the delay from touchdown fell from 46 to
+45 ms. The combined 1 ms impulse fell from 1.080392 to 1.043530 N·s and
+the 20 ms impulse fell from 16.120640 to 16.044958 N·s. The left and
+right feet slid 1.978 and 5.173 mm over that landing's first second,
+down from 2.004 and 5.193 mm. The held weight is 10% of body weight for
+30 consecutive milliseconds. The verifier checks both feet separately
+and their combined impulses, loaded travel, first contact, motor targets
+and reset. It still reads the previous three-step controller recordings.
+[Replay and measurements](measurements/local-manipulation/twelfth-landing.md).
+
+On the matched twelve-step course, a build of the published v2.1.0 tag
+reproduced both main recordings, including each tick’s ground impulses,
+foot travel, touchdown history and poses. The new release also passed the
+same earlier-support comparison directly against v2.1.0.
+
+The native readbacks matched current main through 22.960 s. In the
+terminal intervention, the two controllers still had identical measured
+motion and ground reactions at touchdown (35.041 s). Their first differing
+impulse was the next millisecond. Whole-walk loaded travel fell from
+99.796 to 99.013 mm on the left and 61.301 to 60.982 mm on the right.
+During uninterrupted right-foot support more than two seconds after
+landings 9 and 11, two 20 ms support loads rose by less than 0.02%.
+[Matched-state and individual-foot evidence](measurements/local-manipulation/twelfth-landing-measurements.json).
+
+All 354 paired course comparisons completed. The twelve-step matched walk
+was the only changed result. Both builds completed 352 walks and reproduced
+the same 2 existing falls. All eight newly reserved terrains matched
+at both walk lengths, as did four changes to the height of the middle tread.
+Two low-wait timing runs per controller measured whole-walk p95 of
+2.249/2.235 ms on main and
+2.371/2.247 ms on the release.
+During the first second of the twelfth landing, the corresponding p95 values
+were 0.582/0.578 and 0.604/0.802 ms.
+The Linux package includes the two controllers, course verifier and both
+replays. [Numbered release and qualification](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.1.1).
+
+The next walking phase is to test whether the measured support on both
+feet can select safe handoffs over longer walks and on additional terrain.
+
 ## 2026-12-22 — Taking weight with three more placements ahead
 
 On the eleven-step course 23003, the released main controller at

@@ -271,7 +271,7 @@ class VerificationCacheTests(unittest.TestCase):
         import hashlib
         # The workspace manifest still differs only by release version. Main's
         # new gz-assets -> zip dependency changes the lock, so its actual bytes
-        # must invalidate the old cache projection rather than widen its pins.
+        # must retain that distinct 2.1.0 storage identity through the patch release.
         import tomllib
         with patch.object(verify, 'ROOT', ROOT):
             manifest = ROOT/'Cargo.toml'
@@ -284,7 +284,13 @@ class VerificationCacheTests(unittest.TestCase):
             assets = [row for row in tomllib.loads(original.decode())['package'] if row['name'] == 'gz-assets']
             self.assertEqual(len(assets), 1)
             self.assertIn('zip', assets[0]['dependencies'])
-            self.assertEqual(verify.compiler_input_digest(locked), hashlib.sha256(original).hexdigest())
+            self.assertEqual(assets[0]['version'], '2.1.1')
+            parents = original.split(b'\n[[package]]\n')
+            for i, block in enumerate(parents[1:], 1):
+                package = tomllib.loads(block.decode())
+                if package['name'] in verify.WORKSPACE_CACHE_OWNED_NAMES:
+                    parents[i] = block.replace(b'version = "2.1.1"\n', b'version = "2.1.0"\n', 1)
+            self.assertEqual(verify.compiler_input_digest(locked), hashlib.sha256(b'\n[[package]]\n'.join(parents)).hexdigest())
             self.assertNotEqual(hashlib.sha256(original).hexdigest(), verify.WORKSPACE_2_0_CACHE_LOCK_SHA256)
             self.assertEqual(locked.read_bytes(), original)
         baseline_manifest, baseline_lock = self.workspace_version_inputs('2.0.0')
@@ -436,7 +442,7 @@ fn every_invocation_runs() {
         numerical = self.root / "crates/gz-physics-xpbd"
         (numerical / "src").mkdir(parents=True)
         (numerical / "Cargo.toml").write_text(
-            '[package]\nname = "gz-physics-xpbd"\nversion = "2.1.0"\nedition = "2024"\n')
+            '[package]\nname = "gz-physics-xpbd"\nversion = "2.1.1"\nedition = "2024"\n')
         (numerical / "src/lib.rs").write_text(r'''pub fn numerical_safety() -> bool {
     assert!(cfg!(debug_assertions), "numerical override must retain debug assertions");
     let maximum = std::hint::black_box(u8::MAX);
@@ -447,7 +453,7 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
 ''')
         (self.root / "Cargo.lock").write_text(
             'version = 4\n[[package]]\nname = "cache-unaffected"\nversion = "0.0.0"\n'
-            '[[package]]\nname = "gz-physics-xpbd"\nversion = "2.1.0"\n'
+            '[[package]]\nname = "gz-physics-xpbd"\nversion = "2.1.1"\n'
             '[[package]]\nname = "native-cache-control"\nversion = "0.0.0"\n'
             'dependencies = ["cache-unaffected", "gz-physics-xpbd"]\n')
         (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
@@ -456,15 +462,15 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
         current_contract = (ROOT / "planning/coverage-profiles.json").read_bytes()
         # Reconstruct the historical ABI-salt bytes independently of the
         # current workspace version; never rewrite the retained snapshot/salt.
-        legacy_contract = current_contract.replace(b'      "gz-physics-xpbd:2.1.0": 2,\n', b'')
+        legacy_contract = current_contract.replace(b'      "gz-physics-xpbd:2.1.1": 2,\n', b'')
         legacy_contract = legacy_contract.replace(b'"gz-rapier3d-f64:', b'"rapier3d-f64:')
         for package in (b'gz-physics-rapier', b'gz-physics-multifidelity'):
-            legacy_contract = legacy_contract.replace(package+b':2.1.0', package+b':1.2.0')
+            legacy_contract = legacy_contract.replace(package+b':2.1.1', package+b':1.2.0')
         self.assertNotEqual(legacy_contract, current_contract)
         self.assertEqual(hashlib.sha256(legacy_contract).hexdigest(), verify.COVERAGE_CACHE_ABI_SHA256)
         contract_path.write_bytes(legacy_contract)
         legacy_policy = dict(verify.TEST_PACKAGE_OPT_LEVELS)
-        del legacy_policy["gz-physics-xpbd:2.1.0"]
+        del legacy_policy["gz-physics-xpbd:2.1.1"]
         manifest = self.root / "crates/fixture/Cargo.toml"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("fixture manifest input")
