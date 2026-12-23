@@ -83,6 +83,7 @@ struct Node {
     logical_camera: Option<crate::logical_camera::LogicalCamera>,
     logical_camera_publication: Option<LogicalCameraPublication>,
     pose_publisher: Option<crate::pose_publisher::Publisher>,
+    battery: Option<crate::linear_battery::Battery>,
     pose_publication: Option<PosePublication>,
     ground_truth_odometry_publisher: Option<crate::odometry_publisher::Publisher>,
     ground_truth_odometry_publication: Option<GroundTruthOdometryPublication>,
@@ -373,6 +374,7 @@ pub(super) fn capture(sim: &mut Simulation) {
                 .cloned(),
             logical_camera_publication: entity.get::<LogicalCameraPublication>().cloned(),
             pose_publisher: entity.get::<crate::pose_publisher::Publisher>().cloned(),
+            battery: entity.get::<crate::linear_battery::Battery>().cloned(),
             pose_publication: entity.get::<PosePublication>().cloned(),
             ground_truth_odometry_publisher: entity
                 .get::<crate::odometry_publisher::Publisher>()
@@ -1105,6 +1107,9 @@ pub fn reset_loaded_world<R>(
         if let Some(publisher) = &node.pose_publisher {
             entity.insert(publisher.clone());
         }
+        if let Some(battery) = &node.battery {
+            entity.insert(battery.clone());
+        }
         if let Some(publication) = &node.pose_publication {
             entity.insert(publication.clone());
         }
@@ -1216,6 +1221,7 @@ pub fn reset_loaded_world<R>(
     crate::force_torque::install(sim);
     crate::pose_publisher::install(sim);
     crate::odometry_publisher::install(sim);
+    crate::linear_battery::install(sim);
     crate::apply_link_wrench::install(sim);
     crate::magnetometer::install(sim);
     crate::joint_lifecycle::install(sim);
