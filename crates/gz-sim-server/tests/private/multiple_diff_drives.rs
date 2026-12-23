@@ -1021,7 +1021,7 @@ fn whole_io_installation_rejects_owner_count_and_cross_channel_aliases_before_fi
         match fault {
             0 => endpoints.clear(),
             1 => {
-                for owner in 3..=9 {
+                for owner in 3..=MAX_OWNERS as u64 + 1 {
                     let (input, _) = mpsc::sync_channel(1);
                     endpoints.push(Endpoint {
                         owner,
@@ -1058,6 +1058,7 @@ fn whole_io_installation_rejects_owner_count_and_cross_channel_aliases_before_fi
     }
 }
 
+// Registered case name; the refused owner is the one past MAX_OWNERS.
 #[test]
 fn genuine_three_seven_eight_loaded_owners_and_ninth_refusal_are_atomic() {
     for count in [3, 7, 8] {
@@ -1164,8 +1165,8 @@ fn genuine_three_seven_eight_loaded_owners_and_ninth_refusal_are_atomic() {
     }
     assert!(
         load_world_with_sdf_step(
-            &fleet_xml(9),
-            "m61-nine.sdf",
+            &fleet_xml(MAX_OWNERS + 1),
+            "m61-overflow.sdf",
             "default",
             &sdformat::NoResources,
             PhysicsEngine::Rapier,

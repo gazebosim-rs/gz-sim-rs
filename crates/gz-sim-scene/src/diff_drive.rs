@@ -1,12 +1,14 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! At most eight original loaded wheel pairs; native motors own the physical response.
+//! At most [`MAX_DIFF_DRIVES`] original loaded wheel pairs; native motors own the physical response.
 use super::*;
 use gz_physics::{JointId, JointVelocityMotor, PhysicsError};
 mod config;
 mod model;
 
-const MAX_LOADED_DRIVES: usize = 8;
+/// Loaded drives one world admits. Ownership checks and stepping cost grow
+/// linearly in the drive count up to this bound; see `docs/FLEET_WORKLOADS.md`.
+pub const MAX_DIFF_DRIVES: usize = 256;
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 #[component(immutable)]
@@ -72,9 +74,9 @@ impl Plan {
             sim.world()
                 .iter_entities()
                 .filter(|entity| entity.contains::<Drive>())
-                .take(MAX_LOADED_DRIVES + 1)
+                .take(MAX_DIFF_DRIVES + 1)
                 .count()
-                < MAX_LOADED_DRIVES,
+                < MAX_DIFF_DRIVES,
             &model.scoped_name,
             "multiple differential-drive systems",
         )?;
@@ -400,7 +402,7 @@ fn binding_matches_configuration(world: &World, id: u64, trusted: &DiffDriveConf
     let Some(initial) = world.get_resource::<initial::InitialScene>() else {
         return false;
     };
-    let Some(original) = initial.diff_drive_identities().find(|row| row.id == id) else {
+    let Some(original) = initial.diff_drive_identity(id) else {
         return false;
     };
     let Some(blueprint) = initial.diff_drive_blueprint(id) else {
@@ -467,12 +469,14 @@ fn binding_matches_configuration(world: &World, id: u64, trusted: &DiffDriveConf
         let Some(child) = gz_sim_core::entity_by_id(world, handle.child()) else {
             return false;
         };
-        let Some(parent_link) = world.iter_entities().find(|link| {
-            link.get::<ChildOf>().map(ChildOf::parent) == Some(entity)
-                && link.get::<Name>().is_some_and(|name| {
-                    name.0 == format!("{}::{}", original.name, definition.0.parent)
-                })
-        }) else {
+        let parent_name = format!("{}::{}", original.name, definition.0.parent);
+        let Some(parent_link) = world
+            .get::<Children>(entity)
+            .into_iter()
+            .flatten()
+            .map(|link| world.entity(*link))
+            .find(|link| link.get::<Name>().is_some_and(|name| name.0 == parent_name))
+        else {
             return false;
         };
         if original_joint.id == 0
@@ -521,7 +525,7 @@ fn active_drives(world: &World) -> Result<Vec<Entity>, DriveFault> {
     let rows: Vec<_> = world
         .iter_entities()
         .filter(|row| row.contains::<Drive>() || row.contains::<DiffDriveConfiguration>())
-        .take(MAX_LOADED_DRIVES + 1)
+        .take(MAX_DIFF_DRIVES + 1)
         .map(|row| row.id())
         .collect();
     let Some(initial) = world.get_resource::<initial::InitialScene>() else {
@@ -533,7 +537,7 @@ fn active_drives(world: &World) -> Result<Vec<Entity>, DriveFault> {
     };
     let originals: Vec<_> = initial
         .diff_drive_identities()
-        .take(MAX_LOADED_DRIVES + 1)
+        .take(MAX_DIFF_DRIVES + 1)
         .collect();
     let mut expected = std::collections::BTreeSet::new();
     // An original entity still alive without BOTH components is corruption;
@@ -547,8 +551,8 @@ fn active_drives(world: &World) -> Result<Vec<Entity>, DriveFault> {
         }
     }
     if let Some(first) = rows.first()
-        && (originals.len() > MAX_LOADED_DRIVES
-            || rows.len() > MAX_LOADED_DRIVES
+        && (originals.len() > MAX_DIFF_DRIVES
+            || rows.len() > MAX_DIFF_DRIVES
             || !initial::matches_physics_owner(world)
             || !joints::bindings_valid(world))
     {
@@ -666,7 +670,7 @@ fn observe(world: &mut World) {
         for row in world
             .iter_entities()
             .filter(|row| row.contains::<Drive>())
-            .take(MAX_LOADED_DRIVES + 1)
+            .take(MAX_DIFF_DRIVES + 1)
         {
             let entity = row.id();
             let mut drive = row.get::<Drive>().expect("selected drive").clone();
@@ -722,7 +726,7 @@ fn reset(world: &mut World) {
     let rows: Vec<_> = world
         .iter_entities()
         .filter(|row| row.contains::<Drive>())
-        .take(MAX_LOADED_DRIVES + 1)
+        .take(MAX_DIFF_DRIVES + 1)
         .map(|row| row.id())
         .collect();
     // Preserve the M8 failure cleanup even if later validation refuses reset.

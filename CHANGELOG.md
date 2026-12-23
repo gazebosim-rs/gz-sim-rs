@@ -7,6 +7,14 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 
 ## Unreleased
 
+Changed:
+
+- A world loads up to 256 DiffDrive robots, up from 8, in the scene and the
+  server (`MAX_DIFF_DRIVES`). Per-step drive checks no longer scan the whole
+  scene for each drive, so a 200-robot step costs 1.9 ms instead of 4.2 ms.
+  `cargo run --release -p gz-sim-scene --example diff_drive_fleet COUNT`
+  measures it.
+
 ## 2.1.0
 
 Added:

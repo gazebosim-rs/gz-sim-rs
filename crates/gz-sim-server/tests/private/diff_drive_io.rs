@@ -265,13 +265,15 @@ fn eight_endpoint_installation_validates_the_last_owner_before_declaration() {
             1 => endpoints[7].odometry_key = endpoints[0].command_key.clone(),
             2 => endpoints[7].command_key = format!("{prefix}/*"),
             _ => {
-                let (input, _) = mpsc::sync_channel(1);
-                endpoints.push(Endpoint {
-                    owner: 9,
-                    command_key: format!("{prefix}/9/cmd"),
-                    odometry_key: format!("{prefix}/9/odom"),
-                    input,
-                });
+                for owner in 9..=crate::diff_drive::MAX_OWNERS as u64 + 1 {
+                    let (input, _) = mpsc::sync_channel(1);
+                    endpoints.push(Endpoint {
+                        owner,
+                        command_key: format!("{prefix}/{owner}/cmd"),
+                        odometry_key: format!("{prefix}/{owner}/odom"),
+                        input,
+                    });
+                }
             }
         }
         assert!(

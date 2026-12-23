@@ -452,8 +452,8 @@ fn zero_singleton_two_and_third_owner_domains_keep_the_original_numeric_leafs() 
     assert_eq!(owners(&load_xml(&three)).len(), 3);
     assert!(matches!(
         load_world_with_sdf_step(
-            &fleet_xml(9),
-            "m61-ninth.sdf",
+            &fleet_xml(crate::diff_drive::MAX_DIFF_DRIVES + 1),
+            "m61-overflow.sdf",
             "default",
             &sdformat::NoResources,
             PhysicsEngine::Rapier
