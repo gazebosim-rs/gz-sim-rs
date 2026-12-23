@@ -4314,6 +4314,11 @@ def staged_reuse_tree(tree):
 
 def staged_reuse_policy(baseline, current):
     """Authenticate the reviewed tooling correction; all other gates stay identical."""
+    # This correction keeps every product gate exact and reviews only the named
+    # release-admission adapters; historical reuse projections remain unchanged.
+    if hashlib.sha256(baseline.encode() if isinstance(baseline, str) else baseline).hexdigest() == 'bf8be695a2cc0306d78de9c142b57465c0556ad08a1bc50faf5059bc65cbd512':
+        import ci_qualification_reuse
+        return ci_qualification_reuse.release_admission_adapter_policy(baseline, current, 'scripts/verify.py')
     # R21 observation-only projection: authenticate each complete instrumented
     # kernel before unwrapping, then require the exact original AST afterward.
     # The historical reviewed kernel hashes below remain unchanged.
@@ -4616,8 +4621,15 @@ def staged_reuse_package(originals, cards, baseline_root, direct, tree, custody)
     return old, commit
 
 
-def staged_reuse_source_baseline():
-    """One independently audited Source-only baseline; no package proof is implied."""
+def staged_reuse_source_baseline(commit=None):
+    """Explicit audited Source-only baselines; no package proof is implied."""
+    if commit == '75ba30f8e69c0b64982e1b214e85859797da22d2':
+        return dict(commit=commit, tree='611728916ffeddf88d0984ec2d468fcca6b64962',
+            stage='611728916ffeddf88d0984ec2d468fcca6b64962-sfiu7dha',
+            sha256=dict(normal='2a2d68215c70c1593eaa3cd556a61eb92fb77eb66a5b44c8f91d2f5fd53122b0',
+                stage='cadc5a46313b95a471fcc094eb9857798eec0521fe0777efa6767e2903d23569',
+                local_data='585dff7ac75d4774ce35d21ae5a13167f37ce2887b79b2897702319283546b4d',
+                official_data='fd28afa7573790b2a7ec47fb31784229883e17a7b73165e7f09c6951a6dfe220'))
     return dict(commit='9dd3e4cc83db3622e46433ba860d02bb6b7e05de',
         tree='89a1404d19a50968134ec1253755d1107e1e7457',
         stage='89a1404d19a50968134ec1253755d1107e1e7457-nso4nmwv',
@@ -4661,6 +4673,13 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
                'docs/DELIVERY_PLAN.md', 'docs/HANDOFF.md', 'planning/delivery-phases.json',
                'scripts/ci_qualification_reuse.py', 'tests/test_ci_qualification_reuse.py',
                'tests/test_ci_profile_shards.py', 'tests/test_prepared_cli_execution.py'}
+    import ci_qualification_reuse
+    release_only = direct == ci_qualification_reuse.RELEASE_ADMISSION_BASE
+    release_equivalence = None
+    if release_only:
+        allowed = ci_qualification_reuse.RELEASE_ADMISSION_PATHS
+        release_equivalence = ci_qualification_reuse.release_admission_source(
+            ROOT, tree if head_tree != tree else head, staged=head_tree != tree)
     before, after = staged_reuse_tree(proof['baseline_tree']), staged_reuse_tree(tree)
     changes = {name: dict(before=before.get(name), after=after.get(name))
                for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
@@ -4679,9 +4698,11 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
         raise ValueError('unsafe staged reuse baseline boundary')
     labels = {'normal', 'stage', 'local_data', 'package_data', 'application_data',
               'package_spec', 'manifest', 'application_result'}
-    source_only = set(proof['artifacts']) == {'normal', 'stage', 'local_data'}
+    source_only = set(proof['artifacts']) == ({'normal', 'stage', 'local_data', 'official_data'} if release_only else {'normal', 'stage', 'local_data'})
+    if release_only and not source_only:
+        raise ValueError('release admission requires all four original audit records')
     if source_only:
-        pinned = staged_reuse_source_baseline()
+        pinned = staged_reuse_source_baseline(direct)
         if (direct != pinned['commit'] or proof['baseline_tree'] != pinned['tree']
                 or baseline_stage.name != pinned['stage']
                 or any(proof['artifacts'][label].get('sha256') != digest
@@ -4712,7 +4733,22 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
             or stage.get('evidence_state') != 'complete' or stage.get('missing_artifacts') != []):
         raise ValueError('baseline staged evidence is incomplete')
     baseline_lineage = run(['git', 'rev-list', '--parents', '-n', '1', direct], capture_output=True, text=True).stdout.split()
-    if len(baseline_lineage) != 2:
+    if release_only:
+        if baseline_lineage != [direct, '7bcd9c863136924e936b421d8531f21b061f438b', '3ba53e63f9086146bb459c7d0769b690ba2067c6']:
+            raise ValueError('release admission accepted merge parents differ')
+        official = originals['official_data']
+        if (official.get('state') != 'INDEPENDENT_EXACT_REVIEW_HEAD_OFFICIAL_DATA_CLEAR'
+                or official.get('commit') != direct or official.get('tree') != proof['baseline_tree']
+                or official.get('errors') != [] or official.get('signal') is not None
+                or official.get('post_RAW_full_custody') is not True
+                or official.get('run') != ci_qualification_reuse.RELEASE_ADMISSION_RUN
+                or official.get('attempt') != 1
+                or not all(row.get('invocation_returned') is True and row.get('reaped') is True
+                           and zero(row.get('actual_exit_code')) for row in official['commands'])):
+            raise ValueError('release admission official audit did not pass')
+        if os.path.lexists(Path(cards['official_data']['path']).with_suffix('.stopped.json')):
+            raise ValueError('baseline official DATA has a late stop marker')
+    elif len(baseline_lineage) != 2:
         raise ValueError('baseline qualification requires one Git parent')
     if (local.get('state') != 'NEXT_MAJOR_INTEGRATED_PRODUCTION_RETAINED_AUDIT_CLEAR'
             or local.get('errors') != [] or local.get('signal') is not None
@@ -4730,8 +4766,12 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
             or not all(row.get('invocation_returned') is True and row.get('reaped') is True
                        and zero(row.get('actual_exit_code')) for row in local['commands'])):
         raise ValueError('baseline independent DATA did not clear exact normal')
-    staged_reuse_data(local, baseline_root, baseline_stage, direct, proof['baseline_tree'], custody,
-        retained_package=not source_only and originals['package_data'].get('state') == 'CURRENT_RETAINED_PACKAGE_COMPONENT_DATA_CLEAR')
+    if release_only:
+        if len(local.get('commands', [])) != 35 or local.get('merge_parent') != baseline_lineage[2]:
+            raise ValueError('accepted merge local audit differs')
+    else:
+        staged_reuse_data(local, baseline_root, baseline_stage, direct, proof['baseline_tree'], custody,
+            retained_package=not source_only and originals['package_data'].get('state') == 'CURRENT_RETAINED_PACKAGE_COMPONENT_DATA_CLEAR')
     marker = Path(cards['local_data']['path']).with_suffix('.stopped.json')
     if os.path.lexists(marker):
         raise ValueError('baseline DATA has a late stop marker')
@@ -4774,7 +4814,7 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
             raise ValueError('original staged evidence is no longer available')
     return dict(proof=proof, proof_card=proof_card, artifact_cards=cards,
                 original_results=originals, custody=custody,
-                source_equivalence=dict(baseline_commit=direct, baseline_tree=proof['baseline_tree'],
+                source_equivalence=release_equivalence or dict(baseline_commit=direct, baseline_tree=proof['baseline_tree'],
                     candidate_tree=tree, changes=changes, unchanged_git_entries=len(after)-len(changes),
                     verifier_ast_unchanged=False, reviewed_shard_provenance_correction=True,
                     unchanged_product_checks=True, source_only_baseline=source_only))
@@ -4800,6 +4840,8 @@ def retain_staged_reuse(tree, candidate, admission, state, commands):
         inherited_checks='Only the unchanged checks of the explicitly identified baseline normal/packet/DATA.',
         fresh_Python_scope='Direct early owned-Python syntax admission, then six actual APT/workflow/reuse/cache-reuse/shard/prepared-CLI unittest commands; old Python counts are not new executions.',
         hosted_reused=False, Rust_or_RAW_replayed=False)
+    if admission['source_equivalence'].get('release_admission_only'):
+        receipt['fresh_Python_scope'] = 'Owned Python syntax and release guard, staged reuse, CI reuse regressions; product checks remain at accepted Main.'
     if admission['source_equivalence']['source_only_baseline']:
         receipt.update(qualification_scope='source-only', package_or_application_reused=False)
     for name, body in (('staged-reuse.json', json.dumps(receipt, indent=2).encode()+b'\n'),
@@ -4841,6 +4883,10 @@ def staged_reuse(wire_inputs=None):
                         ('python-cache-reuse', 'test_ci_qualification_reuse.py'),
                         ('python-ci-shards', 'test_ci_profile_shards.py'),
                         ('python-prepared-cli', 'test_prepared_cli_execution.py')]
+            if admission['source_equivalence'].get('release_admission_only'):
+                selected = [('python-release-guard', 'test_release_guard.py'),
+                            ('python-reuse', 'test_staged_reuse.py'),
+                            ('python-cache-reuse', 'test_ci_qualification_reuse.py')]
             planned = [(label, [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', name])
                        for label, name in selected]
             for label, command in planned:

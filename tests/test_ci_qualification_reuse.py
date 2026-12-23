@@ -1435,14 +1435,19 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
 
     def test_reviewed_verifier_projection_keeps_original_test_and_coverage_gates(self):
         current=(ROOT/'scripts/verify.py').read_bytes()
-        # The combined release verifier is pinned in full; historical producer
-        # and allowed-source boundaries remain independently enforced.
-        self.assertEqual(reuse.hashlib.sha256(current).hexdigest(),reuse.RECOVERY_VERIFY_SHA256)
+        # The correction has its own full Source pin. Historical recovery stays
+        # bound to its old verifier and cannot admit this new adapter implicitly.
+        self.assertEqual(reuse.RECOVERY_VERIFY_SHA256,
+            'bf8be695a2cc0306d78de9c142b57465c0556ad08a1bc50faf5059bc65cbd512')
+        self.assertEqual(reuse.hashlib.sha256(current).hexdigest(),
+            '3f8873c3e3e4feaa76bf686e4562f20c4328b698b332d80fdf264d4e9718e7c8')
+        with self.assertRaisesRegex(ValueError, 'exact reviewed Source'):
+            reuse.recovery_verifier_policy(current,current)
         source=current.decode()
         policy,=[node for node in ast.parse(source).body
                  if isinstance(node,ast.FunctionDef) and node.name=='staged_reuse_policy']
         self.assertEqual(reuse.hashlib.sha256(ast.get_source_segment(source,policy).encode()).hexdigest(),
-            '37a02aa368a98cc6ea90879caf4fc0dbed70b66c1c66e1e7ad8af857e9486138')
+            'cedc2eae7994e420d5b553b37a43b510e2a33491aa52178d586e417ff1b3abd4')
         # No Git history exists inside a staged export. Exercise the actual
         # reviewed policy and its complete required function roster unchanged;
         # real staged admission separately closes original1c3 -> current Source.
@@ -2169,3 +2174,172 @@ class R15FinalizerOnlyRecovery(unittest.TestCase):
             elif fault=='failed_tooling':next(step for step in final['steps']if step['name']=='Run fresh recovery tooling regressions')['conclusion']='failure'
             else:final['conclusion']='failure'
             with self.subTest(fault=fault),self.assertRaises(ValueError):check(r,j,a)
+
+
+class ReleaseAdmissionSource(unittest.TestCase):
+    def setUp(self):
+        import hashlib
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.sha = 'a'*40
+        self.before = {
+            'scripts/release_guard.py': b'old guard\n',
+            'tests/test_release_guard.py': b'old regression\n',
+            'scripts/verify.py': b'old verifier\n',
+            'scripts/ci_qualification_reuse.py': b'old adapter\n',
+            '.github/workflows/ci.yml': ('        run: python3 scripts/ci_qualification_reuse.py\n'*6).encode(),
+            'crates/product/src/lib.rs': b'pub fn unchanged() {}\n',
+        }
+        self.after = dict(self.before)
+        self.after['scripts/release_guard.py'] = b'new guard\n'
+        self.after['tests/test_release_guard.py'] = b'new regression\n'
+        self.after['.github/workflows/ci.yml'] = self.before['.github/workflows/ci.yml'].decode().replace(
+            '        run: python3 scripts/ci_qualification_reuse.py\n',
+            '        run: python3 scripts/ci_qualification_reuse.py\n'+reuse.RELEASE_ADMISSION_WORKFLOW_STEP).encode()
+        self.blob = lambda body: hashlib.sha1(b'blob '+str(len(body)).encode()+b'\0'+body).hexdigest()
+        for name,body in self.after.items():
+            path=self.root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(body)
+        self.index_override = None
+
+    def git(self, root, *arguments):
+        if arguments == ('rev-parse','HEAD'): return self.sha.encode()
+        if arguments == ('rev-list','--parents','-n','1',self.sha):
+            return (self.sha+' '+reuse.RELEASE_ADMISSION_BASE).encode()
+        if arguments == ('rev-parse',reuse.RELEASE_ADMISSION_BASE+'^{tree}'):
+            return reuse.RELEASE_ADMISSION_TREE.encode()
+        if arguments == ('rev-parse',self.sha+'^{tree}'):return ('b'*40).encode()
+        if arguments[0] == 'ls-tree':
+            selected=self.before if arguments[2]==reuse.RELEASE_ADMISSION_BASE else self.after
+            return b''.join(('100644 blob '+self.blob(body)+'\t'+name+'\0').encode()
+                            for name,body in sorted(selected.items()))
+        if arguments == ('ls-files','--stage','-z'):
+            return self.index_override if self.index_override is not None else b''.join(
+                ('100644 '+self.blob(body)+' 0\t'+name+'\0').encode()for name,body in sorted(self.after.items()))
+        if arguments[0]=='show':
+            revision,name=arguments[1].split(':',1)
+            return (self.before if revision==reuse.RELEASE_ADMISSION_BASE else self.after)[name]
+        raise AssertionError(arguments)
+
+    def admit(self):
+        with patch.object(reuse,'recovery_git',side_effect=self.git),patch.object(reuse,'release_admission_adapter_policy'):
+            return reuse.release_admission_source(self.root,self.sha)
+
+    def test_only_release_tooling_delta_reuses_unchanged_product(self):
+        result=self.admit()
+        self.assertTrue(result['unchanged_product_checks']);self.assertTrue(result['release_admission_only'])
+        self.assertEqual(result['baseline_commit'],reuse.RELEASE_ADMISSION_BASE)
+        self.after['crates/product/src/lib.rs']=b'changed product\n'
+        (self.root/'crates/product/src/lib.rs').write_bytes(self.after['crates/product/src/lib.rs'])
+        with self.assertRaisesRegex(ValueError,'product/build/runtime'):self.admit()
+
+    def test_dirty_physical_source_and_index_cannot_reuse(self):
+        (self.root/'scripts/release_guard.py').write_bytes(b'not the reviewed bytes\n')
+        with self.assertRaisesRegex(ValueError,'physical Source'):self.admit()
+        (self.root/'scripts/release_guard.py').write_bytes(self.after['scripts/release_guard.py'])
+        self.index_override=b'changed index'
+        with self.assertRaisesRegex(ValueError,'index differs'):self.admit()
+
+    def test_missing_or_optional_hosted_gate_cannot_reuse(self):
+        name='.github/workflows/ci.yml'
+        self.after[name]=self.after[name].replace(b'        timeout-minutes: 5\n',b'        continue-on-error: true\n')
+        (self.root/name).write_bytes(self.after[name])
+        with self.assertRaisesRegex(ValueError,'required hosted step'):self.admit()
+
+    def test_symlink_and_mode_changes_cannot_reuse(self):
+        path=self.root/'scripts/release_guard.py';path.chmod(0o755)
+        with self.assertRaisesRegex(ValueError,'unsafe'):self.admit()
+        path.unlink();path.symlink_to(self.root/'tests/test_release_guard.py')
+        with self.assertRaisesRegex(ValueError,'unsafe'):self.admit()
+
+    def test_existing_adapter_and_product_gate_mutations_are_rejected(self):
+        for name in ('scripts/verify.py','scripts/ci_qualification_reuse.py'):
+            current=(ROOT/name).read_bytes()
+            old=current  # Mutation oracle works in the Git-free staged export.
+            reuse.release_admission_adapter_policy(old,current,name)
+            tree=ast.parse(current)
+            selected=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in reuse.RELEASE_ADMISSION_ADAPTER_HASHES[name])
+            selected.body.append(ast.parse('raise ValueError("unreviewed gate mutation")').body[0])
+            with self.assertRaisesRegex(ValueError,'reviewed adapter'):
+                reuse.release_admission_adapter_policy(old,ast.unparse(tree),name)
+            with self.assertRaisesRegex(ValueError,'existing product'):
+                reuse.release_admission_adapter_policy(old,current+b'\nRELEASE_ADMISSION_UNREVIEWED = True\n',name)
+
+
+    def test_new_cli_dispatch_projects_to_prior_main_body_only(self):
+        current=(ROOT/'scripts/ci_qualification_reuse.py').read_text()
+        dispatch="    elif sys.argv[1:] == ['--release-admission-checks']:\n        release_admission_checks(os.environ)\n"
+        self.assertEqual(current.count(dispatch),1)
+        prior=current.replace(dispatch,'')
+        reuse.release_admission_adapter_policy(prior,current,'scripts/ci_qualification_reuse.py')
+        changed=current.replace(dispatch,dispatch.replace('release_admission_checks(os.environ)', 'main()'))
+        with self.assertRaisesRegex(ValueError,'CLI dispatch differs'):
+            reuse.release_admission_adapter_policy(prior,changed,'scripts/ci_qualification_reuse.py')
+        changed=current.replace("raise SystemExit('unsupported CI qualification arguments')",'pass')
+        with self.assertRaisesRegex(ValueError,'existing product verification'):
+            reuse.release_admission_adapter_policy(prior,changed,'scripts/ci_qualification_reuse.py')
+
+
+class ReleaseAdmissionHosted(unittest.TestCase):
+    def setUp(self):
+        ExactReviewQualification.setUp(self)
+        self.repository='gazebosim-rs/gz-sim-rs'
+        self.environment.update(GITHUB_REPOSITORY=self.repository,GITHUB_REF='refs/heads/review/admission')
+        self.current.update(head_branch='review/admission',repository={'full_name':self.repository},head_repository={'full_name':self.repository})
+        self.run.update(id=reuse.RELEASE_ADMISSION_RUN,run_attempt=1,head_sha=reuse.RELEASE_ADMISSION_BASE,
+                        repository={'full_name':self.repository},head_repository={'full_name':self.repository})
+        for row in self.jobs['jobs']:
+            row.update(run_id=reuse.RELEASE_ADMISSION_RUN,run_attempt=1,head_sha=reuse.RELEASE_ADMISSION_BASE)
+        for row,prefix in zip(self.artifacts['artifacts'],reuse.ARTIFACTS):
+            row.update(name=f'{prefix}-{reuse.RELEASE_ADMISSION_RUN}-1',
+                       workflow_run=dict(id=reuse.RELEASE_ADMISSION_RUN,head_sha=reuse.RELEASE_ADMISSION_BASE))
+
+    def fetch(self,endpoint):
+        base='/repos/'+self.repository+'/actions/runs/'
+        if endpoint==base+'20':return self.current
+        if endpoint==base+str(reuse.RELEASE_ADMISSION_RUN):return self.run
+        if endpoint==base+f'{reuse.RELEASE_ADMISSION_RUN}/attempts/1/jobs?per_page=100':return self.jobs
+        if endpoint==base+f'{reuse.RELEASE_ADMISSION_RUN}/artifacts?per_page=100':return self.artifacts
+        raise AssertionError(endpoint)
+
+    def admit(self):
+        with patch.object(reuse,'release_admission_candidate',return_value=True),patch.object(reuse,'release_admission_source',return_value={'unchanged_product_checks':True}):
+            return reuse.release_admission_lookup(self.environment,self.fetch,self.now)
+
+    def test_original_exact_full_review_required(self):
+        self.assertEqual(self.admit()['id'],reuse.RELEASE_ADMISSION_RUN)
+        self.jobs['jobs'][0]['conclusion']='failure'
+        with self.assertRaisesRegex(ValueError,'incomplete'):self.admit()
+
+    def test_expired_original_artifact_is_rejected(self):
+        self.artifacts['artifacts'][0]['expired']=True
+        with self.assertRaisesRegex(ValueError,'incomplete'):self.admit()
+
+    def test_wrong_original_or_current_identity_is_rejected(self):
+        self.run['run_attempt']=2
+        with self.assertRaisesRegex(ValueError,'original full review'):self.admit()
+        self.run['run_attempt']=1;self.current['head_sha']='f'*40
+        with self.assertRaisesRegex(ValueError,'current hosted identity'):self.admit()
+
+    def test_optional_selection_failure_stops_before_fresh_tests_or_product_fallback(self):
+        with patch.object(reuse,'release_admission_candidate',return_value=True),patch.object(reuse,'release_admission_lookup') as lookup:
+            with self.assertRaisesRegex(ValueError,'fallback refused'):
+                reuse.release_admission_checks(self.environment)
+            lookup.assert_not_called()
+
+    def test_all_roles_authenticate_but_only_ordinary_runs_fresh_tooling(self):
+        environment=dict(self.environment,RELEASE_TOOLING_SELECTED='true',CHECK_NAME='verify-core')
+        with patch.object(reuse,'release_admission_candidate',return_value=True),patch.object(reuse,'release_admission_lookup',return_value={'id':reuse.RELEASE_ADMISSION_RUN}) as lookup,patch.object(reuse,'api_fetcher',return_value=self.fetch),redirect_stdout(io.StringIO()):
+            reuse.release_admission_checks(environment)
+            lookup.assert_called_once()
+
+    def test_product_only_direct_child_is_not_selected_but_mixed_tamper_is(self):
+        def git(root,*args):
+            if args[0]=='rev-list':return (self.sha+' '+reuse.RELEASE_ADMISSION_BASE).encode()
+            return b'crates/product/src/lib.rs\n'
+        with patch.object(reuse,'recovery_git',side_effect=git):
+            self.assertFalse(reuse.release_admission_candidate(self.environment))
+        def mixed(root,*args):
+            if args[0]=='rev-list':return (self.sha+' '+reuse.RELEASE_ADMISSION_BASE).encode()
+            return b'crates/product/src/lib.rs\nscripts/release_guard.py\ntests/test_release_guard.py\n'
+        with patch.object(reuse,'recovery_git',side_effect=mixed):
+            self.assertTrue(reuse.release_admission_candidate(self.environment))

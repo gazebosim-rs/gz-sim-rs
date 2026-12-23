@@ -186,6 +186,9 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def lookup(environment, fetch, now, *, log_fetch=None, root=None, source_policy=None, per_job=False):
+    admission = release_admission_lookup(environment, fetch, now, root=root)
+    if admission is not None:
+        return admission
     if (environment.get('GITHUB_EVENT_NAME') not in ('push','workflow_dispatch')
             or environment.get('GITHUB_REF') != 'refs/heads/main'
             or any(environment.get(key)for key in('GZ_CI_PRIOR_RUN_ID','GZ_CI_PRIOR_RUN_ATTEMPT'))):
@@ -226,6 +229,233 @@ def lookup(environment, fetch, now, *, log_fetch=None, root=None, source_policy=
         return dict(run,producer_origin=proof['recovery']['producer'],refreshed_producer='refresh' in proof['recovery'])
     return None
 
+
+
+# One bounded release-admission correction of accepted Main; not a generic
+# product qualification cache. The old Source and its actual checks stay named.
+RELEASE_ADMISSION_BASE = '75ba30f8e69c0b64982e1b214e85859797da22d2'
+RELEASE_ADMISSION_TREE = '611728916ffeddf88d0984ec2d468fcca6b64962'
+RELEASE_ADMISSION_RUN = 51268423587
+RELEASE_ADMISSION_PATHS = frozenset({
+    'scripts/release_guard.py', 'tests/test_release_guard.py',
+    '.github/workflows/release.yml', '.github/workflows/ci.yml', 'docs/RELEASE_POLICY.md',
+    'scripts/verify.py', 'scripts/ci_qualification_reuse.py',
+    'tests/test_staged_reuse.py', 'tests/test_ci_qualification_reuse.py',
+})
+
+
+RELEASE_ADMISSION_ADAPTER_HASHES = {'scripts/verify.py': {'staged_reuse_policy': 'c56b282d4c7b80e5ae44c3fa27219d1be4b33fb89dc90a6e0f0f73ab4b846c85', 'staged_reuse_source_baseline': 'a52b6ba0c0454889560f1ff525b39b27c29faf91a19b2bbe5b23dff2cb9cd88c', 'validate_staged_reuse': '9bee3de2d6796863de5f7d13e98391879210e81f8d14c09594a9f422a51b649a', 'retain_staged_reuse': 'f4a42798d60bba1ffe97b6a3749089db7d4a7befe1ffb78220deeab265e6e112', 'staged_reuse': '6bca75a46bcf52e5752b2aac2d1d0d582c85b6d88e186fa3078eb0960fcaa171'}, 'scripts/ci_qualification_reuse.py': {'lookup': '1dd911c043a2769959340517ffde4d346ca2f6e634a6036c65b897a7bd979df7', 'api_log_fetcher': '80dced9f77fbfe65a5752cb09d6670f6fb232254e50ddd65980a5f1d26c8a9dd', 'main': '488a28824f6fdde0cb97fc8e9e0e25a0241e3aff55148a1a775f0b42b49ff5a0'}}
+RELEASE_ADMISSION_WORKFLOW_STEP = '      - name: Verify bounded release admission qualification\n        timeout-minutes: 5\n        env:\n          GH_TOKEN: ${{ github.token }}\n          RELEASE_TOOLING_SELECTED: ${{ steps.qualification.outputs.release_tooling }}\n        run: python3 scripts/ci_qualification_reuse.py --release-admission-checks\n'
+
+
+def release_admission_adapter_policy(before, after, name):
+    """All product verification kernels remain byte-equivalent as Python AST."""
+    selected = RELEASE_ADMISSION_ADAPTER_HASHES[name]
+    helpers = {'release_admission_adapter_policy', 'release_admission_source',
+               'release_admission_lookup', 'release_admission_candidate', 'release_admission_checks'}
+    constants = {'RELEASE_ADMISSION_BASE', 'RELEASE_ADMISSION_TREE', 'RELEASE_ADMISSION_RUN',
+                 'RELEASE_ADMISSION_PATHS', 'RELEASE_ADMISSION_WORKFLOW_STEP',
+                 'RELEASE_ADMISSION_ADAPTER_HASHES'}
+    def nodes(raw, current=False):
+        result, seen = [], set()
+        for node in ast.parse(raw).body:
+            label = (node.name if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else
+                     node.targets[0].id if isinstance(node, ast.Assign)
+                     and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) else '')
+            if label in selected:
+                if label in seen:
+                    raise ValueError('duplicate release admission adapter')
+                seen.add(label)
+                if current and hashlib.sha256(ast.dump(node).encode()).hexdigest() != selected[label]:
+                    raise ValueError('release admission reviewed adapter function differs')
+                continue
+            if name == 'scripts/ci_qualification_reuse.py' and label in helpers | constants:
+                continue
+            # The single new CLI selector invokes only the bounded tooling pass.
+            if (name == 'scripts/ci_qualification_reuse.py' and isinstance(node, ast.If)
+                    and ast.dump(node.test) == ast.dump(ast.parse("__name__ == '__main__'", mode='eval').body)
+                    and len(node.body) == 1 and isinstance(node.body[0], ast.If)):
+                node = copy.deepcopy(node)
+                branch = node.body[0]
+                while len(branch.orelse) == 1 and isinstance(branch.orelse[0], ast.If):
+                    child = branch.orelse[0]
+                    expected = ast.parse("sys.argv[1:] == ['--release-admission-checks']", mode='eval').body
+                    if ast.dump(child.test) == ast.dump(expected):
+                        required = ast.parse('release_admission_checks(os.environ)').body
+                        if ast.dump(ast.Module(body=child.body, type_ignores=[])) != ast.dump(ast.Module(body=required, type_ignores=[])):
+                            raise ValueError('release admission CLI dispatch differs')
+                        branch.orelse = child.orelse
+                        break
+                    branch = child
+            result.append(node)
+        if seen != set(selected):
+            raise ValueError('missing release admission adapter')
+        return ast.dump(ast.Module(body=result, type_ignores=[]))
+    if nodes(before) != nodes(after, current=True):
+        raise ValueError('release admission changed existing product verification gates')
+
+
+def release_admission_source(root, current, *, staged=False):
+    """Close every Git blob/mode against the single accepted direct parent."""
+    root = Path(root).resolve()
+    head = recovery_git(root, 'rev-parse', 'HEAD').decode().strip()
+    if staged:
+        parent = head
+    else:
+        lineage = recovery_git(root, 'rev-list', '--parents', '-n', '1', current).decode().split()
+        if len(lineage) != 2 or lineage[0] != head:
+            raise ValueError('release admission correction must have one direct parent')
+        parent = lineage[1]
+    if parent != RELEASE_ADMISSION_BASE:
+        raise ValueError('release admission correction has a different baseline')
+    if recovery_git(root, 'rev-parse', parent+'^{tree}').decode().strip() != RELEASE_ADMISSION_TREE:
+        raise ValueError('release admission baseline tree differs')
+    def entries(tree):
+        result = {}
+        for row in recovery_git(root, 'ls-tree', '-rz', tree).split(b'\0'):
+            if not row:
+                continue
+            meta, name = row.split(b'\t', 1)
+            mode, kind, blob = meta.decode().split()
+            name = name.decode()
+            if kind != 'blob' or mode not in ('100644', '100755') or name in result:
+                raise ValueError('unsupported release admission Source entry')
+            result[name] = [mode, blob]
+        return result
+    before, after = entries(parent), entries(current)
+    changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+    if (not changed or not {'scripts/release_guard.py', 'tests/test_release_guard.py'} <= changed
+            or changed - RELEASE_ADMISSION_PATHS or set(before) != set(after)
+            or any(before[name][0] != after[name][0] for name in changed)):
+        raise ValueError('release admission changed product/build/runtime inputs')
+    # The executing helper, guard and tests must be the selected index bytes,
+    # not merely files with matching names in an otherwise qualified commit.
+    index = recovery_git(root, 'ls-files', '--stage', '-z')
+    expected = b''.join((mode+' '+blob+' 0\t'+name+'\0').encode()
+                        for name,(mode,blob) in after.items())
+    if index != expected:
+        raise ValueError('release admission index differs from selected Source')
+    total = 0
+    deadline = min(float(os.environ.get('GZ_VERIFY_DEADLINE', time.monotonic()+30)), time.monotonic()+30)
+    for name,(mode,blob) in after.items():
+        if time.monotonic() >= deadline:
+            raise ValueError('release admission Source closure deadline expired')
+        path = root/name
+        info = path.lstat()
+        if (path.resolve() != path or not stat.S_ISREG(info.st_mode)
+                or bool(info.st_mode & 0o111) != (mode == '100755') or info.st_size > 64*1024**2):
+            raise ValueError('unsafe release admission physical Source')
+        stamp = lambda st: (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+            if stamp(os.fstat(stream.fileno())) != stamp(info):
+                raise ValueError('release admission Source descriptor differs')
+            body = stream.read(64*1024**2+1)
+            if stamp(os.fstat(stream.fileno())) != stamp(info):
+                raise ValueError('release admission Source changed during read')
+        if stamp(path.lstat()) != stamp(info):
+            raise ValueError('release admission Source replaced during read')
+        total += len(body)
+        if total > 256*1024**2 or hashlib.sha1(b'blob '+str(len(body)).encode()+b'\0'+body).hexdigest() != blob:
+            raise ValueError('release admission physical Source differs')
+    for name in ('scripts/verify.py', 'scripts/ci_qualification_reuse.py'):
+        release_admission_adapter_policy(recovery_git(root, 'show', parent+':'+name),
+                                         recovery_git(root, 'show', current+':'+name), name)
+    workflow_before = recovery_git(root, 'show', parent+':.github/workflows/ci.yml').decode()
+    workflow_after = recovery_git(root, 'show', current+':.github/workflows/ci.yml').decode()
+    anchor = '        run: python3 scripts/ci_qualification_reuse.py\n'
+    if workflow_before.count(anchor) != 6 or workflow_after != workflow_before.replace(anchor, anchor+RELEASE_ADMISSION_WORKFLOW_STEP):
+        raise ValueError('release admission required hosted step differs')
+    return dict(baseline_commit=parent, baseline_tree=RELEASE_ADMISSION_TREE,
+                candidate_tree=recovery_git(root, 'rev-parse', current+'^{tree}').decode().strip(),
+                changes={name:dict(before=before[name],after=after[name]) for name in sorted(changed)},
+                unchanged_git_entries=len(after)-len(changed), unchanged_product_checks=True,
+                source_only_baseline=True, release_admission_only=True)
+
+
+def release_admission_candidate(environment, root=None):
+    """Select the correction, not qualification; the required step must pass."""
+    reference = environment.get('GITHUB_REF', '')
+    sha = environment.get('GITHUB_SHA', '')
+    if (environment.get('GITHUB_REPOSITORY') != 'gazebosim-rs/gz-sim-rs'
+            or environment.get('GITHUB_EVENT_NAME') != 'push'
+            or not (reference == 'refs/heads/main' or reference.startswith('refs/heads/review/'))
+            or not re.fullmatch('[0-9a-f]{40}', sha)):
+        return False
+    lineage = recovery_git(Path(root or Path.cwd()), 'rev-list', '--parents', '-n', '1', sha).decode().split()
+    if lineage != [sha, RELEASE_ADMISSION_BASE]:
+        return False
+    changed = set(recovery_git(Path(root or Path.cwd()), 'diff-tree', '--no-commit-id',
+                               '--name-only', '-r', sha).decode().splitlines())
+    return {'scripts/release_guard.py', 'tests/test_release_guard.py'} <= changed
+
+
+def release_admission_lookup(environment, fetch, now, *, root=None):
+    repository = environment.get('GITHUB_REPOSITORY')
+    reference = environment.get('GITHUB_REF', '')
+    if (repository != 'gazebosim-rs/gz-sim-rs' or environment.get('GITHUB_EVENT_NAME') != 'push'
+            or not (reference == 'refs/heads/main' or reference.startswith('refs/heads/review/'))
+            or any(environment.get(key) for key in ('GZ_CI_PRIOR_RUN_ID', 'GZ_CI_PRIOR_RUN_ATTEMPT'))):
+        return None
+    root = Path(root or Path.cwd())
+    sha = environment.get('GITHUB_SHA', '')
+    if not re.fullmatch('[0-9a-f]{40}', sha):
+        return None
+    # Ordinary product development remains on the normal exact-SHA route.
+    if not release_admission_candidate(environment, root):
+        return None
+    equivalence = release_admission_source(root, sha)
+    base = '/repos/'+repository+'/actions'
+    current = fetch(base+'/runs/'+environment['GITHUB_RUN_ID'])
+    if (current.get('id') != int(environment['GITHUB_RUN_ID'])
+            or current.get('run_attempt') != int(environment['GITHUB_RUN_ATTEMPT'])
+            or current.get('head_sha') != sha or current.get('path') != WORKFLOW
+            or current.get('event') != 'push' or current.get('head_branch') != reference.removeprefix('refs/heads/')
+            or current.get('repository', {}).get('full_name') != repository
+            or current.get('head_repository', {}).get('full_name') != repository):
+        raise ValueError('release admission current hosted identity differs')
+    original = fetch(base+'/runs/'+str(RELEASE_ADMISSION_RUN))
+    if (original.get('id') != RELEASE_ADMISSION_RUN or original.get('run_attempt') != 1
+            or not review_run(original, current, repository, RELEASE_ADMISSION_BASE, per_job=True)):
+        raise ValueError('release admission original full review differs')
+    jobs = fetch(base+f'/runs/{RELEASE_ADMISSION_RUN}/attempts/1/jobs?per_page=100')
+    artifacts = fetch(base+f'/runs/{RELEASE_ADMISSION_RUN}/artifacts?per_page=100')
+    if not complete_proof(original, jobs, artifacts, RELEASE_ADMISSION_BASE,
+                          now() if callable(now) else now, timestamp(current['created_at']), per_job=True):
+        raise ValueError('release admission original qualification is incomplete')
+    return dict(original, release_admission=equivalence)
+
+
+def release_admission_checks(environment):
+    """Fresh tooling regressions and real hosted admission, never product tests."""
+    root = Path(__file__).resolve().parents[1]
+    if not release_admission_candidate(environment, root):
+        return
+    if environment.get('RELEASE_TOOLING_SELECTED') != 'true':
+        raise ValueError('bounded release admission selection failed; full product fallback refused')
+    proof = release_admission_lookup(environment, api_fetcher(environment), lambda: datetime.now(timezone.utc), root=root)
+    if proof is None:
+        raise ValueError('bounded release admission qualification absent')
+    print('Authenticated unchanged product qualification at '+RELEASE_ADMISSION_BASE+' from run '+str(RELEASE_ADMISSION_RUN)+'/1', flush=True)
+    if environment.get('CHECK_NAME') != 'verify-ordinary':
+        return
+    import profile_process
+    deadline = min(profile_process.start_budget(environment), time.monotonic()+150)
+    env = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
+    commands = [
+        [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_release_guard.py'],
+        [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_staged_reuse.py', '-k', 'ReleaseAdmission'],
+        [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_ci_qualification_reuse.py', '-k', 'ReleaseAdmission'],
+        [sys.executable, 'scripts/release_guard.py', '--tag', 'v2.2.0', '--downstream-run', '51246213244'],
+    ]
+    with tempfile.TemporaryDirectory(prefix='gz-admission-checks-') as directory:
+        for index, command in enumerate(commands):
+            result = profile_process.run(command, cwd=root, env=env, directory=directory,
+                label='check-'+str(index), timeout=min(60, profile_process.remaining_budget(env, 10)),
+                termination_grace=2, output_limit=16*1024**2, supervisor_deadline=deadline)
+            print(result.stdout, end='', flush=True)
+            print(result.stderr, end='', file=sys.stderr, flush=True)
+            result.check_returncode()
+    print('Fresh release admission regressions and hosted tag admission passed; product checks retained at '+RELEASE_ADMISSION_BASE)
 
 
 def completed_build_report(report, deadline):
@@ -1158,10 +1388,13 @@ def recovery_runner_environment(raw, script, required):
     return selected
 
 
-def api_log_fetcher(environment):
+def api_log_fetcher(environment, *, cleanup_seconds=120, output_limit=4*1024**2):
+    if (type(cleanup_seconds) is not int or cleanup_seconds < 10
+            or type(output_limit) is not int or not 0 < output_limit <= 16*1024**2):
+        raise ValueError('invalid job log bounds')
     inherited=float(environment['GZ_VERIFY_DEADLINE'])
     if not math.isfinite(inherited):raise ValueError('original job log deadline must be finite')
-    deadline=min(time.monotonic()+30,inherited-120)
+    deadline=min(time.monotonic()+30,inherited-cleanup_seconds)
     if deadline<=time.monotonic():
         raise ValueError('original job log deadline is unavailable')
     class LogNoRedirect(HTTPRedirectHandler):
@@ -1175,7 +1408,7 @@ def api_log_fetcher(environment):
             chunk=response.read(65536)
             if not chunk:break
             body.extend(chunk)
-            if len(body)>4*1024**2:raise ValueError('original job log exceeds bound')
+            if len(body)>output_limit:raise ValueError('original job log exceeds bound')
         if time.monotonic()>=deadline:raise TimeoutError('original job log deadline exhausted')
         length=response.headers.get('Content-Length')
         if length is not None and int(length)!=len(body):raise ValueError('truncated original job log response')
@@ -1190,7 +1423,9 @@ def api_log_fetcher(environment):
             response=opener.open(request,timeout=min(5,remaining))
         except HTTPError as error:
             if error.code!=302:raise
-            location=error.headers.get('Location','');url=urlsplit(location)
+            location=error.headers.get('Location','')
+            error.close()
+            url=urlsplit(location)
             if (url.scheme!='https' or url.username or url.password or url.fragment or url.port not in(None,443)
                     or not url.hostname or not(url.hostname.endswith('.blob.core.windows.net')or url.hostname.endswith('.actions.githubusercontent.com'))):
                 raise ValueError('untrusted original job log redirect')from None
@@ -1589,6 +1824,11 @@ def current_inputs_proof(environment):
 
 
 def main():
+    if release_admission_candidate(os.environ):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+            output.write('reused=true\nrelease_tooling=true\n')
+        print('Selected bounded release tooling route; required qualification step must pass before acceptance.')
+        return
     reused = None
     try:
         # The workflow owns a hard one-minute optional lookup step. Socket idle
@@ -1609,6 +1849,10 @@ def main():
                     'Two recovery finalizers executed successfully; all thirteen original producer results were reused.'
                     if 'producer_origin'in reused else
                     'All fifteen original jobs executed successfully; all fifteen original attempt artifacts are unexpired.'))
+        if 'release_admission' in reused:
+            message = ('Reused unchanged product qualification at '+RELEASE_ADMISSION_BASE+' from '+url
+                       +'; current release tooling requires the separate mandatory fresh admission step. '
+                       +'No current-SHA product executions are claimed.')
         print(message)
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
             output.write(message + '\n')
@@ -1621,6 +1865,8 @@ if __name__ == '__main__':
         restore_source_times(os.environ)
     elif sys.argv[1:] == ['--build-cache-admission']:
         build_cache_admission(os.environ)
+    elif sys.argv[1:] == ['--release-admission-checks']:
+        release_admission_checks(os.environ)
     elif not sys.argv[1:]:
         main()
     else:

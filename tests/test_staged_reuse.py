@@ -535,3 +535,30 @@ class StagedReuse(unittest.TestCase):
         old = self.git('show', self.parent+':scripts/verify.py')
         with self.assertRaisesRegex(ValueError, 'existing verification gates changed'):
             self.verify.staged_reuse_policy(old, original+'\nALTERED_GATE = True\n')
+
+
+class ReleaseAdmissionLocal(unittest.TestCase):
+    def setUp(self):
+        spec=importlib.util.spec_from_file_location('admission_verify_fixture',VERIFIER)
+        self.verify=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.verify)
+
+    def test_exact_accepted_merge_pins_normal_stage_local_and_official_results(self):
+        baseline=self.verify.staged_reuse_source_baseline('75ba30f8e69c0b64982e1b214e85859797da22d2')
+        self.assertEqual(baseline['tree'],'611728916ffeddf88d0984ec2d468fcca6b64962')
+        self.assertEqual(set(baseline['sha256']),{'normal','stage','local_data','official_data'})
+        self.assertEqual(baseline['sha256']['official_data'],'fd28afa7573790b2a7ec47fb31784229883e17a7b73165e7f09c6951a6dfe220')
+        historical=self.verify.staged_reuse_source_baseline()
+        self.assertEqual(historical['commit'],'9dd3e4cc83db3622e46433ba860d02bb6b7e05de')
+        self.assertNotEqual(historical['commit'],baseline['commit'])
+
+    def test_product_gate_mutation_is_not_an_admission_adapter(self):
+        import ci_qualification_reuse
+        current=VERIFIER.read_text()
+        # Compare a precise product-kernel mutation without depending on Git
+        # history, which is intentionally absent in the staged export.
+        ci_qualification_reuse.release_admission_adapter_policy(current,current,'scripts/verify.py')
+        changed=ast.parse(current)
+        gate=next(node for node in changed.body if isinstance(node,ast.FunctionDef) and node.name=='check_changed_coverage')
+        gate.body=[ast.Return(value=ast.Dict(keys=[],values=[]))]
+        with self.assertRaisesRegex(ValueError,'existing product verification'):
+            ci_qualification_reuse.release_admission_adapter_policy(current,ast.unparse(changed),'scripts/verify.py')

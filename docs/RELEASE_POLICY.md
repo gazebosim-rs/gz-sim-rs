@@ -64,3 +64,38 @@ be needed to isolate that threat. Tag rules also do not independently authorize 
 validate every GitHub Release edit against an already existing tag. Use the guarded
 admission and full reviewed publication procedure; do not treat ad hoc release
 API/UI operations as qualified publication.
+
+
+## Hosted job-log retrieval
+
+Admission uses the maintained bounded Actions log reader for the exact four
+consumer jobs. It accepts only HTTPS GitHub Actions storage redirects, sends
+bearer credentials only to the GitHub API, and rejects missing, oversized or
+truncated logs. The admission retains its original deadline and ten-second
+cleanup reserve. HTTP failures report the status without printing signed URLs,
+credentials or response bodies; command failures report only exit/status codes.
+The CLI uses existing gh authentication when no workflow token is present.
+
+The two original hosted failures for Main75ba remain failed historical records.
+Their traceback omitted captured stderr, so their precise HTTP/transport cause
+was not established. Replacing that retrieval path is qualified by fresh hosted
+admission, not by relabeling those attempts as successful. Accepted product
+checks remain attached to their original source; the bounded tooling correction
+must prove unchanged product inputs and run fresh tooling regressions.
+
+
+For this bounded correction only, verification may reuse product qualification
+from accepted Main `75ba30f8e69c0b64982e1b214e85859797da22d2` and original full
+review run `51268423587/1`. The candidate must be its direct child, preserve every
+product/build blob and mode, and differ only in the reviewed release-tooling
+adapter, regressions and documentation. The normal staged hook authenticates
+original normal, staged, local-audit and official-audit records and executes fresh
+affected regressions. Hosted required steps authenticate the original complete
+fifteen-job qualification; the ordinary job also exercises actual tag admission.
+Failure to authenticate this bounded route fails the job instead of silently
+launching a full product run. The final Main-dispatched admission must pass.
+
+This route does not qualify new product changes, create a new release, transfer
+browser waivers, or turn previous failed runs into passes. Product test counts
+and strict coverage remain evidence of the original accepted source; fresh
+release-tooling checks are reported separately.

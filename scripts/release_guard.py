@@ -9,15 +9,21 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 import tempfile
 import tomllib
 import uuid
+from urllib.error import HTTPError, URLError
 
 _process_spec = importlib.util.spec_from_file_location(
     'release_profile_process', Path(__file__).with_name('profile_process.py'))
 profile_process = importlib.util.module_from_spec(_process_spec)
 _process_spec.loader.exec_module(profile_process)
+_log_spec = importlib.util.spec_from_file_location(
+    'release_ci_reuse', Path(__file__).with_name('ci_qualification_reuse.py'))
+ci_reuse = importlib.util.module_from_spec(_log_spec)
+_log_spec.loader.exec_module(ci_reuse)
 
 REPOSITORY = 'gazebosim-rs/gz-sim-rs'
 ORIGINS = {'https://github.com/'+REPOSITORY, 'https://github.com/'+REPOSITORY+'.git',
@@ -57,7 +63,15 @@ class Guard:
                 directory=directory, label='command', timeout=min(30, remaining),
                 output_limit=cap+2*1024**2, termination_grace=2,
                 supervisor_deadline=self.deadline, channel_budget=channel_budget)
-            result.check_returncode()
+            if result.returncode:
+                # Do not expose command stderr: URLs may carry signed credentials.
+                # Preserve the exception type used by ancestry rejection callers.
+                status = re.search(r'\bHTTP ([1-5][0-9]{2})\b', result.stderr or '')
+                diagnostic = 'release command failed: exit '+str(result.returncode)
+                if status:
+                    diagnostic += ', HTTP '+status[1]
+                print(diagnostic, file=sys.stderr)
+                result.check_returncode()
             return (Path(directory)/'command.stdout').read_bytes()
 
     def git(self, *arguments):
@@ -66,6 +80,27 @@ class Guard:
     def api(self, endpoint):
         return json.loads(self.run(['gh', 'api', '--hostname', 'github.com', '--method', 'GET',
                                     'repos/'+REPOSITORY+'/'+endpoint]))
+
+    def job_log(self, job):
+        # Reuse the maintained API/storage reader. GitHub returns a signed 302;
+        # its storage request must not receive GitHub bearer credentials.
+        token = self.environment.get('GH_TOKEN') or self.environment.get('GITHUB_TOKEN')
+        if not token:
+            token = self.run(['gh', 'auth', 'token', '--hostname', 'github.com'], cap=4096).decode().strip()
+        require(bool(token), 'job log authentication is unavailable')
+        environment = dict(self.environment, GH_TOKEN=token, GITHUB_REPOSITORY=REPOSITORY,
+                           GZ_VERIFY_DEADLINE=str(self.deadline))
+        try:
+            return ci_reuse.api_log_fetcher(environment, cleanup_seconds=10,
+                                            output_limit=16*1024**2)(job).decode()
+        except HTTPError as error:
+            raise ValueError('job log HTTP '+str(error.code)) from None
+        except URLError:
+            raise ValueError('job log transport failed') from None
+        except TimeoutError:
+            raise ValueError('job log deadline exhausted') from None
+        except (ValueError, OSError):
+            raise ValueError('job log response rejected') from None
 
     def canonical_origin(self):
         require(self.git('remote', 'get-url', 'origin') in ORIGINS, 'origin is not the canonical repository')
@@ -129,8 +164,7 @@ class Guard:
                         'successful checkout and consumer steps required')
             # head_branch alone cannot distinguish a same-named branch. The
             # pinned checkout action's actual command must select the tag ref.
-            logs=self.run(['gh','api','--hostname','github.com','--method','GET',
-                          f'repos/{REPOSITORY}/actions/jobs/{row["id"]}/logs'],cap=16*1024**2).decode()
+            logs=self.job_log(row["id"])
             require(re.search(r'(?m)^.*\[command\][^\r\n]*\bgit checkout --progress --force refs/tags/'+re.escape(tag)+r'\r?$',logs),
                     'downstream checkout did not prove the exact tag ref')
         return dict(run=run_id, attempt=attempt, jobs=sorted(r['id'] for r in rows))

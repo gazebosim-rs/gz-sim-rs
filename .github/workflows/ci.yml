@@ -116,6 +116,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Verify bounded release admission qualification
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOOLING_SELECTED: ${{ steps.qualification.outputs.release_tooling }}
+        run: python3 scripts/ci_qualification_reuse.py --release-admission-checks
       - name: Install pinned Rust toolchain
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 5
@@ -718,6 +724,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Verify bounded release admission qualification
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOOLING_SELECTED: ${{ steps.qualification.outputs.release_tooling }}
+        run: python3 scripts/ci_qualification_reuse.py --release-admission-checks
       - name: Install pinned Rust toolchain
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 5
@@ -1318,6 +1330,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Verify bounded release admission qualification
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOOLING_SELECTED: ${{ steps.qualification.outputs.release_tooling }}
+        run: python3 scripts/ci_qualification_reuse.py --release-admission-checks
       - name: Install pinned Rust toolchain
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 5
@@ -1921,6 +1939,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Verify bounded release admission qualification
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOOLING_SELECTED: ${{ steps.qualification.outputs.release_tooling }}
+        run: python3 scripts/ci_qualification_reuse.py --release-admission-checks
       - name: Install pinned Rust toolchain
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 5
@@ -2500,6 +2524,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Verify bounded release admission qualification
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOOLING_SELECTED: ${{ steps.qualification.outputs.release_tooling }}
+        run: python3 scripts/ci_qualification_reuse.py --release-admission-checks
       - name: Authenticate completed producer inputs for recovery
         id: recovery
         if: steps.qualification.outputs.reused != 'true' && github.event_name == 'workflow_dispatch' && (inputs.recovery_run != '' || inputs.recovery_attempt != '')
@@ -2849,6 +2879,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Verify bounded release admission qualification
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOOLING_SELECTED: ${{ steps.qualification.outputs.release_tooling }}
+        run: python3 scripts/ci_qualification_reuse.py --release-admission-checks
       - name: Authenticate completed producer inputs for recovery
         id: recovery
         if: steps.qualification.outputs.reused != 'true' && github.event_name == 'workflow_dispatch' && (inputs.recovery_run != '' || inputs.recovery_attempt != '')

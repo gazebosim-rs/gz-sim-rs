@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Real tiny Git histories plus bounded mocked GitHub API; no hosted actions."""
 import importlib.util
+import io
+from contextlib import redirect_stderr
+from urllib.error import HTTPError, URLError
 import json
 import os
 from pathlib import Path
@@ -54,6 +57,10 @@ class LocalGuard(release.Guard):
                 raise subprocess.CalledProcessError(128,command)
             command=[str(self.remote) if value=='origin' else value for value in command]
         return super().run(command,cap)
+
+    def job_log(self, job):
+        ref='refs/tags/v2.2.0' if self.tag_checkout else 'refs/remotes/origin/v2.2.0'
+        return '2026-01-01T00:00:00Z [command]/usr/bin/git checkout --progress --force '+ref+'\n'
 
     def api(self,endpoint):
         if endpoint=='actions/runs/7':return self.run_record
@@ -205,3 +212,64 @@ class ReleaseRulesets(unittest.TestCase):
         self.assertEqual(rules['bypass_actors'],[])
         self.assertEqual(rules['conditions']['ref_name'],{'include':['refs/heads/main'],'exclude':[]})
         self.assertEqual(rules['rules'],[{'type':'non_fast_forward'},{'type':'deletion'}])
+
+
+class HostedJobLogs(unittest.TestCase):
+    def test_reuses_bounded_reader_with_original_deadline_and_token(self):
+        guard=release.Guard(ROOT)
+        guard.environment['GH_TOKEN']='private-test-token'
+        reader=unittest.mock.Mock(return_value=b'actual log\n')
+        with patch.object(release.ci_reuse,'api_log_fetcher',return_value=reader) as factory, \
+                patch.object(guard,'run',side_effect=AssertionError('unexpected CLI')):
+            self.assertEqual(guard.job_log(123),'actual log\n')
+        reader.assert_called_once_with(123)
+        environment=factory.call_args.args[0]
+        self.assertEqual(environment['GITHUB_REPOSITORY'],release.REPOSITORY)
+        self.assertEqual(float(environment['GZ_VERIFY_DEADLINE']),guard.deadline)
+        self.assertEqual(factory.call_args.kwargs,dict(cleanup_seconds=10,output_limit=16*1024**2))
+
+    def test_local_auth_fallback_is_not_used_when_workflow_token_exists(self):
+        guard=release.Guard(ROOT)
+        for key in ('GH_TOKEN','GITHUB_TOKEN'):guard.environment.pop(key,None)
+        with patch.object(guard,'run',return_value=b'local-token\n') as command, \
+                patch.object(release.ci_reuse,'api_log_fetcher',return_value=lambda job:b'log') as factory:
+            self.assertEqual(guard.job_log(123),'log')
+        command.assert_called_once_with(['gh','auth','token','--hostname','github.com'],cap=4096)
+        self.assertEqual(factory.call_args.args[0]['GH_TOKEN'],'local-token')
+
+    def test_http_and_transport_errors_do_not_expose_signed_urls_or_credentials(self):
+        guard=release.Guard(ROOT);guard.environment['GH_TOKEN']='private-test-token'
+        for error,expected in ((HTTPError('https://storage.invalid/?secret',403,'private-test-token',{},None),'job log HTTP 403'),
+                               (URLError('private-test-token'),'job log transport failed'),
+                               (ValueError('private-signed-url'),'job log response rejected'),
+                               (TimeoutError('private-signed-url'),'job log deadline exhausted')):
+            with self.subTest(expected=expected), \
+                    patch.object(release.ci_reuse,'api_log_fetcher',return_value=unittest.mock.Mock(side_effect=error)):
+                with self.assertRaisesRegex(ValueError,expected) as raised:guard.job_log(123)
+                self.assertEqual(str(raised.exception),expected)
+                self.assertTrue(raised.exception.__suppress_context__)
+
+    def test_failed_command_emits_only_exit_and_http_status(self):
+        guard=release.Guard(ROOT);diagnostic=io.StringIO()
+        result=subprocess.CompletedProcess(['gh','api'],1,'secret-body','gh: secret-url (HTTP 403)')
+        with patch.object(release.profile_process,'run',return_value=result),redirect_stderr(diagnostic):
+            with self.assertRaises(subprocess.CalledProcessError):guard.run(['gh','api'])
+        self.assertEqual(diagnostic.getvalue(),'release command failed: exit 1, HTTP 403\n')
+
+    def test_reader_admission_bounds_reject_invalid_parameters(self):
+        environment=dict(GZ_VERIFY_DEADLINE=str(release.time.monotonic()+180),GH_TOKEN='test',GITHUB_REPOSITORY=release.REPOSITORY)
+        for kwargs in (dict(cleanup_seconds=0),dict(cleanup_seconds=True),dict(output_limit=0),dict(output_limit=16*1024**2+1)):
+            with self.subTest(kwargs=kwargs),self.assertRaisesRegex(ValueError,'invalid job log bounds'):
+                release.ci_reuse.api_log_fetcher(environment,**kwargs)
+
+    def test_reader_reserves_cleanup_and_enforces_selected_output_bound(self):
+        class Response(io.BytesIO):
+            headers={}
+        environment=dict(GZ_VERIFY_DEADLINE=str(release.time.monotonic()+40),GH_TOKEN='test',GITHUB_REPOSITORY=release.REPOSITORY)
+        opener=unittest.mock.Mock()
+        opener.open.return_value=Response(b'four')
+        with patch.object(release.ci_reuse,'build_opener',return_value=opener):
+            with self.assertRaisesRegex(ValueError,'exceeds bound'):
+                release.ci_reuse.api_log_fetcher(environment,cleanup_seconds=10,output_limit=3)(123)
+        with self.assertRaisesRegex(ValueError,'deadline is unavailable'):
+            release.ci_reuse.api_log_fetcher(environment)
