@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation; SPDX-License-Identifier: Apache-2.0 -->
+<sdf version="1.12"><world name="default">
+  <gravity>0 0 -9.81</gravity>
+  <physics name="default" type="ignored"><max_step_size>0.001</max_step_size></physics>
+  <model name="ground"><static>true</static><pose>0 0 -0.1 0 0 0</pose><link name="body">
+    <collision name="ground"><geometry><box><size>12 8 0.2</size></box></geometry><surface><friction><ode><mu>0.8</mu><mu2>0.8</mu2></ode></friction></surface></collision>
+    <visual name="ground"><geometry><box><size>12 8 0.2</size></box></geometry><material><diffuse>0.45 0.45 0.45 1</diffuse></material></visual>
+  </link></model>
+  <model name="robot" canonical_link="base_link"><pose>0 0 0.2 0 0 0</pose>
+    <link name="base_link">
+      <sensor name="lidar" type="lidar"><pose>0.28 0 0.3 0 0 0</pose>
+        <update_rate>20</update_rate><topic>/wheel_course/scan</topic><frame_id>robot/base_link/lidar</frame_id>
+        <lidar><scan><horizontal><samples>9</samples><resolution>1</resolution>
+          <min_angle>-0.35</min_angle><max_angle>0.35</max_angle>
+        </horizontal></scan><range><min>0.02</min><max>10</max><resolution>0</resolution></range></lidar>
+      </sensor>
+      <inertial><mass>2</mass><inertia><ixx>0.027083333333333334</ixx><iyy>0.06666666666666667</iyy><izz>0.08041666666666666</izz></inertia></inertial>
+      <collision name="chassis"><geometry><box><size>0.6 0.35 0.2</size></box></geometry></collision>
+      <visual name="chassis"><geometry><box><size>0.6 0.35 0.2</size></box></geometry><material><diffuse>0.8 0.5 0.15 1</diffuse></material></visual>
+    </link>
+    <link name="left_wheel"><pose>0.1 0.25 0 0 0 0</pose>
+      <inertial><mass>0.2</mass><inertia><ixx>0.0032</ixx><iyy>0.0032</iyy><izz>0.0032</izz></inertia></inertial>
+      <collision name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry><surface><friction><ode><mu>0.8</mu><mu2>0.8</mu2></ode></friction></surface></collision>
+      <visual name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry><material><diffuse>0.15 0.3 0.8 1</diffuse></material></visual>
+    </link>
+    <link name="right_wheel"><pose>0.1 -0.25 0 0 0 0</pose>
+      <inertial><mass>0.2</mass><inertia><ixx>0.0032</ixx><iyy>0.0032</iyy><izz>0.0032</izz></inertia></inertial>
+      <collision name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry><surface><friction><ode><mu>0.8</mu><mu2>0.8</mu2></ode></friction></surface></collision>
+      <visual name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry><material><diffuse>0.15 0.3 0.8 1</diffuse></material></visual>
+    </link>
+    <!-- The existing local Rapier-backed mixed-joint path supports one freely rotating caster. -->
+    <link name="caster"><pose>-0.24 0 -0.16 0 0 0</pose>
+      <inertial><mass>0.1</mass><inertia><ixx>0.000064</ixx><iyy>0.000064</iyy><izz>0.000064</izz></inertia></inertial>
+      <collision name="ball"><geometry><sphere><radius>0.04</radius></sphere></geometry><surface><friction><ode><mu>0.5</mu><mu2>0.5</mu2></ode></friction></surface></collision>
+      <visual name="ball"><geometry><sphere><radius>0.04</radius></sphere></geometry><material><diffuse>0.2 0.2 0.2 1</diffuse></material></visual>
+    </link>
+    <joint name="caster_joint" type="ball"><parent>base_link</parent><child>caster</child><pose relative_to="caster">0 0 0 0 0 0</pose></joint>
+    <joint name="left_wheel_joint" type="revolute"><parent>base_link</parent><child>left_wheel</child><pose relative_to="left_wheel">0 0 0 0 0 0</pose><axis><xyz>0 1 0</xyz><limit><effort>5</effort><velocity>10</velocity></limit></axis></joint>
+    <joint name="right_wheel_joint" type="revolute"><parent>base_link</parent><child>right_wheel</child><pose relative_to="right_wheel">0 0 0 0 0 0</pose><axis><xyz>0 1 0</xyz><limit><effort>5</effort><velocity>10</velocity></limit></axis></joint>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint><right_joint>right_wheel_joint</right_joint>
+      <wheel_radius>0.2</wheel_radius><wheel_separation>0.5</wheel_separation><odom_publish_frequency>50</odom_publish_frequency>
+      <topic>/model/robot/cmd_vel</topic><odom_topic>/model/robot/odometry</odom_topic>
+      <frame_id>robot/odom</frame_id><child_frame_id>robot/base_link</child_frame_id>
+      <min_linear_velocity>-1</min_linear_velocity><max_linear_velocity>1</max_linear_velocity>
+      <min_angular_velocity>-2</min_angular_velocity><max_angular_velocity>2</max_angular_velocity>
+    </plugin>
+  </model>
+  <model name="obstacle"><static>true</static><pose>2.8 0 0.6 0 0 0</pose><link name="body">
+    <collision name="box"><geometry><box><size>0.3 4 1.2</size></box></geometry></collision>
+    <visual name="box"><geometry><box><size>0.3 4 1.2</size></box></geometry><material><diffuse>0.2 0.7 0.3 1</diffuse></material></visual>
+  </link></model>
+</world></sdf>

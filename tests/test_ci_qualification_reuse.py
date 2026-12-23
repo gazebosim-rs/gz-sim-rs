@@ -472,7 +472,8 @@ class ExactReviewQualification(unittest.TestCase):
             env.update(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
             original = {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode)
                         for p in [*current, *stale, alias, script]}
-            with patch.object(reuse, 'CACHE_ELF_BYTES', 64):
+            # Three 12-byte bodies fit; the direct hardlink must not charge a fourth.
+            with patch.object(reuse, 'CACHE_ELF_BYTES', 36):
                 options = reuse.build_cache_tar_options(env, report, root=root)
             exclusions = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
             member = lambda p: os.path.relpath(p, root)
@@ -621,6 +622,60 @@ class ExactReviewQualification(unittest.TestCase):
                 self.assertFalse(any(name == member(path) or name.startswith(member(path) + '/') for name in members))
             self.assertEqual(original, {path: (path.read_bytes(), path.stat().st_mode) for path in inputs})
             self.assertTrue(all(path.is_dir() for path in [current, *old]))
+
+    def test_cache_budget_counts_hardlink_bodies_once_and_restores_every_alias(self):
+        import subprocess
+        with tempfile.TemporaryDirectory(prefix='gz-cache-hardlinks-') as directory:
+            root = Path(directory).resolve()
+            base = root / 'cache'; selected = base / ('a' * 64)
+            deps = selected / 'ordinary/debug/deps'
+            deps.mkdir(parents=True)
+            for path in (base, selected, deps.parent.parent, deps.parent, deps):
+                path.chmod(0o700)
+            (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
+            direct = deps.parent / 'gz-sim-rs'
+            direct.write_bytes(b'\x7fELF' + b'x' * 16); direct.chmod(0o700)
+            hashed = deps / 'gz_sim_rs-0123456789abcdef'
+            os.link(direct, hashed)
+            # Byte equality does not establish alias identity: this independent
+            # inode must consume its own budget, even with identical contents.
+            copy = deps / 'z_independent'
+            copy.write_bytes(direct.read_bytes()); copy.chmod(0o700)
+            small = deps / 'small_test'
+            small.write_bytes(b'\x7fELFtiny'); small.chmod(0o700)
+            environment = dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base),
+                               GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
+            report = dict(build_cache_namespace=str(selected))
+            original = {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode)
+                        for p in (direct, hashed, copy, small)}
+            # Both aliases and the 8-byte second root fit exactly in 28 bytes.
+            # A 19-byte cap cannot admit either alias of the 20-byte root.
+            for budget, keep_root in ((28, True), (19, False)):
+                with patch.object(reuse, 'CACHE_ELF_BYTES', budget):
+                    options = reuse.build_cache_tar_options(environment, report, root=root)
+                exclusions = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
+                for path in (direct, hashed):
+                    self.assertEqual(os.path.relpath(path, root) not in exclusions, keep_root)
+                self.assertIn(os.path.relpath(copy, root), exclusions)
+                self.assertNotIn(os.path.relpath(small, root), exclusions)
+                archive = root / ('cache-' + str(budget) + '.tar')
+                created = subprocess.run(['/usr/bin/tar', '--posix', '-cf', str(archive),
+                                          '-C', str(root), 'cache'],
+                    env=dict(os.environ, TAR_OPTIONS=options), capture_output=True, text=True, timeout=15)
+                self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+                restored = root / ('restored-' + str(budget)); restored.mkdir()
+                extracted = subprocess.run(['/usr/bin/tar', '-xf', str(archive), '-C', str(restored)],
+                    env=dict(os.environ, TAR_OPTIONS=''), capture_output=True, text=True, timeout=15)
+                self.assertEqual(extracted.returncode, 0, extracted.stdout + extracted.stderr)
+                restored_paths = [restored / p.relative_to(root) for p in (direct, hashed)]
+                self.assertTrue(all(p.exists() == keep_root for p in restored_paths))
+                if keep_root:
+                    self.assertEqual(restored_paths[0].read_bytes(), original[direct][0])
+                    self.assertEqual(restored_paths[0].stat().st_ino, restored_paths[1].stat().st_ino)
+                self.assertEqual((restored / small.relative_to(root)).read_bytes(), original[small][0])
+                self.assertFalse((restored / copy.relative_to(root)).exists())
+            self.assertEqual(original, {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode)
+                                        for p in original})
 
     def test_cache_filter_refuses_foreign_options_wrong_namespace_and_unsafe_entries(self):
         with tempfile.TemporaryDirectory(prefix='gz-cache-guard-') as directory:

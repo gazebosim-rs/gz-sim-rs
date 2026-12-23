@@ -46,9 +46,11 @@ SCENE_MANIFEST_SEMANTICS_SHA256 = "164fa8cb6cee2959121c1c23e54e748848d76ff4726c9
 # Actual manifests/lockfiles still enter Source evidence and Cargo fingerprinting.
 WORKSPACE_CACHE_MANIFEST_SHA256 = "4b2aa5882e6b727a8709778cafb358096eac10fcbab354528c2ed900b7851ce8"
 WORKSPACE_CACHE_LOCK_SHA256 = "935e88dfafa2e30e605606033ef074412e91ef431cab001c82bc96d4afded325"
-# Exact accepted 2.0 inputs, projected only for the owned 2.1.0 version bump.
+# Exact accepted inputs, projected only for the listed owned release version bumps.
 WORKSPACE_2_0_CACHE_MANIFEST_SHA256 = "4e456b6a19f482aa94d51132bafa72b0ab80df681503c6ec5e3ceb2ff778ccc9"
 WORKSPACE_2_0_CACHE_LOCK_SHA256 = "9d75a2a52a57fd9664c40fbf2a5a8d5fca4a3fd0e0bc2d3107025c4bd920a4de"
+# The accepted 2.1 lock adds zip; never project it onto the older dependency graph.
+WORKSPACE_2_1_CACHE_LOCK_SHA256 = "00cf79523ed4855de2501f1b28ea5450f18bea8bdae8caddabc3befea7979d68"
 WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-assets", "gz-camera-output", "gz-physics", "gz-physics-gpu",
     "gz-physics-multifidelity", "gz-physics-rapier", "gz-physics-tpe",
@@ -58,9 +60,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:2.1.0": 2,
-    "gz-physics-multifidelity:2.1.0": 2,
-    "gz-physics-xpbd:2.1.0": 2,
+    "gz-physics-rapier:2.2.0": 2,
+    "gz-physics-multifidelity:2.2.0": 2,
+    "gz-physics-xpbd:2.2.0": 2,
     "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -138,7 +140,7 @@ def compiler_input_digest(path):
             prior_version = b'1.2.0'
             if path == ROOT / "Cargo.toml":
                 current_version = parsed.get("workspace", {}).get("package", {}).get("version")
-                if current_version == "2.1.0":
+                if current_version in ("2.1.0", "2.2.0"):
                     historical, prior_version = WORKSPACE_2_0_CACHE_MANIFEST_SHA256, b'2.0.0'
                 elif current_version not in ("1.3.0", "1.4.0"):
                     return actual
@@ -151,10 +153,12 @@ def compiler_input_digest(path):
                 owned = [package for package in parsed.get("package", [])
                          if package.get("name") in WORKSPACE_CACHE_OWNED_NAMES]
                 versions = {package.get("version") for package in owned}
-                if len(versions) != 1 or not versions <= {"1.3.0", "1.4.0", "2.1.0"}:
+                if len(versions) != 1 or not versions <= {"1.3.0", "1.4.0", "2.1.0", "2.2.0"}:
                     return actual
                 current_version = next(iter(versions))
-                if current_version == "2.1.0":
+                if current_version == "2.2.0":
+                    historical, prior_version = WORKSPACE_2_1_CACHE_LOCK_SHA256, b'2.1.0'
+                elif current_version == "2.1.0":
                     historical, prior_version = WORKSPACE_2_0_CACHE_LOCK_SHA256, b'2.0.0'
                 if (len(owned) != len(WORKSPACE_CACHE_OWNED_NAMES)
                         or {package["name"] for package in owned} != WORKSPACE_CACHE_OWNED_NAMES

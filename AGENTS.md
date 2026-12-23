@@ -1,3 +1,23 @@
+# Current delivery: R26 / v2.2.0 wheeled workflow
+
+The owner approved completing v2.2.0: drive, sense, reset and replay. Build on
+accepted Main `60dacb3ee13342fed8d068ec50fb95df59d5826a`, preserving its eleven-step
+walking work and the immutable v2.1.0 source tag. Implement one differential-drive
+course with lidar-triggered braking, observable odometry, reset repeatability,
+recorded sensor observations and gzweb playback, plus documented live controls.
+Bound verification-efficiency work to evidence-backed renderer cache retention;
+retain every test, coverage threshold, audit and normal publication gate.
+
+Complete implementation, regression source, documentation and independent review
+before one consolidated verification cycle. Reuse eligible evidence and warm
+caches; do not relabel prior-source results. Forty-five minutes is a performance
+goal. Include setup, waits, failed attempts and reporting in honest elapsed time.
+Use existing check/audit/publication procedures. Preserve Fuel, the live demo,
+frozen and pending worktrees, compiler products and original evidence. Do not
+stop or restart the owner's persistent demo. See docs/R26_WHEELED_RELEASE.md and
+workspace WORK_LOG.md for current scope and actual progress. Historical records
+below remain historical, not current blockers.
+
 # R25 Main integration and phase closeout
 
 The v2.1.0 source release is published at `7b0e8dbe466c72d4fcff293dd973a468aa41741a`.

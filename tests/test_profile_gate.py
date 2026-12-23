@@ -122,8 +122,8 @@ class FeatureProfiles(unittest.TestCase):
                         verify.load_profile_contract()
                 self.assertEqual(contract["test_profile"], dict(
                     opt_level=1, debug_assertions=True, overflow_checks=True, codegen_units=16,
-                    package_opt_levels={"gz-physics-rapier:2.1.0": 2, "gz-physics-multifidelity:2.1.0": 2,
-                        "gz-physics-xpbd:2.1.0": 2,
+                    package_opt_levels={"gz-physics-rapier:2.2.0": 2, "gz-physics-multifidelity:2.2.0": 2,
+                        "gz-physics-xpbd:2.2.0": 2,
                         "gz-rapier3d-f64:0.36.1": 2, "parry3d-f64:0.31.1": 2, "glamx:0.3.1": 2,
                         "glam:0.33.12": 2, "libm:0.2.16": 2}))
                 for field, value in (("opt_level", 2), ("opt_level", 3), ("opt_level", 1.0),
@@ -146,11 +146,11 @@ class FeatureProfiles(unittest.TestCase):
                     weakened = json.loads(json.dumps(contract))
                     levels = weakened["test_profile"]["package_opt_levels"]
                     if change == "missing_xpbd":
-                        del levels["gz-physics-xpbd:2.1.0"]
+                        del levels["gz-physics-xpbd:2.2.0"]
                     elif change == "wrong_xpbd_version":
-                        levels["gz-physics-xpbd:2.1.1"] = levels.pop("gz-physics-xpbd:2.1.0")
+                        levels["gz-physics-xpbd:2.2.1"] = levels.pop("gz-physics-xpbd:2.2.0")
                     elif change in ("xpbd_opt1", "xpbd_float"):
-                        levels["gz-physics-xpbd:2.1.0"] = 1 if change == "xpbd_opt1" else 2.0
+                        levels["gz-physics-xpbd:2.2.0"] = 1 if change == "xpbd_opt1" else 2.0
                     elif change == "missing":
                         del levels["glam:0.33.12"]
                     elif change == "wrong_version":
@@ -191,7 +191,7 @@ class FeatureProfiles(unittest.TestCase):
         metadata = {"packages": [
             {"id": "registry+fixture#glam@0.33.12", "name": "glam", "version": "0.33.12"},
             {"id": "registry+fixture#glam@0.30.9", "name": "glam", "version": "0.30.9"},
-            {"id": "path+fixture#gz-physics-xpbd@2.1.0", "name": "gz-physics-xpbd", "version": "2.1.0"},
+            {"id": "path+fixture#gz-physics-xpbd@2.2.0", "name": "gz-physics-xpbd", "version": "2.2.0"},
             {"id": "path+fixture#gz-physics-xpbd@1.4.1", "name": "gz-physics-xpbd", "version": "1.4.1"},
             {"id": "path+fixture#gz-physics-xpbd@1.3.0", "name": "gz-physics-xpbd", "version": "1.3.0"},
             {"id": "path+fixture#gz-sim-cli@1.2.0", "name": "gz-sim-cli", "version": "1.2.0"}]}
@@ -228,7 +228,7 @@ class FeatureProfiles(unittest.TestCase):
                 'r14-unavailable-android-only="=0.0.0"\n')
             peer=root/"physics"; (peer/"src").mkdir(parents=True)
             (peer/"src/lib.rs").write_text("pub fn physics() {}\n")
-            (peer/"Cargo.toml").write_text('[package]\nname="gz-physics-xpbd"\nversion="2.1.0"\nedition="2024"\n')
+            (peer/"Cargo.toml").write_text('[package]\nname="gz-physics-xpbd"\nversion="2.2.0"\nedition="2024"\n')
             lock=root/"Cargo.lock"; lock.write_text('version = 4\n')
             old_lock=lock.read_bytes(); home=root/"cargo-home"; home.mkdir(); output=root/"metadata"; output.mkdir()
             environment=dict(os.environ, CARGO_HOME=str(home), CARGO_NET_OFFLINE="true", RUSTUP_TOOLCHAIN="1.97.1")

@@ -748,7 +748,7 @@ def build_cache_tar_options(environment, report, root=Path('.')):
                         float(environment.get('GZ_VERIFY_DEADLINE', scan_started + 141)) - 120)
     current_graph = current_coverage_executables(environment, report, workspace, selected, scan_deadline)
     entries = executable_count = executable_bytes = 0
-    executables = []
+    executables = {}
     def inventory(directory):
         nonlocal entries
         if directory.resolve() != directory or not owned(directory.lstat(), True):
@@ -836,7 +836,17 @@ def build_cache_tar_options(environment, report, root=Path('.')):
                     name = re.sub(r'-[0-9a-f]{16}$', '', path.name)
                     priority = next((i for i, pattern in enumerate(CACHE_ELF_PRIORITY)
                                      if re.fullmatch(pattern, name)), None)
-                    executables.append((priority, info.st_size, str(path), path))
+                    # Cargo hardlinks direct binaries/examples to their hashed
+                    # outputs. GNU tar stores one body for that inode. Select
+                    # all eligible aliases together and charge the body once;
+                    # dropping either alias can force Cargo to relink it.
+                    key = (info.st_dev, info.st_ino)
+                    rank = (priority is None, priority or 0, info.st_size, str(path))
+                    group = executables.setdefault(key, [rank, info.st_size, []])
+                    if group[1] != info.st_size:
+                        raise ValueError('compiler-cache hardlink size changed')
+                    group[0] = min(group[0], rank)
+                    group[2].append(path)
 
     retained_bytes = 0
     budget = CACHE_ELF_BYTES
@@ -844,9 +854,9 @@ def build_cache_tar_options(environment, report, root=Path('.')):
         budget = min(budget, 256*1024**2)
     elif environment.get('CHECK_NAME') == 'verify-core-inputs':
         budget = min(budget, CACHE_HEADLESS_ELF_BYTES)
-    for priority, size, _, path in sorted(executables, key=lambda row: (row[0] is None, row[0] or 0, row[1], row[2])):
+    for _, size, paths in sorted(executables.values(), key=lambda row: row[0]):
         if retained_bytes + size > budget:
-            excluded.append(member(path))
+            excluded.extend(member(path) for path in paths)
         else:
             retained_bytes += size
 
@@ -991,7 +1001,7 @@ RECOVERY_PRODUCER_TREE = 'b053b12f973318ce3a8056d819758fe9edb6f043'
 RECOVERY_R15_SHA = '9dd3e4cc83db3622e46433ba860d02bb6b7e05de'
 RECOVERY_R15_TREE = '89a1404d19a50968134ec1253755d1107e1e7457'
 RECOVERY_R15_INPUTS = ('50090190719', '1')
-RECOVERY_VERIFY_SHA256 = '9f4a45f57ee81094f55426418f0ca752068095ab441f9afd513304bb86585d4c'
+RECOVERY_VERIFY_SHA256 = '1ebe2bf1acc6cad434fdde7633a3398e7a86aa249ec3c4c3a73ac960c7999988'
 RECOVERY_ALLOWED_FILES = frozenset(('.github/workflows/ci.yml',
     'scripts/ci_qualification_reuse.py', 'scripts/verify.py',
     'tests/test_ci_qualification_reuse.py', 'tests/test_staged_reuse.py', 'tests/test_ci_profile_shards.py',

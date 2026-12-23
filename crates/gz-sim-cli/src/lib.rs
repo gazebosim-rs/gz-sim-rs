@@ -3,6 +3,7 @@
 //! Runtime and recorded-scene export shared by the CLI and offline examples.
 pub mod live;
 mod web;
+pub mod wheel_course;
 
 use std::error::Error;
 pub use web::parked::ParkedFence;

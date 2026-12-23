@@ -312,6 +312,7 @@ RGB_SOURCES = {"gz-sim-rs": EXECUTABLE_SOURCES["gz-sim-rs"],
 CPU_COMPANIONS = {
     "gz-sim-local-replay": "crates/gz-sim-cli/src/bin/gz-sim-local-replay.rs",
     "gz-sim-control": "crates/gz-sim-cli/src/bin/gz-sim-control.rs",
+    "gz-sim-wheel-course": "crates/gz-sim-cli/src/bin/gz-sim-wheel-course.rs",
 }
 RGB_CARGO_SOURCES = {**RGB_SOURCES, **CPU_COMPANIONS}
 GPU_PACKAGES = {"gz-renderer", "gz-render-worker", "bevy_render", "bevy_window", "bevy_winit",

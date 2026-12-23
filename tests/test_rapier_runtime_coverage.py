@@ -228,6 +228,8 @@ class DisabledBackendProof(unittest.TestCase):
                 MODULE.require_rgb_tests(stdout)
 
     def test_native_off_companion_rejects_a_replaced_or_duplicate_cargo_target(self):
+        self.assertEqual(MODULE.CPU_COMPANIONS["gz-sim-wheel-course"],
+                         "crates/gz-sim-cli/src/bin/gz-sim-wheel-course.rs")
         target = self.root / "target" / "private"
         events = [{"reason": "compiler-artifact", "features": [], "executable": str(target / name),
                    "profile": {"test": False}, "target": {"name": name, "kind": ["bin"],
