@@ -1,3 +1,50 @@
+# Current delivery: R26 Main integration and release ancestry
+
+The v2.2.0 source release remains immutable at
+`3ba53e63f9086146bb459c7d0769b690ba2067c6`. The owner now requires releases to be
+in Main. This bounded integration merges that release into Main
+`7bcd9c863136924e936b421d8531f21b061f438b`, preserving its FW3 change admitting
+256 DiffDrive robots and indexed ownership checks, plus the newer FW12 twelve-step
+walking controller, independent verifier, regressions and recorded measurements.
+The accepted earlier walking work and immutable v2.1.1 release remain intact. Keep FW3 in the Unreleased
+changelog; do not rewrite v2.2.0 history or move its tag. Future publication must
+verify that the release commit is contained in current remote Main.
+
+The combined source needs independent review and its required normal staged
+hook, strict coverage, exact hosted checks, local/official audits and Main
+publication/readback before R26 phase acceptance. Reuse eligible unchanged
+evidence and warm caches; prior source results do not qualify changed bytes.
+Finish implementation, regressions, documentation and review before testing.
+The prior source-release browser proof remains WAIVED BY OWNER / UNVERIFIED;
+its blocked attempt remains blocked, with no browser DATA pass. That exception
+does not waive gates for new changes or future releases. No new release tag is
+selected by this integration.
+
+Include failed attempts and publication work in elapsed time. Preserve Fuel,
+the persistent live demo, pending/frozen worktrees, compiler products and original
+evidence. Workspace WORK_LOG.md records current actual checkpoints. Historical
+source-release scope follows and does not replace this integration scope.
+
+# Current delivery: R26 / v2.2.0 wheeled workflow
+
+The owner approved completing v2.2.0: drive, sense, reset and replay. Build on
+accepted Main `60dacb3ee13342fed8d068ec50fb95df59d5826a`, preserving its eleven-step
+walking work and the immutable v2.1.0 source tag. Implement one differential-drive
+course with lidar-triggered braking, observable odometry, reset repeatability,
+recorded sensor observations and gzweb playback, plus documented live controls.
+Bound verification-efficiency work to evidence-backed renderer cache retention;
+retain every test, coverage threshold, audit and normal publication gate.
+
+Complete implementation, regression source, documentation and independent review
+before one consolidated verification cycle. Reuse eligible evidence and warm
+caches; do not relabel prior-source results. Forty-five minutes is a performance
+goal. Include setup, waits, failed attempts and reporting in honest elapsed time.
+Use existing check/audit/publication procedures. Preserve Fuel, the live demo,
+frozen and pending worktrees, compiler products and original evidence. Do not
+stop or restart the owner's persistent demo. See docs/R26_WHEELED_RELEASE.md and
+workspace WORK_LOG.md for current scope and actual progress. Historical records
+below remain historical, not current blockers.
+
 # R25 Main integration and phase closeout
 
 The v2.1.0 source release is published at `7b0e8dbe466c72d4fcff293dd973a468aa41741a`.

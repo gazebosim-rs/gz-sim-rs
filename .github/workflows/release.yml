@@ -1,0 +1,38 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+name: source-release-admission
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing immutable source tag
+        required: true
+        type: string
+      downstream_run:
+        description: Successful push run for this exact tag in downstream.yml
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require dispatch from Main
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+        run: test "$DISPATCH_REF" = refs/heads/main
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Admit live Main ancestry and exact tagged downstream before the separate reviewed publication procedure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          DOWNSTREAM_RUN: ${{ inputs.downstream_run }}
+        run: python3 scripts/release_guard.py --tag "$RELEASE_TAG" --downstream-run "$DOWNSTREAM_RUN"

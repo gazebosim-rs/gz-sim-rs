@@ -513,9 +513,9 @@ class CiProfileAggregation(unittest.TestCase):
                 elif change == "metadata_version":
                     metadata["packages"][0]["version"] = "9.9.9"
                 elif change == "missing_xpbd":
-                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.1.1"]
+                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.2.0"]
                 elif change in ("xpbd_opt1", "xpbd_float"):
-                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.1.1"] = 1 if change == "xpbd_opt1" else 2.0
+                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.2.0"] = 1 if change == "xpbd_opt1" else 2.0
                 else:
                     evidence["test_profile"]["package_opt_levels"]["glam:0.33.12"] = 1 if change == "numeric_opt1" else 2.0
                 evidence_path.write_text(json.dumps(evidence))
@@ -1443,7 +1443,7 @@ class CiCostAwareOwnership(unittest.TestCase):
                         "path+$SOURCE/crates/gz-sim-cli#2.0.0/extra"):
             wrong = dict(unit, identity=dict(unit["identity"], package=package))
             self.assertEqual(verify.execution_unit_cost(wrong), 100)
-        renamed_version = dict(unit, identity=dict(unit["identity"], package="path+$SOURCE/crates/gz-sim-cli#2.1.0"))
+        renamed_version = dict(unit, identity=dict(unit["identity"], package="path+$SOURCE/crates/gz-sim-cli#2.2.0"))
         self.assertEqual(verify.execution_unit_cost(renamed_version), 54405)
         # Whole-root estimates must not be charged to every newly split case.
         self.assertEqual(verify.execution_unit_cost(self.unit(2,

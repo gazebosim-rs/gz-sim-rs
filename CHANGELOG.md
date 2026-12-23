@@ -15,6 +15,25 @@ Changed:
   `cargo run --release -p gz-sim-scene --example diff_drive_fleet COUNT`
   measures it.
 
+## 2.2.0
+
+Added:
+
+- A complete wheeled-robot course with mounted lidar, sensor-triggered braking,
+  odometry observations, reset repetition and gzweb recordings. A finite Rust
+  Zenoh client demonstrates the same range guard against the live simulator.
+  See [the release scope](docs/R26_WHEELED_RELEASE.md).
+- The accepted eleven-step terrain walk cushions three placements ahead;
+  the last landing retains its load time with lower peak impulse and less
+  travel on both feet. This extends the ten-step work in 2.1.0.
+
+Changed:
+
+- Compiler-cache retention counts hardlinked executable bodies once and keeps
+  their Cargo aliases together under the existing byte limits. This preserves
+  more reusable outputs without expanding cache budgets or removing checks.
+  See [the measured limits](docs/R26_BUILD_CACHE.md).
+
 ## 2.1.0
 
 Added:

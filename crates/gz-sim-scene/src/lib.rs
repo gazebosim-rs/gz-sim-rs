@@ -2680,3 +2680,6 @@ mod observation_tests;
 #[cfg(test)]
 #[path = "../tests/private/canonical_publication.rs"]
 mod canonical_publication_tests;
+
+/// Conservative controller for the documented narrow forward lidar wheel course.
+pub mod wheel_guard;

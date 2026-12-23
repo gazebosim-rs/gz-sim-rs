@@ -1,0 +1,20 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+name: release-main-ancestry
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ancestry:
+    name: release-main-ancestry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Certify exact Main ancestry against the live remote
+        run: python3 scripts/release_guard.py --certify-main "$GITHUB_SHA"
