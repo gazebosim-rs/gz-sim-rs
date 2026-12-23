@@ -4,7 +4,8 @@
 use gz_sim_core::{EntityId, Simulation};
 use gz_sim_scene::{
     CarryError, Name, PhysicsEngine, WorldEditError, WorldPose, attach_payload, detach_payload,
-    load_world_with_sdf_step, model_state, payload_carrier, remove_model, set_diff_drive_command,
+    load_world_with_sdf_step, model_state, model_visual_pose, payload_carrier, remove_model,
+    set_diff_drive_command,
 };
 use sdformat::NoResources;
 
@@ -20,16 +21,13 @@ const LIFTED: WorldPose = WorldPose {
 };
 
 fn load(crates: &[&str]) -> Simulation {
+    load_on(PhysicsEngine::Rapier, crates)
+}
+
+fn load_on(engine: PhysicsEngine, crates: &[&str]) -> Simulation {
     let models: String = crates.concat();
     let xml = ROBOT.replacen("</world>", &format!("{models}</world>"), 1);
-    load_world_with_sdf_step(
-        &xml,
-        "carry.sdf",
-        "default",
-        &NoResources,
-        PhysicsEngine::Rapier,
-    )
-    .unwrap()
+    load_world_with_sdf_step(&xml, "carry.sdf", "default", &NoResources, engine).unwrap()
 }
 
 fn id(sim: &Simulation, name: &str) -> u64 {
@@ -205,4 +203,39 @@ fn removing_a_carrier_or_a_payload_ends_its_carry() {
         attach_payload(&mut sim, second_link, payload, None),
         Err(CarryError::InvalidCarrier)
     ));
+}
+
+#[test]
+fn a_table_with_several_collisions_and_visuals_is_carried() {
+    let leg = |name: &str, x: f64, y: f64| {
+        format!(
+            "<collision name='{name}'><pose>{x} {y} 0.15 0 0 0</pose><geometry><box><size>0.06 0.06 0.3</size></box></geometry></collision>\
+             <visual name='{name}_v'><pose>{x} {y} 0.15 0 0 0</pose><geometry><box><size>0.06 0.06 0.3</size></box></geometry></visual>"
+        )
+    };
+    let table = format!(
+        "<model name='table'><pose>-1.5 0 0 0 0 0</pose><link name='body'>\
+         <inertial><pose>0 0 0.2 0 0 0</pose><mass>10</mass><inertia><ixx>0.5</ixx><iyy>0.5</iyy><izz>0.8</izz></inertia></inertial>\
+         {}{}{}{}<visual name='deck'><pose>0 0 0.315 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry></visual>\
+         </link></model>",
+        leg("leg0", 0.3, 0.3),
+        leg("leg1", -0.3, 0.3),
+        leg("leg2", 0.3, -0.3),
+        leg("leg3", -0.3, -0.3),
+    );
+    // Links with several collisions load on the multi-fidelity engine.
+    let mut sim = load_on(PhysicsEngine::MultiFidelity, &[&table]);
+    let robot = id(&sim, "default::robot");
+    let base = id(&sim, "default::robot::base_link");
+    let payload = id(&sim, "default::table");
+    // Templates and visual projection still take one collision and one visual.
+    assert!(matches!(
+        model_visual_pose(&sim, payload, LIFTED),
+        Err(WorldEditError::UnsupportedModel)
+    ));
+
+    attach_payload(&mut sim, base, payload, Some(LIFTED)).unwrap();
+    set_diff_drive_command(&mut sim, robot, 0.5, 0.0).unwrap();
+    sim.step_exact(1000).unwrap();
+    assert_rides(&sim, base, payload);
 }

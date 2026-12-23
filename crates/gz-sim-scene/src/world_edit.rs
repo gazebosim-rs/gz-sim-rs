@@ -48,7 +48,7 @@ struct Binding {
 }
 
 // Deliberately a small complete hierarchy: one world-owned model, one coincident
-// link, one collision and one visual. Sensors, nested models and joint endpoints
+// link, and its collisions and visuals, at least one of each. Sensors, nested models and joint endpoints
 // are excluded even when an actuator is currently inactive. No callbacks are run.
 fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     let unsupported = || WorldEditError::UnsupportedModel;
@@ -85,16 +85,13 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
         return Err(unsupported());
     }
     let descendants = world.get::<Children>(link).ok_or_else(unsupported)?;
-    if descendants.len() != 2 {
-        return Err(unsupported());
-    }
     let mut collision = false;
     let mut visual = false;
-    let mut attached = Vec::with_capacity(2);
+    let mut attached = Vec::with_capacity(descendants.len());
     for entity in descendants.iter() {
         match world.get::<EntityKind>(entity) {
-            Some(EntityKind::Collision) if !collision => collision = true,
-            Some(EntityKind::Visual) if !visual => {
+            Some(EntityKind::Collision) => collision = true,
+            Some(EntityKind::Visual) => {
                 visual = true;
                 let geometry = world
                     .get::<VisualGeometry>(entity)
@@ -136,6 +133,9 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
                 .ok_or(WorldEditError::InvalidScene)?
                 .0,
         ));
+    }
+    if !collision || !visual {
+        return Err(unsupported());
     }
     if world.get::<LocalPose>(model).is_none()
         || world.get::<WorldPose>(model).is_none()
@@ -197,8 +197,22 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     })
 }
 
-pub(super) fn admitted_entities(world: &World, id: u64) -> Result<[Entity; 4], WorldEditError> {
+/// A model with one collision and one visual, as templates and visual projection need.
+fn simple_binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     let target = binding(world, id)?;
+    if target.attached.len() != 2 {
+        return Err(WorldEditError::UnsupportedModel);
+    }
+    Ok(target)
+}
+
+/// The link of a model `set_model_state` admits.
+pub(super) fn edited_link(world: &World, id: u64) -> Result<Entity, WorldEditError> {
+    Ok(binding(world, id)?.link)
+}
+
+pub(super) fn admitted_entities(world: &World, id: u64) -> Result<[Entity; 4], WorldEditError> {
+    let target = simple_binding(world, id)?;
     Ok([
         target.model,
         target.link,
@@ -214,7 +228,7 @@ pub fn model_visual_pose(
     id: u64,
     pose: WorldPose,
 ) -> Result<(u64, WorldPose), WorldEditError> {
-    let target = binding(sim.world(), id)?;
+    let target = simple_binding(sim.world(), id)?;
     let (entity, local) = target
         .attached
         .into_iter()

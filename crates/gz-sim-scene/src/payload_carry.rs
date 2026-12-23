@@ -43,7 +43,7 @@ pub fn attach_payload(
     offset: Option<WorldPose>,
 ) -> Result<(), CarryError> {
     let world = sim.world();
-    let [_, payload_link, ..] = world_edit::admitted_entities(world, payload_model)?;
+    let payload_link = world_edit::edited_link(world, payload_model)?;
     let carried = world.get_resource::<Carried>();
     if carried.is_some_and(|c| c.0.contains_key(&payload_model)) {
         return Err(CarryError::AlreadyCarried);

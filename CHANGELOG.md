@@ -16,6 +16,9 @@ Added:
 
 Changed:
 
+- `model_state` and `set_model_state` admit a single-link model with several
+  collisions and visuals, such as a table. Templates and `model_visual_pose`
+  still take one of each.
 - A world loads up to 256 DiffDrive robots, up from 8, in the scene and the
   server (`MAX_DIFF_DRIVES`). Per-step drive checks no longer scan the whole
   scene for each drive, so a 200-robot step costs 1.9 ms instead of 4.2 ms.
