@@ -51,15 +51,24 @@ jobs:
       - name: Install the toolchain
         timeout-minutes: 5
         run: rustup toolchain install "$TOOLCHAIN" --profile minimal
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - name: Identify the installed compiler for build-only caching
+        id: cache_inputs
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          compiler=$(rustc "+$TOOLCHAIN" -vV | sha256sum | cut -d ' ' -f 1)
+          echo "compiler=$compiler" >> "$GITHUB_OUTPUT"
+      - name: Restore downstream build-only cache
+        id: embedder_cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         timeout-minutes: 5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             ${{ runner.temp }}/embedder
-          key: embedder-${{ runner.os }}-${{ runner.arch }}-${{ matrix.toolchain }}-${{ github.sha }}
-          restore-keys: embedder-${{ runner.os }}-${{ runner.arch }}-${{ matrix.toolchain }}-
+          key: embedder-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.toolchain }}-${{ steps.cache_inputs.outputs.compiler }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: embedder-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.toolchain }}-${{ steps.cache_inputs.outputs.compiler }}-
       - name: Build and run the embedder as a consumer
         timeout-minutes: 30
         working-directory: ${{ runner.temp }}/consumer
@@ -70,3 +79,18 @@ jobs:
           TCP_LINGER_TIMEOUT: '0'
         # No lockfile: resolve as a new consumer would.
         run: cargo "+$TOOLCHAIN" run
+      # Default-branch entries are readable by other branches. Avoid four new
+      # branch-scoped compiler archives on every feature/review/Fuel commit.
+      - name: Save downstream build-only cache from the default branch
+        if: >-
+          success() && github.event_name == 'push' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          steps.embedder_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/embedder
+          key: ${{ steps.embedder_cache.outputs.cache-primary-key }}

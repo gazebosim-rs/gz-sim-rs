@@ -1,3 +1,65 @@
+# R25 Main integration and phase closeout
+
+The v2.1.0 source release is published at `7b0e8dbe466c72d4fcff293dd973a468aa41741a`.
+This bounded closeout integrates that qualified source with Main
+`6e4c42e0318ff6a4a8e340b3e1f55dc0f6483cc3`, preserving its newer longer-walking
+implementation, regressions and measurement artifacts unchanged. The release tag
+and original evidence remain immutable; no new release tag is selected.
+
+Finish independent review of the combined source before required verification.
+Reuse eligible exact evidence and the warm compiler cache; the new combined
+product tree needs its own required qualification. Complete local and official
+independent audits, exact hosted checks, normal Main publication and actual Main
+reuse/downstream proof before marking R25 accepted. The 45-minute target remains
+a performance goal. Record elapsed time including integration, waits and retries.
+Preserve Fuel, the persistent demo, pending worktrees and all original evidence.
+Workspace WORK_LOG.md records actual results; historical checkpoints follow.
+
+# R25 release integration on current Main
+
+The release candidate includes Main `a363705f36caf9b39cfcde1c3db6f50641ed34e3`:
+DiffDrive servos, zero-torsion surface admission, opt-in Fuel model downloads and
+the accepted sixty-minute CI policy. Preserve those changes together with R25
+and the walking release. Current aggregate/recovery proof windows follow that
+accepted Main policy; original failed runs remain failed and consumed recovery
+approvals are not renewed. Forty-five minutes remains a performance goal, not
+an aggregate delivery deadline.
+
+The prior exact `70ffe149` hosted run passed twelve producers and core coverage;
+one producer failed downloading its build cache before tests, blocking renderer
+aggregation. The correction allows ten-minute simulator cache restoration inside
+the same sixty-minute job budget, with the one-minute segment guard unchanged.
+The new dependency inputs require a separate compiler-cache namespace. Preserve
+the old cache and evidence; copied compiler products are acceleration only.
+Complete integration, regressions, documentation and independent Source review
+before consolidated verification, final audits and source v2.1.0 publication.
+See workspace WORK_LOG.md for actual operations. Historical checkpoints follow.
+
+# R25 release blocker: current CI capacity
+
+The first combined hosted run at `092b9074` failed on cold-build deadlines;
+local normal, independent local audit and downstream checks passed at that exact
+source. The release remains unaccepted. Correct current per-job watchdogs and
+downstream cache churn as a bounded batch, preserving historical recovery limits
+and every test/coverage gate. The original frozen candidate and evidence remain
+unchanged. Complete independent Source review before consolidated verification.
+See the R25 contract and workspace WORK_LOG.md for actual operations and results.
+
+# Current delivery: R25 early syntax admission and next release
+
+R24 is accepted at Main `3870c87848175a87d776c79b403650a0ae282647`.
+The owner authorized completing the next release with R25: reject malformed owned
+Python at the start of the existing final verification cycle, before expensive
+Cargo/test/coverage work. Check exact staged/exported bytes, retain all existing
+gates and six staged-reuse regression suites, and do not broaden historical
+reuse permissions. See [the R25 contract](R25_EARLY_SYNTAX.md). Complete implementation,
+regressions, documentation and independent Source review before final checks.
+Integrate the separately owned walking release from actual reviewed evidence;
+do not mutate or duplicate active frozen qualification. Reuse eligible evidence,
+finish applicable package/install/application proof and normal publication, and
+report inclusive time honestly. Preserve Fuel, the live demo and all evidence.
+Workspace WORK_LOG.md records current operations; historical checkpoints follow.
+
 # Current delivery: R24 workload-group placement
 
 R23 is accepted at Main `4786de48b6f2be17c7b5357f210ee7eef8b25ea6`. R24 applies fixed

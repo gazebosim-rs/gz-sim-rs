@@ -1,3 +1,27 @@
+## R25 release-blocking CI correction
+
+Current simulator jobs have a finite 60-minute fault watchdog. The 45-minute
+complete-cycle target remains a performance goal; report actual queueing, cold
+builds, retries and audits. Inherited deadlines and cleanup reserves still apply.
+Historical aggregate/recovery proof windows retain their original 44-minute
+limits. A timeout remains a failure. Build-only caches never replace exact-source
+test or coverage evidence. See [the R25 contract](R25_EARLY_SYNTAX.md).
+
+# Current delivery: R25 early syntax admission and next release
+
+R24 is accepted at Main `3870c87848175a87d776c79b403650a0ae282647`.
+The owner authorized completing the next release with R25: reject malformed owned
+Python at the start of the existing final verification cycle, before expensive
+Cargo/test/coverage work. Check exact staged/exported bytes, retain all existing
+gates and six staged-reuse regression suites, and do not broaden historical
+reuse permissions. See [the R25 contract](R25_EARLY_SYNTAX.md). Complete implementation,
+regressions, documentation and independent Source review before final checks.
+Integrate the separately owned walking release from actual reviewed evidence;
+do not mutate or duplicate active frozen qualification. Reuse eligible evidence,
+finish applicable package/install/application proof and normal publication, and
+report inclusive time honestly. Preserve Fuel, the live demo and all evidence.
+Workspace WORK_LOG.md records current operations; historical checkpoints follow.
+
 ## R24 workload-group placement
 
 After the unchanged longest-estimated-work assignment, map logical shard labels

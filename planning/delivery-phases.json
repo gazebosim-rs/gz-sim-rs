@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-22",
-  "execution_state": "R24 implementation, regression and independent source review; final checks not started",
-  "current_phase": "R24",
+  "execution_state": "R25 Main integration and phase closeout; combined-source qualification pending",
+  "current_phase": "R25",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22267,7 +22267,7 @@
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-12-22",
   "active_phases": [
-    "R24"
+    "R25"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23808,8 +23808,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R24",
-  "current_development_phase": "R24",
+  "current_delivery_group": "R25 and next release",
+  "current_development_phase": "R25",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -23978,7 +23978,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Stagger complete workload groups across existing nonzero shards without changing tests, resources or qualification.",
+  "current_development_task": "Preserve newer walking work while integrating published R25 source; qualify and promote the combined tree, then close the phase.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R24 deterministic workload-group placement and actual timing",
+  "active_phases_scope": "R25 and next bounded walking release",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74872,7 +74872,7 @@
     "independent_scope_review": "CLEAR",
     "contract": "docs/R23_PRESSURE_CELLS.md"
   },
-  "authorized_through_phase": "R24",
+  "authorized_through_phase": "R25 and next bounded release",
   "historical_current_fields_before_R24": {
     "execution_state": "R23 implementation, regression and independent source review; R24 authorized next",
     "current_phase": "R23",
@@ -74894,7 +74894,7 @@
   },
   "current_R24_selection": {
     "id": "R24",
-    "state": "IMPLEMENTATION_AND_REVIEW",
+    "state": "ACCEPTED_AND_SHIPPED",
     "title": "Stagger independent workload groups across existing CI shards",
     "scope": "Apply fixed nonzero shard-label bijections after unchanged per-group longest-estimated-work assignment. Preserve auxiliary shard zero, exact whole units, unit IDs and order, all tests and assertions, process slots, coverage and provenance.",
     "maps": {
@@ -74940,6 +74940,44 @@
       "all original verification evidence"
     ],
     "new_package_or_tag": false,
-    "contract": "docs/R24_GROUP_PLACEMENT.md"
+    "contract": "docs/R24_GROUP_PLACEMENT.md",
+    "historical_pre_acceptance_state": "IMPLEMENTATION_AND_REVIEW",
+    "accepted_commit": "3870c87848175a87d776c79b403650a0ae282647"
+  },
+  "historical_current_fields_before_R25": {
+    "execution_state": "R24 implementation, regression and independent source review; final checks not started",
+    "current_phase": "R24",
+    "current_delivery_group": "R24",
+    "current_development_phase": "R24",
+    "current_development_task": "Stagger complete workload groups across existing nonzero shards without changing tests, resources or qualification.",
+    "active_phases_scope": "R24 deterministic workload-group placement and actual timing",
+    "active_phases": [
+      "R24"
+    ],
+    "authorized_through_phase": "R24"
+  },
+  "accepted_R24": {
+    "commit": "3870c87848175a87d776c79b403650a0ae282647",
+    "review_run": 51018583152,
+    "main_run": 51028471858,
+    "main_downstream_run": 51028471843,
+    "acceptance": "../gz-sim-r24-group-stagger-20261222/artifacts/r24/acceptance.json",
+    "checks": "All required corrected-source gates passed; first failed normal retained; no waiver",
+    "hosted_seconds": 1762,
+    "hosted_speedup": false
+  },
+  "current_R25_selection": {
+    "id": "R25",
+    "state": "MAIN_INTEGRATION_AND_REVIEW",
+    "contract": "docs/R25_EARLY_SYNTAX.md",
+    "scope": "Bounded nonexecuting syntax admission on exact owned Python source before expensive work, retaining all existing tests/gates. Finish next bounded release with eligible evidence reuse.",
+    "release_version": "2.1.0",
+    "historical_reuse_approvals_expanded": false,
+    "walking_candidate": "a4402622fd543163cec165bff3e12df30ea2bb46",
+    "distribution": "D38 semver Git tag and changelog; no new binary asset selected",
+    "integration_parent": "6e4c42e0318ff6a4a8e340b3e1f55dc0f6483cc3",
+    "integration_state": "Published R25 source7b0 is merged with Main6e4 in an isolated candidate; newer walking files are preserved unchanged, and combined qualification and Main phase acceptance remain pending.",
+    "source_release_commit": "7b0e8dbe466c72d4fcff293dd973a468aa41741a",
+    "source_release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.1.0"
   }
 }

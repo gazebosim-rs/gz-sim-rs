@@ -1058,8 +1058,9 @@ fn whole_io_installation_rejects_owner_count_and_cross_channel_aliases_before_fi
     }
 }
 
+// Registered case name; the refused owner is the one past MAX_OWNERS.
 #[test]
-fn genuine_three_seven_eight_loaded_owners_and_overflow_refusal_are_atomic() {
+fn genuine_three_seven_eight_loaded_owners_and_ninth_refusal_are_atomic() {
     for count in [3, 7, 8] {
         let (mut server, _observer) = build_fleet(count, 3);
         pause(&mut server);

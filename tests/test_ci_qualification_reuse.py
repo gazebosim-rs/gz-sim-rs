@@ -9,7 +9,7 @@ import socket
 import ssl
 import traceback
 from urllib.error import HTTPError, URLError
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import os
 from pathlib import Path
@@ -120,6 +120,24 @@ class ExactReviewQualification(unittest.TestCase):
             else: bad_jobs['jobs'][0]['completed_at'] = '2026-12-14T23:49:59Z'
             with self.subTest(fault=fault):
                 self.assertFalse(reuse.complete_proof(run, bad_jobs, bad_artifacts, self.sha, self.now, before, per_job=True))
+
+    def test_current_sixty_minute_job_and_aggregate_proof_boundaries(self):
+        before = reuse.timestamp('2026-12-15T01:00:00Z')
+        started = reuse.timestamp('2026-12-14T23:00:00Z')
+        for seconds in (2640, 2700, 3599, 3600, 3601):
+            ended = (started + timedelta(seconds=seconds)).strftime('%Y-%m-%dT%H:%M:%SZ')
+            run = dict(self.run, updated_at=ended)
+            jobs, artifacts = deepcopy(self.jobs), deepcopy(self.artifacts)
+            for job in jobs['jobs']:
+                job.update(started_at=run['created_at'], completed_at=ended)
+            for artifact in artifacts['artifacts']:
+                artifact.update(created_at=ended, updated_at=ended)
+            with self.subTest(seconds=seconds):
+                for per_job in (False, True):
+                    self.assertEqual(reuse.complete_proof(run, jobs, artifacts, self.sha,
+                        before, before, per_job=per_job), seconds < 3600)
+                self.assertEqual(reuse.review_run(run, dict(self.current,
+                    created_at='2026-12-15T01:00:00Z'), 'owner/repo', self.sha), seconds < 3600)
 
     def test_non_main_push_and_every_pull_request_never_query_or_reuse(self):
         for event, ref in [('push', 'refs/heads/review/bounded'), ('pull_request', 'refs/pull/1/merge')]:
@@ -2061,10 +2079,27 @@ class R15FinalizerOnlyRecovery(unittest.TestCase):
         proof=check(run,jobs,artifacts)
         self.assertEqual(len(proof['recovery']['producer_jobs']),13)
         self.assertNotIn('refresh',proof['recovery'])
-        for fault in ('long_finalizer','late_upload','extra_refresh_artifact','failed_finalizer','missing_tooling','failed_tooling'):
+        # Accepted Main's current per-job policy admits 45 and 59 minutes,
+        # including 59:59, but refuses the exact sixty-minute boundary.
+        for started, accepted in (('2026-12-15T00:15:00Z', True),
+                                  ('2026-12-15T00:01:00Z', True),
+                                  ('2026-12-15T00:00:01Z', True),
+                                  ('2026-12-15T00:00:00Z', False)):
+            for role in ('verify-core','verify-renderer'):
+                r,j,a=deepcopy((run,jobs,artifacts))
+                next(row for row in j['jobs']if row['name']==role)['started_at']=started
+                with self.subTest(started=started,role=role,accepted=accepted):
+                    if accepted:
+                        self.assertEqual(len(check(r,j,a)['recovery']['producer_jobs']),13)
+                    else:
+                        with self.assertRaises(ValueError):check(r,j,a)
+        for fault in ('long_finalizer','overlong_finalizer','late_upload','extra_refresh_artifact','failed_finalizer','missing_tooling','failed_tooling'):
             r,j,a=deepcopy((run,jobs,artifacts))
             final=next(row for row in j['jobs']if row['name']=='verify-core')
-            if fault=='long_finalizer':final.update(started_at='2026-12-15T00:16:00Z',completed_at='2026-12-15T01:16:00Z');r['updated_at']='2026-12-15T01:16:10Z'
+            if fault in ('long_finalizer','overlong_finalizer'):
+                final.update(started_at='2026-12-15T00:16:00Z',completed_at=(
+                    '2026-12-15T01:16:00Z' if fault=='long_finalizer' else '2026-12-15T01:16:01Z'))
+                r['updated_at']='2026-12-15T01:16:10Z'
             elif fault=='late_upload':a['artifacts'][0]['updated_at']='2026-12-15T01:00:01Z'
             elif fault=='extra_refresh_artifact':a['artifacts'].append(dict(a['artifacts'][0],id=999,name='core-renderer-inputs-shard3-20-2'));a['total_count']+=1
             elif fault=='missing_tooling':final['steps']=[step for step in final['steps']if step['name']!='Run fresh recovery tooling regressions']

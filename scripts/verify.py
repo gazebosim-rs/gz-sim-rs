@@ -46,6 +46,9 @@ SCENE_MANIFEST_SEMANTICS_SHA256 = "164fa8cb6cee2959121c1c23e54e748848d76ff4726c9
 # Actual manifests/lockfiles still enter Source evidence and Cargo fingerprinting.
 WORKSPACE_CACHE_MANIFEST_SHA256 = "4b2aa5882e6b727a8709778cafb358096eac10fcbab354528c2ed900b7851ce8"
 WORKSPACE_CACHE_LOCK_SHA256 = "935e88dfafa2e30e605606033ef074412e91ef431cab001c82bc96d4afded325"
+# Exact accepted 2.0 inputs, projected only for the owned 2.1.0 version bump.
+WORKSPACE_2_0_CACHE_MANIFEST_SHA256 = "4e456b6a19f482aa94d51132bafa72b0ab80df681503c6ec5e3ceb2ff778ccc9"
+WORKSPACE_2_0_CACHE_LOCK_SHA256 = "9d75a2a52a57fd9664c40fbf2a5a8d5fca4a3fd0e0bc2d3107025c4bd920a4de"
 WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-assets", "gz-camera-output", "gz-physics", "gz-physics-gpu",
     "gz-physics-multifidelity", "gz-physics-rapier", "gz-physics-tpe",
@@ -55,9 +58,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:2.0.0": 2,
-    "gz-physics-multifidelity:2.0.0": 2,
-    "gz-physics-xpbd:2.0.0": 2,
+    "gz-physics-rapier:2.1.0": 2,
+    "gz-physics-multifidelity:2.1.0": 2,
+    "gz-physics-xpbd:2.1.0": 2,
     "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -132,22 +135,27 @@ def compiler_input_digest(path):
             parsed = tomllib.loads(raw.decode("utf-8"))
             normalized = raw
             historical = WORKSPACE_CACHE_MANIFEST_SHA256
+            prior_version = b'1.2.0'
             if path == ROOT / "Cargo.toml":
                 current_version = parsed.get("workspace", {}).get("package", {}).get("version")
-                if current_version not in ("1.3.0", "1.4.0"):
+                if current_version == "2.1.0":
+                    historical, prior_version = WORKSPACE_2_0_CACHE_MANIFEST_SHA256, b'2.0.0'
+                elif current_version not in ("1.3.0", "1.4.0"):
                     return actual
                 section = ('[workspace.package]\nversion = "'+current_version+'"\n').encode()
                 if raw.count(section) != 1:
                     return actual
-                normalized = raw.replace(section, section.replace(current_version.encode(), b'1.2.0'), 1)
+                normalized = raw.replace(section, section.replace(current_version.encode(), prior_version), 1)
             else:
                 historical = WORKSPACE_CACHE_LOCK_SHA256
                 owned = [package for package in parsed.get("package", [])
                          if package.get("name") in WORKSPACE_CACHE_OWNED_NAMES]
                 versions = {package.get("version") for package in owned}
-                if len(versions) != 1 or not versions <= {"1.3.0", "1.4.0"}:
+                if len(versions) != 1 or not versions <= {"1.3.0", "1.4.0", "2.1.0"}:
                     return actual
                 current_version = next(iter(versions))
+                if current_version == "2.1.0":
+                    historical, prior_version = WORKSPACE_2_0_CACHE_LOCK_SHA256, b'2.0.0'
                 if (len(owned) != len(WORKSPACE_CACHE_OWNED_NAMES)
                         or {package["name"] for package in owned} != WORKSPACE_CACHE_OWNED_NAMES
                         or any("source" in package for package in owned)):
@@ -161,7 +169,7 @@ def compiler_input_digest(path):
                         if not block.startswith(b'name = "'+name[1]+b'"\n'+version):
                             return actual
                         changed.add(name[1].decode())
-                        blocks[index] = block.replace(version, b'version = "1.2.0"\n', 1)
+                        blocks[index] = block.replace(version, b'version = "'+prior_version+b'"\n', 1)
                 if changed != WORKSPACE_CACHE_OWNED_NAMES:
                     return actual
                 normalized = b"\n[[package]]\n".join(blocks)
@@ -4777,7 +4785,7 @@ def retain_staged_reuse(tree, candidate, admission, state, commands):
                       stage=proof['baseline_stage'], artifact_cards=admission['artifact_cards']),
         source_equivalence=admission['source_equivalence'], fresh_commands=commands,
         inherited_checks='Only the unchanged checks of the explicitly identified baseline normal/packet/DATA.',
-        fresh_Python_scope='Actual current APT/workflow/reuse/cache-reuse/shard regressions and static syntax; old Python counts are not new executions.',
+        fresh_Python_scope='Direct early owned-Python syntax admission, then six actual APT/workflow/reuse/cache-reuse/shard/prepared-CLI unittest commands; old Python counts are not new executions.',
         hosted_reused=False, Rust_or_RAW_replayed=False)
     if admission['source_equivalence']['source_only_baseline']:
         receipt.update(qualification_scope='source-only', package_or_application_reused=False)
@@ -4813,6 +4821,7 @@ def staged_reuse(wire_inputs=None):
         deadline = float(env[profile_process.DEADLINE_ENV])
         env[profile_process.DEADLINE_ENV] = str(deadline-90)
         try:
+            admit_python_syntax(candidate, env=env)
             selected = [('python-apt', 'test_ci_ubuntu_sources.py'),
                         ('python-workflow', 'test_verification_workflow.py'),
                         ('python-reuse', 'test_staged_reuse.py'),
@@ -4821,9 +4830,6 @@ def staged_reuse(wire_inputs=None):
                         ('python-prepared-cli', 'test_prepared_cli_execution.py')]
             planned = [(label, [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', name])
                        for label, name in selected]
-            planned.append(('python-syntax', [sys.executable, '-c',
-                "import ast,pathlib; [ast.parse(pathlib.Path(p).read_bytes(),filename=p) for p in "
-                "['scripts/verify.py','tests/test_ci_ubuntu_sources.py','tests/test_verification_workflow.py','tests/test_staged_reuse.py','scripts/ci_qualification_reuse.py','tests/test_ci_qualification_reuse.py','tests/test_ci_profile_shards.py']]"]))
             for label, command in planned:
                 profile_process.remaining_budget(env, 30)
                 lifecycle['child_started'] = True
@@ -4907,6 +4913,102 @@ def staged(wire_inputs=None):
                 print(f"Could not retain staged evidence: {error}", file=sys.stderr)
 
 
+PYTHON_SYNTAX_MAX_ENTRIES = 4096
+PYTHON_SYNTAX_MAX_FILES = 1024
+PYTHON_SYNTAX_MAX_FILE_BYTES = 4 * 1024**2
+PYTHON_SYNTAX_MAX_TOTAL_BYTES = 32 * 1024**2
+PYTHON_SYNTAX_MAX_DEPTH = 32
+
+
+def admit_python_syntax(root=None, *, env=None):
+    """Compile bounded owned Source bytes without importing or writing bytecode."""
+    root = ROOT if root is None else Path(root)
+    env = os.environ if env is None else env
+    entries = files = total = 0
+    def budget():
+        profile_process.check_budget(env, 10)
+    def identity(value):
+        return ci_file_identity(value)
+    def visit(parent_fd, name, relative, depth):
+        nonlocal entries, files, total
+        budget()
+        if depth > PYTHON_SYNTAX_MAX_DEPTH or len(relative) > 1024:
+            raise ValueError('owned Python syntax roster exceeds bounds')
+        before = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if not stat.S_ISDIR(before.st_mode):
+            raise ValueError('owned Python syntax directory is not a real directory')
+        descriptor = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        try:
+            if identity(os.fstat(descriptor)) != identity(before):
+                raise ValueError('owned Python syntax directory changed')
+            names = []
+            with os.scandir(descriptor) as children:
+                for child in children:
+                    budget()
+                    entries += 1
+                    if entries > PYTHON_SYNTAX_MAX_ENTRIES:
+                        raise ValueError('owned Python syntax roster exceeds bounds')
+                    names.append(child.name)
+            for child in sorted(names):
+                budget()
+                path = relative+'/'+child
+                if len(path) > 1024:
+                    raise ValueError('owned Python syntax path exceeds bounds')
+                before_file = os.stat(child, dir_fd=descriptor, follow_symlinks=False)
+                if stat.S_ISDIR(before_file.st_mode):
+                    if child != '__pycache__':
+                        visit(descriptor, child, path, depth+1)
+                    continue
+                if not stat.S_ISREG(before_file.st_mode):
+                    raise ValueError('owned Python syntax entry is not regular Source')
+                if not child.endswith('.py'):
+                    continue
+                files += 1
+                total += before_file.st_size
+                if (files > PYTHON_SYNTAX_MAX_FILES or before_file.st_size > PYTHON_SYNTAX_MAX_FILE_BYTES
+                        or total > PYTHON_SYNTAX_MAX_TOTAL_BYTES):
+                    raise ValueError('owned Python syntax input exceeds bounds')
+                with os.fdopen(os.open(child, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                                       dir_fd=descriptor), 'rb') as stream:
+                    if identity(os.fstat(stream.fileno())) != identity(before_file):
+                        raise ValueError('owned Python syntax file changed')
+                    raw = stream.read(before_file.st_size+1)
+                    budget()
+                    if (len(raw) != before_file.st_size
+                            or identity(os.fstat(stream.fileno())) != identity(before_file)
+                            or identity(os.stat(child, dir_fd=descriptor, follow_symlinks=False)) != identity(before_file)):
+                        raise ValueError('owned Python syntax file changed')
+                try:
+                    compile(raw, path, 'exec', dont_inherit=True)
+                except (SyntaxError, ValueError, RecursionError) as error:
+                    line = error.lineno if isinstance(error, SyntaxError) and type(error.lineno) is int else 0
+                    raise ValueError(f'owned Python syntax invalid: {path!r}:{line}') from None
+                budget()
+                if identity(os.stat(child, dir_fd=descriptor, follow_symlinks=False)) != identity(before_file):
+                    raise ValueError('owned Python syntax file changed')
+            if (identity(os.fstat(descriptor)) != identity(before)
+                    or identity(os.stat(name, dir_fd=parent_fd, follow_symlinks=False)) != identity(before)):
+                raise ValueError('owned Python syntax directory changed')
+        finally:
+            os.close(descriptor)
+    budget()
+    before_root = root.lstat()
+    if root.resolve() != root or not stat.S_ISDIR(before_root.st_mode):
+        raise ValueError('owned Python syntax root is not canonical')
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if identity(os.fstat(descriptor)) != identity(before_root):
+            raise ValueError('owned Python syntax root changed')
+        for name in ('scripts', 'tests'):
+            visit(descriptor, name, name, 0)
+        if (identity(os.fstat(descriptor)) != identity(before_root)
+                or identity(root.lstat()) != identity(before_root)):
+            raise ValueError('owned Python syntax root changed')
+    finally:
+        os.close(descriptor)
+    budget()
+
+
 def ensure_runtime_inputs():
     # The offline qualifiers must not race coverage's first dependency fetch.
     # Cargo honors the inherited offline policy; no lock repair or fallback.
@@ -4967,6 +5069,9 @@ def main():
         if os.environ.get("GZ_CI_RUN_NAME", args.ci_run_name) != args.ci_run_name:
             parser.error("CI run name differs from workflow context")
         os.environ["GZ_CI_RUN_NAME"] = args.ci_run_name
+    # The staged parent exports first; the child admits the exact staged bytes.
+    if not args.staged:
+        admit_python_syntax()
     # A staged child is a plain source export. Its Git parent checks upstream before export.
     if not args.changed_lines or (ROOT / ".git").exists():
         local_release_scope.check_upstream_port_history(ROOT)

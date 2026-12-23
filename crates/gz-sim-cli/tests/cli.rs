@@ -463,6 +463,27 @@ fn offline_fuel_cache_override_and_environment_drive_both_headless_engines() {
             );
         }
     }
+    // Explicit download permission still uses an already cached model offline.
+    let opted_in = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"))
+        .arg(&world)
+        .args([
+            "--fuel-download",
+            "--physics-engine",
+            "rapier",
+            "--iterations",
+            "3",
+        ])
+        .arg("--fuel-cache-path")
+        .arg(&cache)
+        .env_remove("SDF_PATH")
+        .env_remove("GZ_SIM_RESOURCE_PATH")
+        .output()
+        .unwrap();
+    assert!(opted_in.status.success(), "{opted_in:?}");
+    assert_eq!(
+        String::from_utf8(opted_in.stdout).unwrap(),
+        "simulation_ns=3000000 iterations=3\ndefault::robot::body 1 2 3\n"
+    );
     std::fs::remove_dir_all(&cache).unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"))
         .arg(&world)
@@ -476,6 +497,124 @@ fn offline_fuel_cache_override_and_environment_drive_both_headless_engines() {
         String::from_utf8(result.stderr)
             .unwrap()
             .contains("no usable cached Fuel model")
+    );
+}
+
+#[test]
+fn fuel_download_is_opt_in_and_a_failed_local_fetch_never_starts_simulation() {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let cache = temp.path().join("cache");
+    let world = temp.path().join("world.sdf");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap();
+    std::fs::write(
+        &world,
+        format!("<sdf version='1.12'><world name='default'><include><uri>http://{address}/1.0/alice/models/robot/2</uri></include></world></sdf>"),
+    )
+    .unwrap();
+    let run = |download| -> Result<Output, String> {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+        cmd.arg(&world)
+            .args(["--physics-engine", "rapier", "--iterations", "1"])
+            .arg("--fuel-cache-path")
+            .arg(&cache)
+            .env_remove("SDF_PATH")
+            .env_remove("GZ_SIM_RESOURCE_PATH")
+            .env("NO_PROXY", "127.0.0.1")
+            .env("no_proxy", "127.0.0.1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if download {
+            cmd.arg("--fuel-download");
+        }
+        let mut child = cmd.spawn().map_err(|error| error.to_string())?;
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if Instant::now() < until => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                outcome => {
+                    let _ = child.kill();
+                    child.wait().map_err(|error| error.to_string())?;
+                    return Err(format!(
+                        "local Fuel CLI did not retire within its bound: {outcome:?}"
+                    ));
+                }
+            }
+        }
+        child.wait_with_output().map_err(|error| error.to_string())
+    };
+    let offline = run(false).unwrap();
+    assert_eq!(offline.status.code(), Some(1), "{offline:?}");
+    assert!(offline.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&offline.stderr).contains("no usable cached Fuel model"));
+    assert!(
+        matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
+    );
+
+    let server = std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= until {
+                        return (None, listener);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("local Fuel listener failed: {error}"),
+            }
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        stream
+            .set_write_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut request = Vec::new();
+        while !request.windows(4).any(|bytes| bytes == b"\r\n\r\n") {
+            let mut block = [0; 1024];
+            let count = stream.read(&mut block).unwrap();
+            assert!(count > 0 && request.len() + count <= 8192);
+            request.extend_from_slice(&block[..count]);
+        }
+        stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        (Some(String::from_utf8(request).unwrap()), listener)
+    });
+    let download = run(true);
+    let (request, listener) = server.join().unwrap();
+    let download = download.unwrap();
+    assert!(
+        request
+            .expect("--fuel-download must attempt the missing local model")
+            .starts_with("GET /1.0/alice/models/robot/2/robot.zip?link=true HTTP/1.1\r\n")
+    );
+    assert_eq!(download.status.code(), Some(1), "{download:?}");
+    assert!(download.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&download.stderr).contains("Fuel download failed"));
+    assert!(
+        !cache
+            .join(format!(
+                "127.0.0.1%3A{}/alice/models/robot/2/model.sdf",
+                address.port()
+            ))
+            .exists()
+    );
+    assert!(
+        matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
     );
 }
 

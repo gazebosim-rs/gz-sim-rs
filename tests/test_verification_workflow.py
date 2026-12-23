@@ -301,7 +301,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def read(self, _): return json.dumps(payload).encode()
-        for event, queued in ((event, queued) for event in ('push', 'workflow_dispatch') for queued in (0, 600, 1800, 2100, 3599, 3600, 3660)):
+        for event, queued in ((event, queued) for event in ('push', 'workflow_dispatch') for queued in (0, 600, 1800, 2100, 2639, 2640, 2700, 3599, 3600, 3660, 4200)):
             payload['event'] = event
             with self.subTest(event=event, queued=queued), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'env'
@@ -378,7 +378,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             for actual_environment in ("['rustc', '-vV']", 'dpkg-query', 'mesa-vulkan-drivers',
                                        'libssl-dev', 'ImageOS', 'ImageVersion', 'sha256'):
                 self.assertIn(actual_environment, fingerprint)
-            self.assertIn('        timeout-minutes: 5\n', restore)
+            self.assertIn('        timeout-minutes: 10\n', restore)
             self.assertIn("SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'", restore)
             self.assertNotIn('continue-on-error', restore)
             self.assertNotIn('TAR_OPTIONS', restore)
