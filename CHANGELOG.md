@@ -7,6 +7,13 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 
 ## Unreleased
 
+Added:
+
+- Carried payloads (FW9): `attach_payload` moves a world-editable model rigidly
+  with a carrier link after every step, at its current or a given offset, until
+  `detach_payload` releases it; reset drops every carry. The payload puts no
+  force on its carrier.
+
 Changed:
 
 - A world loads up to 256 DiffDrive robots, up from 8, in the scene and the

@@ -281,13 +281,20 @@ pub fn set_model_state(
     model_id: u64,
     state: ModelState,
 ) -> Result<ModelState, WorldEditError> {
-    let target = binding(sim.world(), model_id)?;
+    set_model_state_in(sim.world_mut(), model_id, state)
+}
+
+pub(super) fn set_model_state_in(
+    world: &mut World,
+    model_id: u64,
+    state: ModelState,
+) -> Result<ModelState, WorldEditError> {
+    let target = binding(world, model_id)?;
     let pose = WorldPose {
         translation: state.translation,
         rotation: state.rotation,
     };
-    let local = sim
-        .world()
+    let local = world
         .get::<WorldPose>(target.parent)
         .expect("preflighted parent")
         .inverse()
@@ -314,57 +321,53 @@ pub fn set_model_state(
         angular_velocity: state.angular_velocity,
     };
     // No observer, schedule initialization or await intervenes after validation.
-    sim.world()
+    world
         .resource::<PhysicsBackend>()
         .validate_body_state(target.body, native)?;
-    sim.world_mut()
+    world
         .resource_mut::<PhysicsBackend>()
         .set_body_state(target.body, native)?;
     // Loaded fixed models have no moving anchor. Once explicitly edited they
     // need one so the existing ordinary-reset schedule also restores the model
     // origin from its native construction pose. Loaded reset reconstructs the
     // original blueprint and discards this runtime-only anchor.
-    if sim.world().get::<ModelAnchor>(target.model).is_none() {
-        let link = sim
-            .world()
+    if world.get::<ModelAnchor>(target.model).is_none() {
+        let link = world
             .get::<EntityId>(target.link)
             .expect("preflighted link identity")
             .get();
-        sim.world_mut()
-            .entity_mut(target.model)
-            .insert(ModelAnchor {
-                link,
-                link_to_model: WorldPose {
-                    translation: [0.0; 3],
-                    rotation: [0.0, 0.0, 0.0, 1.0],
-                },
-            });
+        world.entity_mut(target.model).insert(ModelAnchor {
+            link,
+            link_to_model: WorldPose {
+                translation: [0.0; 3],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+            },
+        });
     }
-    *sim.world_mut()
+    *world
         .get_mut::<WorldPose>(target.model)
         .expect("preflighted model") = pose;
-    *sim.world_mut()
+    *world
         .get_mut::<LocalPose>(target.model)
         .expect("preflighted local pose") = LocalPose(local);
-    *sim.world_mut()
+    *world
         .get_mut::<WorldPose>(target.link)
         .expect("preflighted link") = pose;
-    *sim.world_mut()
+    *world
         .get_mut::<Velocity>(target.link)
         .expect("preflighted velocity") = Velocity {
         linear: state.linear_velocity,
         angular: state.angular_velocity,
     };
     for (entity, pose) in attached {
-        *sim.world_mut()
+        *world
             .get_mut::<WorldPose>(entity)
             .expect("preflighted attached pose") = pose;
     }
     // The validated native setter has no fallible stage after mutation. Read its
     // committed value directly rather than returning an ordinary admission error
     // after commit. Exclusive world access preserves these bindings throughout.
-    let actual = sim
-        .world()
+    let actual = world
         .resource::<PhysicsBackend>()
         .state(target.body)
         .expect("committed body remains owned");
