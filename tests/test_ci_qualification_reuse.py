@@ -1435,12 +1435,12 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
 
     def test_reviewed_verifier_projection_keeps_original_test_and_coverage_gates(self):
         current=(ROOT/'scripts/verify.py').read_bytes()
-        # The correction has its own full Source pin. Historical recovery stays
+        # Current verification has its own full Source pin. Historical recovery stays
         # bound to its old verifier and cannot admit this new adapter implicitly.
         self.assertEqual(reuse.RECOVERY_VERIFY_SHA256,
             'bf8be695a2cc0306d78de9c142b57465c0556ad08a1bc50faf5059bc65cbd512')
         self.assertEqual(reuse.hashlib.sha256(current).hexdigest(),
-            '3f8873c3e3e4feaa76bf686e4562f20c4328b698b332d80fdf264d4e9718e7c8')
+            '77143d19387e9455d0dae4c0e7ecc6dbaff4f7de7a8b115695b17a7b3300b6b7')
         with self.assertRaisesRegex(ValueError, 'exact reviewed Source'):
             reuse.recovery_verifier_policy(current,current)
         source=current.decode()

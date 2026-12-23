@@ -57,6 +57,12 @@ WALKING_PATCH_CACHE_INPUTS = {
 }
 # The accepted 2.1 lock adds zip; never project it onto the older dependency graph.
 WORKSPACE_2_1_CACHE_LOCK_SHA256 = "00cf79523ed4855de2501f1b28ea5450f18bea8bdae8caddabc3befea7979d68"
+# Exact v2.3.0 workspace-version inputs reuse only compiler storage. Other input
+# bytes retain their own namespace; actual Source and Cargo fingerprints are unchanged.
+WAREHOUSE_RELEASE_CACHE_INPUTS = {
+    ("Cargo.toml", "7b34a41ed088b3997580440f7b0c031c69a9642c51391552c6b26d10a5605a25"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
+    ("Cargo.lock", "1ab74406e3708bc6c6d10c9ebf78819094bcd29bd2c3f3ac2592f7dfdbac13fa"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
+}
 WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-assets", "gz-camera-output", "gz-physics", "gz-physics-gpu",
     "gz-physics-multifidelity", "gz-physics-rapier", "gz-physics-tpe",
@@ -66,9 +72,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:2.2.0": 2,
-    "gz-physics-multifidelity:2.2.0": 2,
-    "gz-physics-xpbd:2.2.0": 2,
+    "gz-physics-rapier:2.3.0": 2,
+    "gz-physics-multifidelity:2.3.0": 2,
+    "gz-physics-xpbd:2.3.0": 2,
     "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -140,6 +146,8 @@ def compiler_input_digest(path):
     actual = hashlib.sha256(raw).hexdigest()
     if path in (ROOT / "Cargo.toml", ROOT / "Cargo.lock") and len(raw) <= 1024**2:
         pinned = WALKING_PATCH_CACHE_INPUTS.get((path.name, actual))
+        if pinned is None:
+            pinned = WAREHOUSE_RELEASE_CACHE_INPUTS.get((path.name, actual))
         if pinned is not None:
             return pinned
         try:

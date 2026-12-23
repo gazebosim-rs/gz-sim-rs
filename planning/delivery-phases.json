@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-23",
-  "execution_state": "R26 v2.2.0 Main integration and enforced release ancestry; implementation/review before qualification",
-  "current_phase": "R26",
+  "execution_state": "v2.3.0 warehouse missions implementation and independent review",
+  "current_phase": "R27-R29",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22132,7 +22132,34 @@
       "scope": "Integrated differential drive/lidar obstacle stop, odometry, reset/repeat, recorded observations and gzweb replay with documented live controls; accepted Main walking included. Bounded renderer cache retention improvement.",
       "acceptance": "Independent review of combined source, normal staged hook and strict coverage, exact hosted CI, independent local/official audits, applicable new-change proof, normal Main publication and actual Main reuse/downstream readback. Immutable v2.2.0 release becomes an ancestor of Main. Prior release browser proof remains owner-waived/unverified; no future gate waiver. Report inclusive time and measured timing without unsupported causal speedup.",
       "excluded": "SLAM, general navigation, ROS integration, multi-robot coordination and new physics backends.",
-      "status": "integration_pending"
+      "status": "accepted",
+      "integration_status": "accepted",
+      "integration_commit": "75ba30f8e69c0b64982e1b214e85859797da22d2",
+      "integration_evidence": "Workspace WORK_LOG.md: accepted Main integration and hosted admission correction1120796; standalone admission51336226586 passed. Original browser waiver remains unverified."
+    },
+    {
+      "id": "R27",
+      "title": "Repeatable simulation-step commands",
+      "max_working_days": 5,
+      "scope": "Bounded validated input log, deterministic application and replay.",
+      "status": "implementation",
+      "evidence": "docs/R27_WAREHOUSE_RELEASE.md"
+    },
+    {
+      "id": "R28",
+      "title": "Warehouse payload delivery",
+      "max_working_days": 5,
+      "scope": "Two robots, sensed obstacle stops, kinematic payload delivery and full reset.",
+      "status": "implementation",
+      "evidence": "docs/R27_WAREHOUSE_RELEASE.md"
+    },
+    {
+      "id": "R29",
+      "title": "Mission diagnosis and v2.3.0 release",
+      "max_working_days": 5,
+      "scope": "First differing step/field, viewer workflow, exact qualification and Main-contained release.",
+      "status": "implementation",
+      "evidence": "docs/R27_WAREHOUSE_RELEASE.md"
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23820,8 +23847,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R25 and next release",
-  "current_development_phase": "R26",
+  "current_delivery_group": "R27\u2013R29 / v2.3.0 warehouse missions",
+  "current_development_phase": "R27\u2013R29",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -23990,7 +24017,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Merge immutable v2.2.0 source into Main 7bcd while preserving FW3 and FW12 twelve-step walking; enforce release commits contained in remote Main before publication.",
+  "current_development_task": "Complete step-timed inputs, two-robot cargo delivery/reset, viewer diagnosis and Main-contained release.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -74440,15 +74467,12 @@
     "historical_results_unchanged": true
   },
   "current_checkpoint": {
-    "phase": "R16",
-    "state": "integration_source_review",
-    "base": "993aa9fb924fd8ffe25a4d09549db621e628527c",
-    "contract": "docs/R16_FIXED_FORCE_TORQUE.md",
+    "phase": "R27\u2013R29",
+    "state": "implementation_and_source_review",
+    "base": "23dc5b4810739b265ae965a5367e2a9b73787850",
+    "contract": "docs/R27_WAREHOUSE_RELEASE.md",
     "accepted": false,
-    "checks_run": false,
-    "prior_candidate": "4907403953a123c6adc97cfa57cccc785986da34",
-    "prior_ci": 50132648982,
-    "prior_ci_state": "failed_renderer_timeout_core_passed"
+    "checks_run": false
   },
   "previous_provisioning_current_checkpoint": {
     "phase": "R14",
@@ -75003,11 +75027,30 @@
       "R26 wheeled course, reset identity rebinding and cache retention",
       "FW12 twelve-step walking controller, independent verifier, regressions and retained v2.1.1 measurements"
     ],
-    "state": "implementation_and_independent_review",
-    "accepted": false,
-    "checks_started": false,
+    "state": "accepted",
+    "accepted": true,
+    "checks_started": true,
     "release_policy": "Release commit must be contained in current remote Main before future tag or release publication.",
     "prior_browser_proof": "WAIVED BY OWNER / UNVERIFIED for source release only; no new-change gate waiver",
-    "next_safe_action": "Finish integration and release-policy regressions/docs, obtain independent Source review, then run required consolidated verification with eligible cache/evidence reuse."
+    "next_safe_action": "Completed; do not rerun accepted qualification.",
+    "accepted_main": "75ba30f8e69c0b64982e1b214e85859797da22d2",
+    "hosted_admission_correction": "1120796fc66fe250817ac19ee331e1f89bd052f3",
+    "hosted_admission_pass": 51336226586
+  },
+  "historical_current_fields_before_R27": {
+    "current_delivery_group": "R25 and next release",
+    "current_development_phase": "R26",
+    "current_development_task": "Merge immutable v2.2.0 source into Main 7bcd while preserving FW3 and FW12 twelve-step walking; enforce release commits contained in remote Main before publication.",
+    "current_checkpoint": {
+      "phase": "R16",
+      "state": "integration_source_review",
+      "base": "993aa9fb924fd8ffe25a4d09549db621e628527c",
+      "contract": "docs/R16_FIXED_FORCE_TORQUE.md",
+      "accepted": false,
+      "checks_run": false,
+      "prior_candidate": "4907403953a123c6adc97cfa57cccc785986da34",
+      "prior_ci": 50132648982,
+      "prior_ci_state": "failed_renderer_timeout_core_passed"
+    }
   }
 }

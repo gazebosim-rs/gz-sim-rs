@@ -1,7 +1,10 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Runtime and recorded-scene export shared by the CLI and offline examples.
+pub mod command_replay;
 pub mod live;
+pub mod warehouse;
+pub mod warehouse_run;
 mod web;
 pub mod wheel_course;
 

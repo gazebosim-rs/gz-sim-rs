@@ -5,6 +5,16 @@
 Releases are semver git tags (D38). Earlier tags have no entries here; see
 [DELIVERY_PLAN.md](docs/DELIVERY_PLAN.md).
 
+## 2.3.0 — warehouse missions
+
+- Run two sensed robots delivering kinematically carried payloads, with an
+  obstructed-lane variant and visible mission state in gzweb recordings.
+- Admit bounded simulation-step command logs; record requested and effective
+  inputs and reproduce every observation after reset.
+- Compare traces with first differing step and field diagnostics.
+- Preserve the integrated payload-carrying and walking work and require every
+  release commit to be contained in authoritative Main.
+
 ## Unreleased
 
 Added:
