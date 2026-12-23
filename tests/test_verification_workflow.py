@@ -740,5 +740,6 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                     self.assertIn(name, allowed)
                 if 'uses: actions/checkout@' not in step and 'Start shared verification deadline' not in step:
                     if not step.startswith(('      - name: Require all nine upstream shard job conclusions',
-                                            '      - name: Require all four companion shard job conclusions')):
+                                            '      - name: Require all four companion shard job conclusions',
+                                            '      - name: Verify bounded release admission qualification')):
                         self.assertIn("steps.qualification.outputs.reused != 'true'", step) if 'Find prior' not in step else None
