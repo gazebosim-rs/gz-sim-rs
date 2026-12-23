@@ -19,6 +19,7 @@
       "crates/gz-sim-scene/tests/local_weld.rs",
       "crates/gz-sim-scene/tests/obj_collisions.rs",
       "crates/gz-sim-scene/tests/odometry_3d.rs",
+      "crates/gz-sim-scene/tests/payload_carry.rs",
       "crates/gz-sim-scene/tests/plugin_claims.rs",
       "crates/gz-sim-scene/tests/pose_publication.rs",
       "crates/gz-sim-scene/tests/prescribed_motion.rs",

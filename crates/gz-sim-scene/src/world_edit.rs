@@ -48,7 +48,7 @@ struct Binding {
 }
 
 // Deliberately a small complete hierarchy: one world-owned model, one coincident
-// link, one collision and one visual. Sensors, nested models and joint endpoints
+// link, and its collisions and visuals, at least one of each. Sensors, nested models and joint endpoints
 // are excluded even when an actuator is currently inactive. No callbacks are run.
 fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     let unsupported = || WorldEditError::UnsupportedModel;
@@ -85,16 +85,13 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
         return Err(unsupported());
     }
     let descendants = world.get::<Children>(link).ok_or_else(unsupported)?;
-    if descendants.len() != 2 {
-        return Err(unsupported());
-    }
     let mut collision = false;
     let mut visual = false;
-    let mut attached = Vec::with_capacity(2);
+    let mut attached = Vec::with_capacity(descendants.len());
     for entity in descendants.iter() {
         match world.get::<EntityKind>(entity) {
-            Some(EntityKind::Collision) if !collision => collision = true,
-            Some(EntityKind::Visual) if !visual => {
+            Some(EntityKind::Collision) => collision = true,
+            Some(EntityKind::Visual) => {
                 visual = true;
                 let geometry = world
                     .get::<VisualGeometry>(entity)
@@ -136,6 +133,9 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
                 .ok_or(WorldEditError::InvalidScene)?
                 .0,
         ));
+    }
+    if !collision || !visual {
+        return Err(unsupported());
     }
     if world.get::<LocalPose>(model).is_none()
         || world.get::<WorldPose>(model).is_none()
@@ -197,8 +197,22 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     })
 }
 
-pub(super) fn admitted_entities(world: &World, id: u64) -> Result<[Entity; 4], WorldEditError> {
+/// A model with one collision and one visual, as templates and visual projection need.
+fn simple_binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     let target = binding(world, id)?;
+    if target.attached.len() != 2 {
+        return Err(WorldEditError::UnsupportedModel);
+    }
+    Ok(target)
+}
+
+/// The link of a model `set_model_state` admits.
+pub(super) fn edited_link(world: &World, id: u64) -> Result<Entity, WorldEditError> {
+    Ok(binding(world, id)?.link)
+}
+
+pub(super) fn admitted_entities(world: &World, id: u64) -> Result<[Entity; 4], WorldEditError> {
+    let target = simple_binding(world, id)?;
     Ok([
         target.model,
         target.link,
@@ -214,7 +228,7 @@ pub fn model_visual_pose(
     id: u64,
     pose: WorldPose,
 ) -> Result<(u64, WorldPose), WorldEditError> {
-    let target = binding(sim.world(), id)?;
+    let target = simple_binding(sim.world(), id)?;
     let (entity, local) = target
         .attached
         .into_iter()
@@ -281,13 +295,20 @@ pub fn set_model_state(
     model_id: u64,
     state: ModelState,
 ) -> Result<ModelState, WorldEditError> {
-    let target = binding(sim.world(), model_id)?;
+    set_model_state_in(sim.world_mut(), model_id, state)
+}
+
+pub(super) fn set_model_state_in(
+    world: &mut World,
+    model_id: u64,
+    state: ModelState,
+) -> Result<ModelState, WorldEditError> {
+    let target = binding(world, model_id)?;
     let pose = WorldPose {
         translation: state.translation,
         rotation: state.rotation,
     };
-    let local = sim
-        .world()
+    let local = world
         .get::<WorldPose>(target.parent)
         .expect("preflighted parent")
         .inverse()
@@ -314,57 +335,53 @@ pub fn set_model_state(
         angular_velocity: state.angular_velocity,
     };
     // No observer, schedule initialization or await intervenes after validation.
-    sim.world()
+    world
         .resource::<PhysicsBackend>()
         .validate_body_state(target.body, native)?;
-    sim.world_mut()
+    world
         .resource_mut::<PhysicsBackend>()
         .set_body_state(target.body, native)?;
     // Loaded fixed models have no moving anchor. Once explicitly edited they
     // need one so the existing ordinary-reset schedule also restores the model
     // origin from its native construction pose. Loaded reset reconstructs the
     // original blueprint and discards this runtime-only anchor.
-    if sim.world().get::<ModelAnchor>(target.model).is_none() {
-        let link = sim
-            .world()
+    if world.get::<ModelAnchor>(target.model).is_none() {
+        let link = world
             .get::<EntityId>(target.link)
             .expect("preflighted link identity")
             .get();
-        sim.world_mut()
-            .entity_mut(target.model)
-            .insert(ModelAnchor {
-                link,
-                link_to_model: WorldPose {
-                    translation: [0.0; 3],
-                    rotation: [0.0, 0.0, 0.0, 1.0],
-                },
-            });
+        world.entity_mut(target.model).insert(ModelAnchor {
+            link,
+            link_to_model: WorldPose {
+                translation: [0.0; 3],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+            },
+        });
     }
-    *sim.world_mut()
+    *world
         .get_mut::<WorldPose>(target.model)
         .expect("preflighted model") = pose;
-    *sim.world_mut()
+    *world
         .get_mut::<LocalPose>(target.model)
         .expect("preflighted local pose") = LocalPose(local);
-    *sim.world_mut()
+    *world
         .get_mut::<WorldPose>(target.link)
         .expect("preflighted link") = pose;
-    *sim.world_mut()
+    *world
         .get_mut::<Velocity>(target.link)
         .expect("preflighted velocity") = Velocity {
         linear: state.linear_velocity,
         angular: state.angular_velocity,
     };
     for (entity, pose) in attached {
-        *sim.world_mut()
+        *world
             .get_mut::<WorldPose>(entity)
             .expect("preflighted attached pose") = pose;
     }
     // The validated native setter has no fallible stage after mutation. Read its
     // committed value directly rather than returning an ordinary admission error
     // after commit. Exclusive world access preserves these bindings throughout.
-    let actual = sim
-        .world()
+    let actual = world
         .resource::<PhysicsBackend>()
         .state(target.body)
         .expect("committed body remains owned");

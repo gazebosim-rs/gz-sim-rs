@@ -184,10 +184,12 @@ enum Guard {
 }
 fn guarded(server: &mut Server, template: &ModelTemplate, model: u64, guard: Guard) {
     let before = snapshot(server);
-    for operation in 0..3 {
+    for operation in 0..5 {
         let result = match operation {
             0 => server.spawn_model_template(template, pose()).map(|_| ()),
             1 => server.set_model_state(model, replacement()).map(|_| ()),
+            2 => server.attach_payload(model + 1, model, None),
+            3 => server.detach_payload(model),
             _ => server.remove_editable_model(model).map(|_| ()),
         };
         let error = result.unwrap_err();
@@ -410,4 +412,34 @@ fn typed_scene_and_global_removal_errors_preserve_the_last_committed_world() {
         Err(Error::WorldRemove(RemoveError::InvalidPhysics))
     ));
     assert_eq!(snapshot(&server), damaged);
+}
+
+#[test]
+fn payloads_attach_and_detach_through_the_server() {
+    let (mut server, _, a, b) = loaded(false);
+    let carrier = server
+        .simulation()
+        .world()
+        .iter_entities()
+        .find(|entity| {
+            entity
+                .get::<Name>()
+                .is_some_and(|name| name.0 == "default::b::body")
+        })
+        .unwrap()
+        .get::<EntityId>()
+        .unwrap()
+        .get();
+    server.attach_payload(carrier, a, None).unwrap();
+    assert_eq!(
+        gz_sim_scene::payload_carrier(server.simulation(), a),
+        Some(carrier)
+    );
+    // b is fixed, so it cannot follow a carrier.
+    assert!(matches!(
+        server.attach_payload(carrier, b, None),
+        Err(Error::Carry(gz_sim_scene::CarryError::FixedPayload))
+    ));
+    server.detach_payload(a).unwrap();
+    assert_eq!(gz_sim_scene::payload_carrier(server.simulation(), a), None);
 }

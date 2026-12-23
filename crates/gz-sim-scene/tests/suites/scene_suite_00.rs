@@ -33,6 +33,8 @@ mod local_weld;
 mod obj_collisions;
 #[path = "../odometry_3d.rs"]
 mod odometry_3d;
+#[path = "../payload_carry.rs"]
+mod payload_carry;
 #[path = "../plugin_claims.rs"]
 mod plugin_claims;
 #[path = "../pose_publication.rs"]

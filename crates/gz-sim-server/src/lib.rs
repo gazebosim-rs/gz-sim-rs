@@ -157,6 +157,8 @@ pub enum Error {
     WorldEdit(#[from] gz_sim_scene::WorldEditError),
     #[error(transparent)]
     WorldRemove(#[from] gz_sim_scene::RemoveError),
+    #[error(transparent)]
+    Carry(#[from] gz_sim_scene::CarryError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -2121,6 +2123,31 @@ impl Server {
             &mut self.simulation,
             id,
             state,
+        )?)
+    }
+
+    /// Carry a world-editable model with a link, as [`gz_sim_scene::attach_payload`].
+    pub fn attach_payload(
+        &mut self,
+        carrier_link: u64,
+        payload_model: u64,
+        offset: Option<gz_sim_scene::WorldPose>,
+    ) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::attach_payload(
+            &mut self.simulation,
+            carrier_link,
+            payload_model,
+            offset,
+        )?)
+    }
+
+    /// Release a carried model, as [`gz_sim_scene::detach_payload`].
+    pub fn detach_payload(&mut self, payload_model: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::detach_payload(
+            &mut self.simulation,
+            payload_model,
         )?)
     }
 

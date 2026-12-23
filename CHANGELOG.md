@@ -7,8 +7,18 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 
 ## Unreleased
 
+Added:
+
+- Carried payloads (FW9): `attach_payload` moves a dynamic, world-editable model
+  with a carrier link after every step, at its current or a given offset, until
+  `detach_payload` releases it; reset drops every carry. The payload puts no
+  force on its carrier. `Server` exposes both behind its world-edit checks.
+
 Changed:
 
+- `model_state` and `set_model_state` admit a single-link model with several
+  collisions and visuals, such as a table. Templates and `model_visual_pose`
+  still take one of each.
 - A world loads up to 256 DiffDrive robots, up from 8, in the scene and the
   server (`MAX_DIFF_DRIVES`). Per-step drive checks no longer scan the whole
   scene for each drive, so a 200-robot step costs 1.9 ms instead of 4.2 ms.

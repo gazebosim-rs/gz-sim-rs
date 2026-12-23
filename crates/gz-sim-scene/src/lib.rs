@@ -118,7 +118,9 @@ pub use tpe::PhysicsEngine;
 
 mod lifecycle;
 pub use lifecycle::{RemoveError, remove_model};
+mod payload_carry;
 mod world_edit;
+pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
 pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
 mod world_spawn;
 pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_template};
