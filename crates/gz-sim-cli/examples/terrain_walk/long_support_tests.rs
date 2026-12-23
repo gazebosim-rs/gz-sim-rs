@@ -4,10 +4,19 @@ use super::*;
 
 #[test]
 fn three_remaining_placements_take_weight_earlier_without_harder_later_landings() -> Result<()> {
+    check_weight_transfer(3)
+}
+
+#[test]
+fn four_remaining_placements_preserve_both_feet_through_the_last_transfer() -> Result<()> {
+    check_weight_transfer(4)
+}
+
+fn check_weight_transfer(extra_steps: u8) -> Result<()> {
     let course = Course::FollowThrough {
         seed: 23003,
         cushioned: true,
-        extra_steps: 3,
+        extra_steps,
     };
     let mut sim = physics::load(&course.world())?;
     let (robot, _) = physics::bind(&mut sim, course)?;
@@ -15,7 +24,8 @@ fn three_remaining_placements_take_weight_earlier_without_harder_later_landings(
     let start = 22_912;
     sim.step_exact(start as u64)?;
     let mut loads = Vec::new();
-    let mut touchdowns = [None; 4];
+    let mut touchdowns = vec![None; usize::from(extra_steps) + 1];
+    let mut final_feedback = false;
     let mut peak_roll = 0.0_f64;
     for tick in start..=course.ticks() {
         if tick > start {
@@ -31,10 +41,18 @@ fn three_remaining_placements_take_weight_earlier_without_harder_later_landings(
         if let Some(command) = frame.footprint_support_adjustment
             && command.follow_through
         {
-            assert_eq!((command.step_index, command.swing_foot), (10, 1));
-            assert_eq!(command.anchor_xy_m, None);
-            assert_eq!(command.bracing_leg_shortening_m, 0.);
-            peak_roll = peak_roll.max(command.swing_ankle_roll_adjustment_rad.abs());
+            if command.settling_return {
+                assert_eq!(
+                    (extra_steps, command.step_index, command.swing_foot),
+                    (4, 11, 0)
+                );
+                final_feedback |= command.bracing_leg_shortening_m > 0.;
+            } else {
+                assert_eq!((command.step_index, command.swing_foot), (10, 1));
+                assert_eq!(command.anchor_xy_m, None);
+                assert_eq!(command.bracing_leg_shortening_m, 0.);
+                peak_roll = peak_roll.max(command.swing_ankle_roll_adjustment_rad.abs());
+            }
         }
         loads.push(LandingLoad {
             upward_impulse_ns: frame.robot.floor_impulse_ns,
@@ -43,6 +61,7 @@ fn three_remaining_placements_take_weight_earlier_without_harder_later_landings(
     }
     assert_eq!(touchdowns[0], Some(start + 1));
     assert!(peak_roll > 0.);
+    assert_eq!(final_feedback, extra_steps == 4);
     // Per-foot and simultaneous two-foot limits from main 01ef2cfa at this walk length.
     let bounds = [
         (
@@ -77,8 +96,18 @@ fn three_remaining_placements_take_weight_earlier_without_harder_later_landings(
             ],
             [5.811551338365521, 0.4178556892234197],
         ),
+        // Main c214fa0f at the twelfth landing.
+        (
+            45,
+            [
+                [0.7756354619517669, 0.7636870754310912, 1.0803924644227558],
+                [14.70146766925995, 13.777400864818897, 16.120639787122325],
+            ],
+            [2.004435462655644, 5.193304574968582],
+        ),
     ];
-    for (i, (latest_hold, impacts, slide)) in bounds.into_iter().enumerate() {
+    for (i, (latest_hold, impacts, slide)) in bounds.into_iter().take(touchdowns.len()).enumerate()
+    {
         let t = touchdowns[i].expect("missing touchdown") - start;
         let side = i % 2;
         assert!(loads[t - 1].upward_impulse_ns[side] <= 0.001);

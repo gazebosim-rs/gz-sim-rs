@@ -2,6 +2,27 @@
 
 The Linux CPU package runs rigid-body robots in a local Bevy world. The source includes the published Gazebo Rust port at `dddf1f4`. The two starting points are an unchanged Gazebo motor on a free base and a screw-driven gripper that lifts a 200 g parcel. Start with the gripper to see a full task, or use the motor to test your own torque commands. The examples below use the locked Rust toolchain and an empty output directory.
 
+## Install the twelve-step walking release
+
+The v2.1.1 Linux x86-64 package includes the simulator, both walking controllers,
+the independent verifier and a gz-web-rs replay. Download and extract it in an
+empty directory. [Release and checksums](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.1.1)
+
+```sh
+asset=gz-sim-physics-v2.1.1-linux-x86_64.tar.xz
+gh release download v2.1.1 --repo gazebosim-rs/gz-sim-rs -p "$asset" -p "$asset.sha256"
+sha256sum --check "$asset.sha256"
+mkdir walking-2.1.1
+tar -xJf "$asset" --strip-components=1 -C walking-2.1.1
+cd walking-2.1.1
+./bin/gz-sim-rs --version
+./bin/gz-sim-rs replay/landing --server --replay --web-viewer 12070
+```
+
+With the gz-web-rs frontend running on port 8082, open the paired landing replay.
+The package README includes commands for running the comparison from scratch.
+[Open gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A12070%2F)
+
 ## Run a downloadable physics release
 
 These commands select the most recently published stable 1.x simulator or earlier physics release. The printed tag and commit identify exactly which build you are installing. The Linux x86-64 package requires GitHub CLI, GNU tar, xz and SHA-256 utilities. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)

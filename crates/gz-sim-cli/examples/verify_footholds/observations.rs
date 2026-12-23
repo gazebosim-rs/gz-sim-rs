@@ -50,6 +50,8 @@ pub(super) enum RecontactModel {
     Footprint,
     #[serde(rename = "three-step-footprint-v1")]
     ThreeStepFootprint,
+    #[serde(rename = "four-step-footprint-v1")]
+    FourStepFootprint,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -69,10 +71,15 @@ impl RecontactModel {
             Self::AllSteps => PartialResponse::Standing,
             Self::TerminalOnly => PartialResponse::Disabled,
             Self::Walking => PartialResponse::Walking,
-            Self::ThreeStepFootprint => match planned_steps.checked_sub(step_index) {
-                Some(2..=4) => PartialResponse::Walking,
-                _ => PartialResponse::Disabled,
-            },
+            Self::FourStepFootprint if planned_steps.checked_sub(step_index) == Some(5) => {
+                PartialResponse::Walking
+            }
+            Self::ThreeStepFootprint | Self::FourStepFootprint => {
+                match planned_steps.checked_sub(step_index) {
+                    Some(2..=4) => PartialResponse::Walking,
+                    _ => PartialResponse::Disabled,
+                }
+            }
             Self::Footprint if step_index + 3 == planned_steps => PartialResponse::Walking,
             Self::Footprint | Self::Penultimate if step_index + 2 == planned_steps => {
                 PartialResponse::Walking

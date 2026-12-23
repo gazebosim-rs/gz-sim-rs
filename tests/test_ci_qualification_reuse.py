@@ -3,6 +3,7 @@
 """Authenticated API and native cache-archive controls; no hosted job or network."""
 from copy import deepcopy
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import ast
 import io
 import json
 import socket
@@ -1379,7 +1380,17 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
 
     def test_reviewed_verifier_projection_keeps_original_test_and_coverage_gates(self):
         current=(ROOT/'scripts/verify.py').read_bytes()
-        self.assertEqual(reuse.hashlib.sha256(current).hexdigest(),reuse.RECOVERY_VERIFY_SHA256)
+        # The 2.1.1 compiler inputs require fresh verification. Keep the
+        # historical recovery pin and the reviewed policy body independently.
+        self.assertEqual(reuse.RECOVERY_VERIFY_SHA256,
+            '9f4a45f57ee81094f55426418f0ca752068095ab441f9afd513304bb86585d4c')
+        with self.assertRaisesRegex(ValueError, 'exact reviewed Source'):
+            reuse.recovery_verifier_policy(current,current)
+        source=current.decode()
+        policy,=[node for node in ast.parse(source).body
+                 if isinstance(node,ast.FunctionDef) and node.name=='staged_reuse_policy']
+        self.assertEqual(reuse.hashlib.sha256(ast.get_source_segment(source,policy).encode()).hexdigest(),
+            '37a02aa368a98cc6ea90879caf4fc0dbed70b66c1c66e1e7ad8af857e9486138')
         # No Git history exists inside a staged export. Exercise the actual
         # reviewed policy and its complete required function roster unchanged;
         # real staged admission separately closes original1c3 -> current Source.

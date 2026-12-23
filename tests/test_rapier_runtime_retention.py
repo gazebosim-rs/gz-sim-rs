@@ -7,6 +7,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import threading
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -84,10 +85,11 @@ class RuntimeCompilerCache(unittest.TestCase):
                 QUALIFIER.validate_target_policy(record, source, "rapier-runtime", "f" * 64)
 
     def test_runtime_profile_enforces_safety_and_named_optimization(self):
+        version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
         for package, optimization in (("gz-sim-cli", "1"), ("gz-physics-rapier", "2")):
-            identity = f"path+file:///fixture#{package}@2.1.0"
+            identity = f"path+file:///fixture#{package}@{version}"
             manifest = str(ROOT / "crates" / package / "Cargo.toml")
-            metadata = {"packages": [{"id": identity, "name": package, "version": "2.1.0", "manifest_path": manifest}]}
+            metadata = {"packages": [{"id": identity, "name": package, "version": version, "manifest_path": manifest}]}
             event = {"reason": "compiler-artifact", "executable": "/fixture/program",
                      "manifest_path": manifest, "package_id": identity,
                      "target": {"kind": ["test"]},

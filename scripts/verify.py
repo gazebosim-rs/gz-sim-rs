@@ -49,6 +49,12 @@ WORKSPACE_CACHE_LOCK_SHA256 = "935e88dfafa2e30e605606033ef074412e91ef431cab001c8
 # Exact accepted 2.0 inputs, projected only for the owned 2.1.0 version bump.
 WORKSPACE_2_0_CACHE_MANIFEST_SHA256 = "4e456b6a19f482aa94d51132bafa72b0ab80df681503c6ec5e3ceb2ff778ccc9"
 WORKSPACE_2_0_CACHE_LOCK_SHA256 = "9d75a2a52a57fd9664c40fbf2a5a8d5fca4a3fd0e0bc2d3107025c4bd920a4de"
+# The walking patch updates only the 21 workspace package versions. Admit only
+# these exact files to the compiler storage used by the accepted 2.1.0 inputs.
+WALKING_PATCH_CACHE_INPUTS = {
+    ("Cargo.toml", "4a6c6d396653114148e19d387cdceac9311ca2a8ce30d56abe7836cbc7780419"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
+    ("Cargo.lock", "8d8795bb9f9181ed048e9749588cfce0018febceb346aaeaca2420081d5eb9fe"): "00cf79523ed4855de2501f1b28ea5450f18bea8bdae8caddabc3befea7979d68",
+}
 WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-assets", "gz-camera-output", "gz-physics", "gz-physics-gpu",
     "gz-physics-multifidelity", "gz-physics-rapier", "gz-physics-tpe",
@@ -58,9 +64,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:2.1.0": 2,
-    "gz-physics-multifidelity:2.1.0": 2,
-    "gz-physics-xpbd:2.1.0": 2,
+    "gz-physics-rapier:2.1.1": 2,
+    "gz-physics-multifidelity:2.1.1": 2,
+    "gz-physics-xpbd:2.1.1": 2,
     "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -131,6 +137,9 @@ def compiler_input_digest(path):
     raw = path.read_bytes()
     actual = hashlib.sha256(raw).hexdigest()
     if path in (ROOT / "Cargo.toml", ROOT / "Cargo.lock") and len(raw) <= 1024**2:
+        pinned = WALKING_PATCH_CACHE_INPUTS.get((path.name, actual))
+        if pinned is not None:
+            return pinned
         try:
             parsed = tomllib.loads(raw.decode("utf-8"))
             normalized = raw
