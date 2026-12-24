@@ -5,6 +5,15 @@
 Releases are semver git tags (D38). Earlier tags have no entries here; see
 [DELIVERY_PLAN.md](docs/DELIVERY_PLAN.md).
 
+## 2.5.0 — coordinated warehouse traffic
+
+- Coordinate two physical robots through a predefined shared conflict zone with
+  deterministic exclusive reservations and yielding.
+- Record actual zone occupancy, separation and obstacle recovery; terminate
+  permanent blockage within a bounded simulation duration.
+- Replay recorded traffic and reproduce coordination state after full reset,
+  reporting the first differing simulation step and field.
+
 ## 2.4.0 — warehouse navigation and recovery
 
 - Follow configurable bounded waypoint routes with physical turns, pickup and

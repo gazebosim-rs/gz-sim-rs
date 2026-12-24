@@ -57,13 +57,15 @@ WALKING_PATCH_CACHE_INPUTS = {
 }
 # The accepted 2.1 lock adds zip; never project it onto the older dependency graph.
 WORKSPACE_2_1_CACHE_LOCK_SHA256 = "00cf79523ed4855de2501f1b28ea5450f18bea8bdae8caddabc3befea7979d68"
-# Exact v2.3.0/v2.4.0 workspace-version inputs reuse only compiler storage. Other input
+# Exact v2.3.0/v2.4.0/v2.5.0 workspace-version inputs reuse only compiler storage. Other input
 # bytes retain their own namespace; actual Source and Cargo fingerprints are unchanged.
 WAREHOUSE_RELEASE_CACHE_INPUTS = {
     ("Cargo.toml", "07769a93cbdfd85e26e6cb66c0301c330234538c50d6181bdb6e068cdc2f93a2"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
     ("Cargo.lock", "21b7b48a0dcad28d61e80e64ec73422ab7d32ba58a740f31534efc8ff4606ef0"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
     ("Cargo.toml", "7b34a41ed088b3997580440f7b0c031c69a9642c51391552c6b26d10a5605a25"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
     ("Cargo.lock", "1ab74406e3708bc6c6d10c9ebf78819094bcd29bd2c3f3ac2592f7dfdbac13fa"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
+    ("Cargo.toml", "05e13e710555b0af740015ba1ae0c1ad9233ba4c0fbde931d73d92d43a493303"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
+    ("Cargo.lock", "03b9aa50aef3c75a5045854eaaf0edb736bc93039e836e26fa84e979d5291a1d"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
 }
 WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-assets", "gz-camera-output", "gz-physics", "gz-physics-gpu",
@@ -74,9 +76,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:2.4.0": 2,
-    "gz-physics-multifidelity:2.4.0": 2,
-    "gz-physics-xpbd:2.4.0": 2,
+    "gz-physics-rapier:2.5.0": 2,
+    "gz-physics-multifidelity:2.5.0": 2,
+    "gz-physics-xpbd:2.5.0": 2,
     "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -1215,38 +1217,43 @@ PRIMARY_ROOT_WEIGHTS = {
 }
 
 
-# Accepted R16 618137ee, hosted run 50814267426/1: maximum of the exact
-# unit's headless/core-renderer libtest elapsed times, in centiseconds.
-# Retain the 26 units observed at >=120s. These are scheduling estimates,
-# not summed elapsed time, qualification bounds, or mutable runtime history.
-# Keys distinguish complete roots, exact cases and logical suite modules.
+# Accepted v2.4.0 5a096583, hosted run 51477157577/1: maximum of the exact
+# unit's headless/core-renderer/companion libtest times, in centiseconds.
+# Retain the 31 units observed at >=120s. These static scheduling estimates
+# change ownership only, never workload, qualification bounds or runtime history.
+# Source and original artifact provenance: docs/R33_VERIFICATION_TIMING.md.
 CI_UNIT_COSTS = {
-    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals"): 54405,
-    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison"): 36187,
-    ("crates/gz-sim-cli/examples/serial_cable.rs", None, None): 33554,
-    ("crates/gz-sim-scene/tests/walk_heading.rs", None, None): 32614,
-    ("crates/gz-sim-cli/examples/walking_robot.rs", None, "tests::three_strides_reset_replay_and_rejection_of_corrupted_measurements"): 26831,
-    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls"): 26587,
-    ("crates/gz-sim-cli/examples/humanoid_stand.rs", None, None): 24396,
-    ("crates/gz-sim-cli/examples/humanoid_terrain.rs", None, None): 20894,
-    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "fold_pull::recovery::tests::invalid_mesh_and_failed_archive_storage_propagate_through_the_pair"): 20695,
-    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks"): 19039,
-    ("crates/gz-sim-scene/tests/two_finger_load.rs", None, None): 18928,
-    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "tests::delayed_recontact_replays_and_corrupt_measurements_fail_closed"): 18874,
-    ("crates/gz-sim-scene/tests/force_aware.rs", None, None): 17926,
-    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "coverage_tests::partial_return_before_another_step_preserves_both_feet_through_the_next_landing"): 17850,
-    ("crates/gz-sim-cli/examples/serial_place.rs", None, None): 16973,
-    ("crates/gz-sim-scene/examples/garment_grasp.rs", None, None): 16708,
-    ("crates/gz-sim-cli/examples/parked_spindle.rs", None, None): 15803,
-    ("crates/gz-sim-server/src/lib.rs", None, None): 14866,
-    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks"): 14757,
-    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload"): 14334,
-    ("crates/gz-sim-cli/examples/serial_transfer.rs", None, "adaptive::tests::light_wake_loaded_reset_repeats_the_motion_and_every_observed_impulse"): 13312,
-    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "coverage_tests::a_partial_catch_with_two_steps_left_preserves_the_released_landing_sequence"): 13243,
-    ("crates/gz-sim-cli/examples/serial_impact_inertia.rs", None, None): 12746,
-    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "cloth_course::tests::unresolved_compliant_fold_leaves_no_partial_replay"): 12641,
-    ("crates/gz-sim-cli/examples/serial_transfer.rs", None, "carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset"): 12316,
-    ("crates/gz-sim-cli/examples/serial_transfer.rs", None, "payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports"): 12313,
+    ('crates/gz-sim-cli/examples/terrain_walk.rs', None, 'tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals'): 68209,
+    ('crates/gz-sim-cli/examples/walking_robot.rs', None, 'tests::three_strides_reset_replay_and_rejection_of_corrupted_measurements'): 43506,
+    ('crates/gz-sim-cli/examples/local_robot_foundations.rs', None, 'sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison'): 36822,
+    ('crates/gz-sim-scene/tests/force_aware.rs', None, None): 30689,
+    ('crates/gz-sim-cli/examples/serial_cable.rs', None, None): 30027,
+    ('crates/gz-sim-scene/tests/walk_heading.rs', None, None): 29405,
+    ('crates/gz-sim-scene/tests/two_finger_load.rs', None, None): 27208,
+    ('crates/gz-sim-cli/examples/parked_spindle.rs', None, None): 26648,
+    ('crates/gz-sim-cli/examples/local_robot_foundations.rs', None, 'fold_pull::recovery::tests::invalid_mesh_and_failed_archive_storage_propagate_through_the_pair'): 25871,
+    ('crates/gz-sim-cli/examples/serial_impact_inertia.rs', None, None): 24345,
+    ('crates/gz-sim-cli/examples/local_robot_foundations.rs', None, 'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks'): 23115,
+    ('crates/gz-sim-cli/examples/humanoid_terrain.rs', None, None): 22641,
+    ('crates/gz-sim-cli/examples/serial_transfer.rs', None, 'adaptive::tests::light_wake_loaded_reset_repeats_the_motion_and_every_observed_impulse'): 22558,
+    ('crates/gz-sim-cli/examples/serial_transfer.rs', None, 'carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset'): 22273,
+    ('crates/gz-sim-cli/examples/serial_place.rs', None, None): 21444,
+    ('crates/gz-sim-scene/examples/garment_grasp.rs', None, None): 20468,
+    ('crates/gz-sim-cli/examples/local_robot_foundations.rs', None, 'sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls'): 20444,
+    ('crates/gz-sim-cli/examples/humanoid_stand.rs', None, None): 19286,
+    ('crates/gz-sim-cli/examples/local_robot_foundations.rs', None, 'sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks'): 19239,
+    ('crates/gz-sim-cli/examples/terrain_walk.rs', None, 'tests::delayed_recontact_replays_and_corrupt_measurements_fail_closed'): 19097,
+    ('crates/gz-sim-cli/examples/local_robot_foundations.rs', None, 'sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload'): 19024,
+    ('crates/gz-sim-cli/examples/terrain_walk.rs', None, 'coverage_tests::long_support_tests::four_remaining_placements_preserve_both_feet_through_the_last_transfer'): 15806,
+    ('crates/gz-sim-cli/examples/local_robot_foundations.rs', None, 'cloth_course::tests::unresolved_compliant_fold_leaves_no_partial_replay'): 14699,
+    ('crates/gz-sim-cli/examples/serial_transfer.rs', None, 'payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports'): 14656,
+    ('crates/gz-sim-cli/examples/terrain_walk.rs', None, 'coverage_tests::measured_right_foot_rebound_changes_only_the_following_left_transfer'): 14560,
+    ('crates/gz-sim-cli/examples/terrain_walk.rs', None, 'coverage_tests::partial_left_return_takes_weight_sooner_with_less_sliding_on_both_feet'): 14428,
+    ('crates/gz-sim-cli/examples/terrain_walk.rs', None, 'coverage_tests::long_support_tests::three_remaining_placements_take_weight_earlier_without_harder_later_landings'): 14139,
+    ('crates/gz-sim-cli/examples/traction_course.rs', None, None): 13412,
+    ('crates/gz-sim-cli/examples/terrain_walk.rs', None, 'coverage_tests::two_remaining_placements_take_weight_sooner_and_preserve_the_next_two_landings'): 13396,
+    ('crates/gz-sim-server/src/lib.rs', None, None): 12698,
+    ('crates/gz-sim-cli/examples/serial_transfer.rs', None, 'adaptive::tests::missing_feedback_at_a_stage_boundary_never_starts_the_next_motion'): 12590,
 }
 CI_UNKNOWN_UNIT_COST = 100
 # One hundred seconds per group, five minutes of estimated work in total,

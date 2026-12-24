@@ -6,9 +6,9 @@
     "overflow_checks": true,
     "codegen_units": 16,
     "package_opt_levels": {
-      "gz-physics-rapier:2.4.0": 2,
-      "gz-physics-multifidelity:2.4.0": 2,
-      "gz-physics-xpbd:2.4.0": 2,
+      "gz-physics-rapier:2.5.0": 2,
+      "gz-physics-multifidelity:2.5.0": 2,
+      "gz-physics-xpbd:2.5.0": 2,
       "gz-rapier3d-f64:0.36.1": 2,
       "parry3d-f64:0.31.1": 2,
       "glamx:0.3.1": 2,

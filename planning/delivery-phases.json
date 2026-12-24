@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-23",
-  "execution_state": "v2.4.0 navigation implementation and independent source review",
-  "current_phase": "R30-R32",
+  "as_of": "2026-12-24",
+  "execution_state": "v2.5.0 implementation and independent source review",
+  "current_phase": "R33-R35",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -23847,8 +23847,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "v2.4.0 warehouse navigation and recovery",
-  "current_development_phase": "R30-R32",
+  "current_delivery_group": "R33\u2013R35 / v2.5.0 coordinated warehouse traffic",
+  "current_development_phase": "R33\u2013R35",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -24017,7 +24017,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Bounded waypoint routes, sensed recovery, repeatable scenarios and measured verification efficiency",
+  "current_development_task": "Shared conflict-zone reservation, blockage recovery, measured safety and reset replay",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -74467,10 +74467,10 @@
     "historical_results_unchanged": true
   },
   "current_checkpoint": {
-    "phase": "R30-R32",
+    "phase": "R33\u2013R35",
     "state": "implementation_and_source_review",
-    "base": "7e674f7ee75bd71e49fcc2cb6c9eaef778bf909e",
-    "contract": "docs/R30_NAVIGATION_RELEASE.md",
+    "base": "5a096583acc043b3018d27e8258c1e20a4dcb618",
+    "contract": "docs/R33_TRAFFIC_RELEASE.md",
     "accepted": false,
     "checks_run": false
   },
@@ -75074,6 +75074,29 @@
     "tag": "v2.3.0",
     "release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.3.0",
     "browser_qualification": "WAIVED BY OWNER / UNVERIFIED for v2.3.0 only",
+    "other_gates_passed": true
+  },
+  "historical_current_fields_before_R33": {
+    "execution_state": "v2.4.0 navigation implementation and independent source review",
+    "current_phase": "R30-R32",
+    "current_delivery_group": "v2.4.0 warehouse navigation and recovery",
+    "current_development_phase": "R30-R32",
+    "current_development_task": "Bounded waypoint routes, sensed recovery, repeatable scenarios and measured verification efficiency",
+    "current_checkpoint": {
+      "phase": "R30-R32",
+      "state": "implementation_and_source_review",
+      "base": "7e674f7ee75bd71e49fcc2cb6c9eaef778bf909e",
+      "contract": "docs/R30_NAVIGATION_RELEASE.md",
+      "accepted": false,
+      "checks_run": false
+    }
+  },
+  "R30_R32_acceptance": {
+    "accepted": true,
+    "commit": "5a096583acc043b3018d27e8258c1e20a4dcb618",
+    "tag": "v2.4.0",
+    "release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.4.0",
+    "browser_qualification": "WAIVED BY OWNER / UNVERIFIED for v2.4.0 only",
     "other_gates_passed": true
   }
 }
