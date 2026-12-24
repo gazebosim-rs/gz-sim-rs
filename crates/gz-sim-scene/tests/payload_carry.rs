@@ -249,3 +249,42 @@ fn a_table_with_several_collisions_and_visuals_is_carried() {
     sim.step_exact(1000).unwrap();
     assert_rides(&sim, base, payload);
 }
+
+#[test]
+fn public_pose_transforms_preserve_measured_payload_offsets() {
+    let parent = WorldPose {
+        translation: [1.0, 2.0, 3.0],
+        rotation: [
+            0.0,
+            0.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+            std::f64::consts::FRAC_1_SQRT_2,
+        ],
+    };
+    let local = WorldPose {
+        translation: [4.0, 0.0, 1.0],
+        rotation: [0.0, 0.0, 0.0, 1.0],
+    };
+    let world = parent.compose(local);
+    // A quarter turn around Z maps the child's +X offset to world +Y.
+    for (actual, expected) in world.translation.into_iter().zip([1.0, 6.0, 4.0]) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    let recovered = parent.inverse().compose(world);
+    for (actual, expected) in recovered.translation.into_iter().zip(local.translation) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    for (actual, expected) in recovered.rotation.into_iter().zip(local.rotation) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    let identity = parent.compose(parent.inverse());
+    assert!(
+        identity
+            .translation
+            .into_iter()
+            .all(|value| value.abs() < 1e-12)
+    );
+    for (actual, expected) in identity.rotation.into_iter().zip([0.0, 0.0, 0.0, 1.0]) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+}

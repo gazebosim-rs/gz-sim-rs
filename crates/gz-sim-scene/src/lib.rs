@@ -359,7 +359,12 @@ impl From<Transform> for WorldPose {
 }
 
 impl WorldPose {
-    fn compose(self, child: Self) -> Self {
+    /// Compose this parent-to-world pose with a child-to-parent pose.
+    ///
+    /// Rotations use XYZW quaternion order. Inputs must contain finite,
+    /// representable translations and unit rotations, as admitted scene poses do.
+    /// This arithmetic helper does not validate or repair arbitrary input poses.
+    pub fn compose(self, child: Self) -> Self {
         // Translating model, link and visual frames are common in large fleets.
         // Their composed translation requires no quaternion arithmetic.
         if self.rotation == [0., 0., 0., 1.] && child.rotation == [0., 0., 0., 1.] {
@@ -390,7 +395,11 @@ impl WorldPose {
         }
     }
 
-    fn inverse(self) -> Self {
+    /// Return the reverse rigid transform using the rotation's conjugate.
+    ///
+    /// Requires a finite, representable translation and a unit XYZW rotation.
+    /// This does not compute an inverse for a scaled or invalid quaternion.
+    pub fn inverse(self) -> Self {
         let rotation = DQuat::from_array(self.rotation).conjugate();
         Self {
             translation: (rotation * -DVec3::from_array(self.translation)).to_array(),
