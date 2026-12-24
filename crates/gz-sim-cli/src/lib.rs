@@ -4,10 +4,12 @@
 pub mod command_replay;
 pub mod live;
 pub mod navigation_run;
+pub mod shift_run;
 pub mod traffic_run;
 pub mod warehouse;
 pub mod warehouse_navigation;
 pub mod warehouse_run;
+pub mod warehouse_shift;
 pub mod warehouse_traffic;
 mod web;
 pub mod wheel_course;

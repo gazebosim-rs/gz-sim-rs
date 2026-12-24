@@ -5,6 +5,16 @@
 Releases are semver git tags (D38). Earlier tags have no entries here; see
 [DELIVERY_PLAN.md](docs/DELIVERY_PLAN.md).
 
+## 2.6.0 — repeatable warehouse operations
+
+- Add bounded, versioned delivery jobs with physical outbound and return travel.
+- Admit crossing requests in deterministic FIFO order, retaining ownership while
+  occupied and reporting finite blocked or unfinished work.
+- Record whole shifts, compare reset epochs and diagnose the first differing job,
+  reservation or measured observation. Preserve existing warehouse commands.
+- Retain the trusted review branch across releases so compatible branch-scoped
+  compiler caches remain eligible; report actual cache availability and timings.
+
 ## 2.5.0 — coordinated warehouse traffic
 
 - Coordinate two physical robots through a predefined shared conflict zone with

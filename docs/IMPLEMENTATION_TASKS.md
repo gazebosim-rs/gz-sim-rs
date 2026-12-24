@@ -1,3 +1,15 @@
+# R36–R38: repeatable warehouse operations
+
+Root owns release integration, shift CLI/recording, version metadata, documentation,
+verification and publication. The shift implementation agent owns the bounded
+job/controller/geometry source and regression tests in an isolated worktree.
+The cache agent diagnoses retained cache availability and owns only justified
+cache tooling corrections. Independent review covers the combined candidate,
+scenario assertions, admission boundaries and evidence integrity before tests.
+Expected evidence: required hooks/coverage, exact hosted and downstream checks,
+local/official audits, isolated install, actual four-scenario runs, reset traces,
+archive playback and browser proof. No checks have run for this candidate yet.
+
 # Current delivery: R25 early syntax admission and next release
 
 R24 is accepted at Main `3870c87848175a87d776c79b403650a0ae282647`.

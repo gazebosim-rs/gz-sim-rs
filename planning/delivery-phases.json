@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-24",
-  "execution_state": "v2.5.0 implementation and independent source review",
-  "current_phase": "R33-R35",
+  "execution_state": "v2.6.0 implementation and independent source review",
+  "current_phase": "R36-R38",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22160,6 +22160,39 @@
       "scope": "First differing step/field, viewer workflow, exact qualification and Main-contained release.",
       "status": "implementation",
       "evidence": "docs/R27_WAREHOUSE_RELEASE.md"
+    },
+    {
+      "id": "R36",
+      "title": "Bounded delivery queues",
+      "max_working_days": 1,
+      "depends_on": [
+        "R33-R35"
+      ],
+      "scope": "Validated versioned jobs and physical outbound/return deliveries",
+      "acceptance": "docs/R36_SHIFT_RELEASE.md; required review and verification before acceptance",
+      "excluded": "General planning, arbitrary fleets, multiple crossings, payload reaction forces"
+    },
+    {
+      "id": "R37",
+      "title": "Fair crossing reservations",
+      "max_working_days": 1,
+      "depends_on": [
+        "R36"
+      ],
+      "scope": "Deterministic FIFO admission with measured release and finite blocked outcomes",
+      "acceptance": "docs/R36_SHIFT_RELEASE.md; required review and verification before acceptance",
+      "excluded": "General planning, arbitrary fleets, multiple crossings, payload reaction forces"
+    },
+    {
+      "id": "R38",
+      "title": "Whole-shift replay",
+      "max_working_days": 1,
+      "depends_on": [
+        "R37"
+      ],
+      "scope": "Job and reservation traces, reset, archives and first-field diagnosis",
+      "acceptance": "docs/R36_SHIFT_RELEASE.md; required review and verification before acceptance",
+      "excluded": "General planning, arbitrary fleets, multiple crossings, payload reaction forces"
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23847,8 +23880,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R33\u2013R35 / v2.5.0 coordinated warehouse traffic",
-  "current_development_phase": "R33\u2013R35",
+  "current_delivery_group": "v2.6.0 repeatable warehouse operations",
+  "current_development_phase": "R36-R38",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -24017,7 +24050,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Shared conflict-zone reservation, blockage recovery, measured safety and reset replay",
+  "current_development_task": "Bounded job queues, physical return deliveries, fair crossing reservations and complete shift replay",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -74467,10 +74500,10 @@
     "historical_results_unchanged": true
   },
   "current_checkpoint": {
-    "phase": "R33\u2013R35",
+    "phase": "R36-R38",
     "state": "implementation_and_source_review",
-    "base": "5a096583acc043b3018d27e8258c1e20a4dcb618",
-    "contract": "docs/R33_TRAFFIC_RELEASE.md",
+    "base": "74ca0c844ee28ef770108a28c8a1204d6391d651",
+    "contract": "docs/R36_SHIFT_RELEASE.md",
     "accepted": false,
     "checks_run": false
   },
@@ -75097,6 +75130,27 @@
     "tag": "v2.4.0",
     "release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.4.0",
     "browser_qualification": "WAIVED BY OWNER / UNVERIFIED for v2.4.0 only",
+    "other_gates_passed": true
+  },
+  "historical_current_fields_before_R36": {
+    "current_delivery_group": "R33\u2013R35 / v2.5.0 coordinated warehouse traffic",
+    "current_development_phase": "R33\u2013R35",
+    "current_development_task": "Shared conflict-zone reservation, blockage recovery, measured safety and reset replay",
+    "current_checkpoint": {
+      "phase": "R33\u2013R35",
+      "state": "implementation_and_source_review",
+      "base": "5a096583acc043b3018d27e8258c1e20a4dcb618",
+      "contract": "docs/R33_TRAFFIC_RELEASE.md",
+      "accepted": false,
+      "checks_run": false
+    }
+  },
+  "R33_R35_acceptance": {
+    "accepted": true,
+    "commit": "74ca0c844ee28ef770108a28c8a1204d6391d651",
+    "tag": "v2.5.0",
+    "release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.5.0",
+    "browser_qualification": "WAIVED BY OWNER / UNVERIFIED for v2.5.0 only",
     "other_gates_passed": true
   }
 }

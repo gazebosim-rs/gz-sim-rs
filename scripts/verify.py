@@ -57,9 +57,11 @@ WALKING_PATCH_CACHE_INPUTS = {
 }
 # The accepted 2.1 lock adds zip; never project it onto the older dependency graph.
 WORKSPACE_2_1_CACHE_LOCK_SHA256 = "00cf79523ed4855de2501f1b28ea5450f18bea8bdae8caddabc3befea7979d68"
-# Exact v2.3.0/v2.4.0/v2.5.0 workspace-version inputs reuse only compiler storage. Other input
+# Exact v2.3.0/v2.4.0/v2.5.0/v2.6.0 workspace-version inputs reuse only compiler storage. Other input
 # bytes retain their own namespace; actual Source and Cargo fingerprints are unchanged.
 WAREHOUSE_RELEASE_CACHE_INPUTS = {
+    ("Cargo.toml", "5516f293c2b5e8ec0340f3889bd8f9f08b0fa174befb2886f7c2dd4b9d1ef215"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
+    ("Cargo.lock", "53a17ece2b7ca041f026f8f1bc8accf8302df0f8ad5c1c5c451da62902b22931"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
     ("Cargo.toml", "07769a93cbdfd85e26e6cb66c0301c330234538c50d6181bdb6e068cdc2f93a2"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
     ("Cargo.lock", "21b7b48a0dcad28d61e80e64ec73422ab7d32ba58a740f31534efc8ff4606ef0"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
     ("Cargo.toml", "7b34a41ed088b3997580440f7b0c031c69a9642c51391552c6b26d10a5605a25"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
@@ -76,9 +78,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:2.5.0": 2,
-    "gz-physics-multifidelity:2.5.0": 2,
-    "gz-physics-xpbd:2.5.0": 2,
+    "gz-physics-rapier:2.6.0": 2,
+    "gz-physics-multifidelity:2.6.0": 2,
+    "gz-physics-xpbd:2.6.0": 2,
     "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,

@@ -33,6 +33,15 @@ enum Command {
         #[arg(long, default_value = "clear", value_parser = ["clear", "temporary", "permanent"])]
         scenario: String,
     },
+    /// Execute a bounded delivery shift, including physical return jobs and reset.
+    Shift {
+        output: PathBuf,
+        #[arg(long, default_value = "clear", value_parser = ["clear", "temporary", "permanent", "inside"])]
+        scenario: String,
+        /// Versioned job document; its scenario must match --scenario.
+        #[arg(long)]
+        jobs: Option<PathBuf>,
+    },
     /// Report the first differing simulation step and field (nonzero when different).
     Compare {
         expected: PathBuf,
@@ -43,6 +52,9 @@ enum Command {
         /// Compare the longer shared-aisle trace, including reservations and yielding.
         #[arg(long, conflicts_with = "navigation")]
         traffic: bool,
+        /// Compare complete delivery-shift observations.
+        #[arg(long, conflicts_with_all = ["navigation", "traffic"])]
+        shift: bool,
     },
 }
 fn main() -> gz_sim_cli::warehouse_run::Result<()> {
@@ -82,13 +94,31 @@ fn main() -> gz_sim_cli::warehouse_run::Result<()> {
             };
             gz_sim_cli::traffic_run::run(&output, scenario)
         }
+        Command::Shift {
+            output,
+            scenario,
+            jobs,
+        } => {
+            use gz_sim_cli::warehouse_shift::Scenario;
+            let scenario = match scenario.as_str() {
+                "temporary" => Scenario::Temporary,
+                "permanent" => Scenario::Permanent,
+                "inside" => Scenario::Inside,
+                _ => Scenario::Clear,
+            };
+            let config = gz_sim_cli::shift_run::config(jobs.as_deref(), scenario)?;
+            gz_sim_cli::shift_run::run(&output, &config)
+        }
         Command::Compare {
             expected,
             actual,
             navigation,
             traffic,
+            shift,
         } => {
-            let difference = if traffic {
+            let difference = if shift {
+                gz_sim_cli::shift_run::compare(&expected, &actual)?
+            } else if traffic {
                 gz_sim_cli::traffic_run::compare(&expected, &actual)?
             } else if navigation {
                 gz_sim_cli::navigation_run::compare(&expected, &actual)?

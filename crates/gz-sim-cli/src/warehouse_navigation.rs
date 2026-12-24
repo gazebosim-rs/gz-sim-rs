@@ -181,7 +181,7 @@ pub struct Course {
     duration_ms: u64,
     obstacle_xy: [f64; 2],
 }
-fn identity(simulation: &Simulation, name: &str) -> Result<u64> {
+pub(crate) fn identity(simulation: &Simulation, name: &str) -> Result<u64> {
     simulation
         .world()
         .iter_entities()
@@ -189,18 +189,18 @@ fn identity(simulation: &Simulation, name: &str) -> Result<u64> {
         .and_then(|e| e.get::<EntityId>().map(EntityId::get))
         .ok_or_else(|| format!("navigation entity missing: {name}").into())
 }
-fn entity(simulation: &Simulation, id: u64) -> Result<bevy_ecs::entity::Entity> {
+pub(crate) fn entity(simulation: &Simulation, id: u64) -> Result<bevy_ecs::entity::Entity> {
     entity_by_id(simulation.world(), id)
         .ok_or_else(|| format!("navigation identity missing: {id}").into())
 }
-fn pose(simulation: &Simulation, id: u64) -> Result<WorldPose> {
+pub(crate) fn pose(simulation: &Simulation, id: u64) -> Result<WorldPose> {
     simulation
         .world()
         .get::<WorldPose>(entity(simulation, id)?)
         .copied()
         .ok_or_else(|| "navigation pose missing".into())
 }
-fn place(simulation: &mut Simulation, id: u64, translation: [f64; 3]) -> Result<()> {
+pub(crate) fn place(simulation: &mut Simulation, id: u64, translation: [f64; 3]) -> Result<()> {
     gz_sim_scene::set_model_state(
         simulation,
         id,
@@ -213,16 +213,16 @@ fn place(simulation: &mut Simulation, id: u64, translation: [f64; 3]) -> Result<
     )?;
     Ok(())
 }
-fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
+pub(crate) fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
-fn yaw(q: [f64; 4]) -> f64 {
+pub(crate) fn yaw(q: [f64; 4]) -> f64 {
     (2.0 * (q[3] * q[2] + q[0] * q[1])).atan2(1.0 - 2.0 * (q[1] * q[1] + q[2] * q[2]))
 }
 fn heading_error(target: f64, current: f64) -> f64 {
     (target - current).sin().atan2((target - current).cos())
 }
-fn controller(position: [f64; 3], orientation: [f64; 4], target: [f64; 2]) -> [f64; 2] {
+pub(crate) fn controller(position: [f64; 3], orientation: [f64; 4], target: [f64; 2]) -> [f64; 2] {
     let error = heading_error(
         (target[1] - position[1]).atan2(target[0] - position[0]),
         yaw(orientation),
@@ -234,7 +234,7 @@ fn controller(position: [f64; 3], orientation: [f64; 4], target: [f64; 2]) -> [f
     };
     [speed, (error * 1.5).clamp(-0.4, 0.4)]
 }
-fn marker_position(index: usize, phase: MissionPhase) -> [f64; 3] {
+pub(crate) fn marker_position(index: usize, phase: MissionPhase) -> [f64; 3] {
     let column = match phase {
         MissionPhase::ToPickup => 0.0,
         MissionPhase::Carrying => 1.0,

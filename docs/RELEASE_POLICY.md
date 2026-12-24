@@ -34,6 +34,32 @@ independently reviewed local/official audits under the existing release procedur
 Only after those gates pass may the coordinator publish through the normal reviewed
 procedure. The guard does not accept a caller-supplied claim of audit success.
 
+## Preserve the trusted review cache scope
+
+Use the existing durable review branch
+`review/r33-shared-aisle-coverage-20261224` for the next qualified candidate and
+subsequent releases. Its name records its original purpose; it is now the shared
+review qualification branch. Fetch and verify its live tip before publication,
+then push only a reviewed descendant with a normal fast-forward. Never force
+push, reset or delete it to recover a cache. If its tip has advanced, preserve
+that work and integrate it before final verification. Failed candidates remain
+in history; corrections are descendants, with fresh affected qualification.
+
+GitHub build caches are scoped to their creating branch and the default branch.
+A new sibling review branch cannot restore the prior review branch's archives.
+Exact qualification reuse on Main deliberately skips compilation and cache saves,
+so Main reuse does not promote review caches into the default-branch scope.
+Keeping the review branch preserves access to available compatible archives
+without copying compiler products, changing trust boundaries or repeating tests.
+
+This is build acceleration only. Keep exact source/run authentication, all
+normal hooks, coverage, hosted checks and independent audits. Existing cache
+keys, compatibility fingerprints, single-writer rules, admission, exclusions and
+finite watchdogs remain unchanged. A cache miss still runs fresh verification;
+cache presence does not establish a passing result. This does not guarantee
+retention or the 45-minute performance goal. See
+[R36 cache diagnosis](R36_CACHE_SCOPE.md) for the measured evidence and limits.
+
 ## Server policy
 
 The reviewable API bodies are `.github/rulesets/release-tags.json` and

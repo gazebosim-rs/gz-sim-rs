@@ -1,3 +1,17 @@
+# Current delivery: v2.6.0 repeatable warehouse operations (R36–R38)
+
+The owner authorized completing this release on 2026-12-24, based on published
+Main `74ca0c844ee28ef770108a28c8a1204d6391d651`. Deliver bounded job queues,
+physical outbound and return deliveries, fair crossing reservations and complete
+shift recordings with deterministic reset. See docs/R36_SHIFT_RELEASE.md.
+Preserve all existing workflows, walking, Fuel, frozen evidence and the live demo.
+Finish implementation, regression source, documentation and independent review
+before consolidated verification. Reuse valid evidence and warm compiler caches;
+retain hooks, strict coverage, hosted CI, independent audits and installed proof.
+Browser proof is required; v2.5's exception does not transfer. Publish only after
+Main integration and maintained release admission. Report inclusive elapsed time
+and actual cache conditions; 45 minutes is a performance goal, not a waived gate.
+
 # Current delivery: v2.5.0 coordinated warehouse traffic (R33–R35)
 
 The owner authorized this release through completion on 2026-12-24. Base Main
