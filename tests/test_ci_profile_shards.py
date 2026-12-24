@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -513,9 +514,9 @@ class CiProfileAggregation(unittest.TestCase):
                 elif change == "metadata_version":
                     metadata["packages"][0]["version"] = "9.9.9"
                 elif change == "missing_xpbd":
-                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.3.0"]
+                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.4.0"]
                 elif change in ("xpbd_opt1", "xpbd_float"):
-                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.3.0"] = 1 if change == "xpbd_opt1" else 2.0
+                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.4.0"] = 1 if change == "xpbd_opt1" else 2.0
                 else:
                     evidence["test_profile"]["package_opt_levels"]["glam:0.33.12"] = 1 if change == "numeric_opt1" else 2.0
                 evidence_path.write_text(json.dumps(evidence))
@@ -883,17 +884,86 @@ class CiExecutionObjectOwnership(unittest.TestCase):
         output = io.StringIO()
         with redirect_stdout(output), \
                 patch.object(verify, "ci_object_directory", side_effect=lambda prefix: nullcontext(Path("/unpack"))), \
-                patch.object(verify, "ci_unpack_objects", side_effect=unpack) as decoder:
+                patch.object(verify, "ci_unpack_objects", side_effect=unpack) as decoder, \
+                patch.object(verify.shutil, "disk_usage", return_value=type("Disk", (), {"free": 64 * 1024**3})()):
             with verify.ci_selected_object_mapping(directories, payloads, owners, selected) as mapping:
                 gpu = [row for row in selected if row["original_path"] == "/gpu-test"]
                 self.assertEqual(len(gpu), 2)
                 self.assertEqual({mapping[row["path"]] for row in gpu}, {Path("/shard0/1"), Path("/shard3/0")})
-        self.assertEqual([call.args[0] for call in decoder.call_args_list], [directories[0], directories[3]])
+        self.assertCountEqual([call.args[0] for call in decoder.call_args_list], [directories[0], directories[3]])
         records = CiStageTiming.markers(output)
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]["stage"], "selected_object_decode")
         self.assertEqual(records[0]["selected_owners"], 2)
         self.assertEqual(records[0]["outcome"], "returned")
+
+    def test_two_way_decode_batches_join_before_yield_and_cleanup(self):
+        payloads = [{"object_bundle": {"objects": [{"path": f"/object{i}", "bytes": 64}]}}
+                    for i in range(4)]
+        owners = {f"/alias{i}": i for i in range(4)}
+        selected = [{"path": f"/alias{i}", "original_path": f"/object{i}"} for i in range(4)]
+        barriers = [threading.Barrier(2), threading.Barrier(2)]
+        lock = threading.Lock(); active = set(); completed = set(); workspaces = []
+        def unpack(directory, payload, work):
+            index = int(directory.name)
+            with lock:
+                if index >= 2:
+                    self.assertTrue({0, 1} <= completed)
+                active.add(index); workspaces.append(work)
+                self.assertLessEqual(len(active), 2)
+            barriers[index // 2].wait(timeout=5)
+            target = work / "object-0000.elf"; target.write_bytes(bytes([index]))
+            with lock:
+                active.remove(index); completed.add(index)
+            return {f"/object{index}": target}
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(verify.tempfile, "tempdir", temporary), \
+                patch.object(verify.shutil, "disk_usage", return_value=type("Disk", (), {"free": 64 * 1024**3})()), \
+                patch.object(verify, "ci_unpack_objects", side_effect=unpack):
+            with verify.ci_selected_object_mapping([Path(str(i)) for i in range(4)], payloads, owners, selected) as mapping:
+                self.assertEqual(completed, set(range(4)))
+                self.assertFalse(active)
+                for i in range(4):
+                    self.assertEqual(mapping[f"/alias{i}"].read_bytes(), bytes([i]))
+            self.assertTrue(all(not work.exists() for work in workspaces))
+
+    def test_batch_admission_refuses_combined_expansion_before_decode(self):
+        payloads = [{"object_bundle": {"objects": [{"path": f"/object{i}", "bytes": 64}]}}
+                    for i in range(2)]
+        floor = 8 * 1024**3 + 8 * 1024**2
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(verify.tempfile, "tempdir", temporary), \
+                patch.object(verify.shutil, "disk_usage", return_value=type("Disk", (), {"free": floor + 255})()), \
+                patch.object(verify, "ci_unpack_objects") as decode:
+            with self.assertRaisesRegex(ValueError, "batch initial SSD"):
+                with verify.ci_selected_object_mapping([Path("0"), Path("1")], payloads, {"/second": 1}, []):
+                    self.fail("insufficient concurrent expansion yielded")
+            decode.assert_not_called()
+            self.assertEqual(list(Path(temporary).iterdir()), [])
+
+    def test_parallel_decode_failure_preserves_every_live_consumer_workspace(self):
+        payloads = [{"object_bundle": {"objects": [{"path": f"/object{i}", "bytes": 64}]}}
+                    for i in range(2)]
+        barrier = threading.Barrier(2); workspaces = []; lock = threading.Lock()
+        def unpack(directory, payload, work):
+            (work / "object-0000.elf").write_bytes(b"owned")
+            with lock:
+                workspaces.append(work)
+            barrier.wait(timeout=5)
+            error = RuntimeError("binary consumer still active")
+            error.preserve_profile_workspace = work
+            raise error
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(verify.tempfile, "tempdir", temporary), \
+                patch.object(verify.shutil, "disk_usage", return_value=type("Disk", (), {"free": 64 * 1024**3})()), \
+                patch.object(verify, "ci_unpack_objects", side_effect=unpack):
+            with self.assertRaisesRegex(RuntimeError, "binary consumer still active") as raised:
+                with verify.ci_selected_object_mapping([Path("0"), Path("1")], payloads, {"/second": 1}, []):
+                    self.fail("failed decoder yielded a mapping")
+            self.assertEqual(set(raised.exception.preserve_profile_workspaces), set(workspaces))
+            self.assertEqual(len(workspaces), 2)
+            self.assertTrue(all((work / "object-0000.elf").read_bytes() == b"owned" for work in workspaces))
+            self.assertEqual(sum("cleanup refused" in note for note in raised.exception.__notes__), 2)
 
     def test_export_alias_cannot_shadow_a_real_compiler_object(self):
         payloads, plans = self.fixture()

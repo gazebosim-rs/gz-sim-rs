@@ -1,3 +1,29 @@
+# Current delivery: v2.4.0 warehouse navigation (R30–R32)
+
+The owner authorized this release through completion on 2026-12-23. Base Main is
+`7e674f7ee75bd71e49fcc2cb6c9eaef778bf909e`, the shipped v2.3.0 warehouse release.
+Preserve integrated payload/walking work, Fuel, the live demo and pending trees.
+
+R30 adds bounded waypoint routes with turns, configured pickup/drop-off points,
+arrival tolerances and mission timeouts. R31 adds lidar-based temporary-obstacle
+stops and resumption on a fresh clear scan, with a bounded permanent-blockage
+outcome. R32 adds clear/temporary/permanent scenarios, exact same-build reset
+comparison, first-field diagnostics and mission visibility in recorded archives.
+Use actual DiffDrive dynamics, odometry and lidar. Cargo remains kinematic;
+no general path planning, SLAM, ROS/Nav2, physical lifting or payload reaction
+forces are claimed. Additional walking development is outside this release.
+
+Bound CI efficiency changes to measured serialization in authenticated coverage
+object decoding. Retain every producer, RAW input, coverage threshold and audit.
+Complete implementation, regression source, documentation and independent review
+before one consolidated verification cycle; batch actual failures before affected
+reruns. Reuse eligible evidence and warm compiler storage. Require normal hooks,
+strict coverage, exact hosted/downstream checks, independent local/official audits,
+fresh installed scenarios and browser proof unless explicitly waived for v2.4.0.
+The v2.3.0 browser waiver does not transfer. Integrate into authoritative Main
+before tagging and pass trusted-Main release admission before publication.
+Report inclusive timing including failures and waits; 45 minutes is a goal.
+
 # Owner guidance: releases must be integrated into Main (2026-12-23)
 
 Before every source release, require the target commit to be an ancestor of live

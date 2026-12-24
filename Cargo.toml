@@ -6,7 +6,7 @@ resolver = "3"
 exclude = ["third_party"]
 
 [workspace.package]
-version = "2.3.0"
+version = "2.4.0"
 edition = "2024"
 rust-version = "1.97.1"
 license = "Apache-2.0"

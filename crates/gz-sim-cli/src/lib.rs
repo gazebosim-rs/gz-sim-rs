@@ -3,7 +3,9 @@
 //! Runtime and recorded-scene export shared by the CLI and offline examples.
 pub mod command_replay;
 pub mod live;
+pub mod navigation_run;
 pub mod warehouse;
+pub mod warehouse_navigation;
 pub mod warehouse_run;
 mod web;
 pub mod wheel_course;

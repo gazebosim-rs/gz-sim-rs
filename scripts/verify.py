@@ -57,9 +57,11 @@ WALKING_PATCH_CACHE_INPUTS = {
 }
 # The accepted 2.1 lock adds zip; never project it onto the older dependency graph.
 WORKSPACE_2_1_CACHE_LOCK_SHA256 = "00cf79523ed4855de2501f1b28ea5450f18bea8bdae8caddabc3befea7979d68"
-# Exact v2.3.0 workspace-version inputs reuse only compiler storage. Other input
+# Exact v2.3.0/v2.4.0 workspace-version inputs reuse only compiler storage. Other input
 # bytes retain their own namespace; actual Source and Cargo fingerprints are unchanged.
 WAREHOUSE_RELEASE_CACHE_INPUTS = {
+    ("Cargo.toml", "07769a93cbdfd85e26e6cb66c0301c330234538c50d6181bdb6e068cdc2f93a2"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
+    ("Cargo.lock", "21b7b48a0dcad28d61e80e64ec73422ab7d32ba58a740f31534efc8ff4606ef0"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
     ("Cargo.toml", "7b34a41ed088b3997580440f7b0c031c69a9642c51391552c6b26d10a5605a25"): WORKSPACE_2_0_CACHE_MANIFEST_SHA256,
     ("Cargo.lock", "1ab74406e3708bc6c6d10c9ebf78819094bcd29bd2c3f3ac2592f7dfdbac13fa"): WORKSPACE_2_1_CACHE_LOCK_SHA256,
 }
@@ -72,9 +74,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:2.3.0": 2,
-    "gz-physics-multifidelity:2.3.0": 2,
-    "gz-physics-xpbd:2.3.0": 2,
+    "gz-physics-rapier:2.4.0": 2,
+    "gz-physics-multifidelity:2.4.0": 2,
+    "gz-physics-xpbd:2.4.0": 2,
     "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -1996,7 +1998,8 @@ def ci_object_directory(prefix):
         try:
             if ci_file_identity(directory.lstat())[:6]!=owner[:6]or directory.is_symlink():
                 raise ValueError("CI object workspace identity changed; cleanup refused")
-            if failure is not None and getattr(failure,"preserve_profile_workspace",None)==directory:
+            if failure is not None and (getattr(failure,"preserve_profile_workspace",None)==directory
+                    or directory in getattr(failure,"preserve_profile_workspaces", ())):
                 raise ValueError("CI binary consumer still owns workspace; cleanup refused")
             paths=list(directory.iterdir())
             if len(paths)>SHARD_OBJECT_LIMIT+8:raise ValueError("CI object workspace member bound exceeded")
@@ -3204,9 +3207,45 @@ def ci_selected_object_mapping(directories, payloads, owners, selected_objects):
     with ExitStack() as stack:
         mappings = {}
         with ci_stage_timing("selected_object_decode", selected_owners=len(set(owners.values()) | {0})):
-            for shard in sorted(set(owners.values()) | {0}):
-                temporary = stack.enter_context(ci_object_directory("gz-ci-export-"))
-                mappings[shard] = ci_unpack_objects(directories[shard], payloads[shard], temporary)
+            shards = sorted(set(owners.values()) | {0})
+            for offset in range(0, len(shards), 2):
+                batch = shards[offset:offset + 2]
+                expanded = []
+                for shard in batch:
+                    cards = payloads[shard]["object_bundle"]["objects"]
+                    if (len(cards) > SHARD_OBJECT_LIMIT
+                            or any(type(card.get("bytes")) is not int
+                                   or not 0 < card["bytes"] <= 512 * 1024**2 for card in cards)
+                            or sum(card["bytes"] for card in cards) > SHARD_OBJECT_BYTES):
+                        raise ValueError("CI object batch allocation exceeds bound")
+                    expanded.append(sum(card["bytes"] for card in cards))
+                temporary = {shard: stack.enter_context(ci_object_directory("gz-ci-export-"))
+                             for shard in batch}
+                # Reserve both concurrent expansions before either starts. Earlier
+                # batches remain live until coverage consumes the complete mapping.
+                allocation = 2 * sum(expanded) + 8 * 1024**3 + 8 * 1024**2
+                if shutil.disk_usage(temporary[batch[0]]).free < allocation:
+                    raise ValueError("CI object batch initial SSD allocation is insufficient")
+                retained = set()
+                retained_lock = threading.Lock()
+                def unpack(shard):
+                    try:
+                        return ci_unpack_objects(directories[shard], payloads[shard], temporary[shard])
+                    except BaseException as error:
+                        if getattr(error, "preserve_profile_workspace", None) == temporary[shard]:
+                            with retained_lock:
+                                retained.add(temporary[shard])
+                        raise
+                try:
+                    decoded = profile_process.run_many(
+                        [lambda shard=shard: unpack(shard) for shard in batch], workers=2)
+                except BaseException as error:
+                    # The batch joins/reaps its workers before raising one failure.
+                    # Preserve every workspace still owned by a binary consumer,
+                    # including a sibling whose exception is only an added note.
+                    error.preserve_profile_workspaces = tuple(retained)
+                    raise
+                mappings.update(zip(batch, decoded))
         mapping = dict(mappings[0])
         for row in selected_objects:
             mapping[row["path"]] = mappings[owners[row["path"]]][row["original_path"]]

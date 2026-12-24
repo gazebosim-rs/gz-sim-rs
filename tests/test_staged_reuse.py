@@ -20,6 +20,62 @@ HELPERS = {'staged_reuse_read', 'staged_reuse_tree', 'staged_reuse_policy',
            'validate_staged_reuse', 'retain_staged_reuse', 'staged_reuse'}
 
 
+# Keep the admitted serial kernels as historical fixture data. Production policy
+# pins are deliberately unchanged: the new parallel kernels require fresh checks.
+HISTORICAL_SERIAL_KERNELS = r'''
+@contextmanager
+def ci_object_directory(prefix):
+    directory=Path(tempfile.mkdtemp(prefix=prefix)).resolve();owner=ci_file_identity(directory.lstat());failure=None
+    try:
+        yield directory
+    except BaseException as error:
+        failure=error;raise
+    finally:
+        try:
+            if ci_file_identity(directory.lstat())[:6]!=owner[:6]or directory.is_symlink():
+                raise ValueError("CI object workspace identity changed; cleanup refused")
+            if failure is not None and getattr(failure,"preserve_profile_workspace",None)==directory:
+                raise ValueError("CI binary consumer still owns workspace; cleanup refused")
+            paths=list(directory.iterdir())
+            if len(paths)>SHARD_OBJECT_LIMIT+8:raise ValueError("CI object workspace member bound exceeded")
+            for path in paths:
+                info=path.lstat()
+                if (path.is_symlink()or not stat.S_ISREG(info.st_mode)or info.st_uid!=os.getuid()or info.st_nlink!=1
+                        or re.fullmatch(r'(object-[0-9]{4}\.elf|members\.txt|objects\.tar|object-expand\.(stdout|stderr))',path.name)is None):
+                    raise ValueError("CI object workspace member changed; cleanup refused")
+            for path in paths:path.unlink()
+            directory.rmdir()
+        except BaseException as error:
+            if failure is None:raise
+            failure.add_note("CI object cleanup refused: "+repr(error))
+
+@contextmanager
+def ci_selected_object_mapping(directories, payloads, owners, selected_objects):
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        mappings = {}
+        with ci_stage_timing("selected_object_decode", selected_owners=len(set(owners.values()) | {0})):
+            for shard in sorted(set(owners.values()) | {0}):
+                temporary = stack.enter_context(ci_object_directory("gz-ci-export-"))
+                mappings[shard] = ci_unpack_objects(directories[shard], payloads[shard], temporary)
+        mapping = dict(mappings[0])
+        for row in selected_objects:
+            mapping[row["path"]] = mappings[owners[row["path"]]][row["original_path"]]
+        yield mapping
+'''
+
+
+def historical_verifier_source():
+    current = VERIFIER.read_text()
+    lines = current.splitlines(keepends=True)
+    replacements = {node.name: node for node in ast.parse(HISTORICAL_SERIAL_KERNELS).body}
+    for node in reversed(ast.parse(current).body):
+        if isinstance(node, ast.FunctionDef) and node.name in replacements:
+            first = min([node.lineno] + [item.lineno for item in node.decorator_list])
+            lines[first-1:node.end_lineno] = [ast.unparse(replacements[node.name]) + '\n']
+    return ''.join(lines)
+
+
 class StagedReuse(unittest.TestCase):
     def setUp(self):
         spec = importlib.util.spec_from_file_location('reuse_fixture_verify', VERIFIER)
@@ -34,7 +90,7 @@ class StagedReuse(unittest.TestCase):
         self.git('config', 'user.email', 'fixture@example.invalid')
         self.write('README.md', 'Seed\n'); self.git('add', '.'); self.git('commit', '-qm', 'seed')
         seed = self.git('rev-parse', 'HEAD').strip()
-        current = VERIFIER.read_text()
+        current = historical_verifier_source()
         old = ast.parse(current)
         nodes = []
         for node in old.body:
@@ -344,7 +400,7 @@ class StagedReuse(unittest.TestCase):
         self.card('package_data',original,path);self.refresh()
 
     def test_existing_reuse_baseline_and_recovery_ast_do_not_exempt_old_gates(self):
-        current=VERIFIER.read_text(); baseline=ast.parse(current)
+        current=historical_verifier_source(); baseline=ast.parse(current)
         for node in baseline.body:
             if isinstance(node,ast.FunctionDef)and node.name in HELPERS:
                 node.body=ast.parse("raise ValueError('previous admission implementation')").body
@@ -418,6 +474,25 @@ class StagedReuse(unittest.TestCase):
                     gate.body = ast.parse('return None').body
                 with self.assertRaises(ValueError):
                     self.verify.staged_reuse_policy(old, ast.unparse(candidate))
+
+    def test_parallel_decoder_and_cleanup_are_not_historical_reuse(self):
+        historical = historical_verifier_source()
+        self.verify.staged_reuse_policy(historical, historical)
+        actual = VERIFIER.read_text()
+        # Reject each changed kernel independently, as well as their integration.
+        for name in ('ci_selected_object_mapping', 'ci_object_directory', None):
+            with self.subTest(kernel=name):
+                candidate = ast.parse(historical)
+                if name is None:
+                    changed = actual
+                else:
+                    replacement = next(node for node in ast.parse(actual).body
+                                       if isinstance(node, ast.FunctionDef) and node.name == name)
+                    candidate.body = [replacement if isinstance(node, ast.FunctionDef)
+                                      and node.name == name else node for node in candidate.body]
+                    changed = ast.unparse(candidate)
+                with self.assertRaisesRegex(ValueError, 'reviewed (streaming|shard provenance) gate Source differs'):
+                    self.verify.staged_reuse_policy(historical, changed)
 
     def test_actual_export_executes_fresh_python_and_retains_only_explicit_references(self):
         original = (self.packet/'original.profraw').read_bytes()

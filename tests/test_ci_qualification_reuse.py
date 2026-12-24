@@ -1440,7 +1440,7 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
         self.assertEqual(reuse.RECOVERY_VERIFY_SHA256,
             'bf8be695a2cc0306d78de9c142b57465c0556ad08a1bc50faf5059bc65cbd512')
         self.assertEqual(reuse.hashlib.sha256(current).hexdigest(),
-            '77143d19387e9455d0dae4c0e7ecc6dbaff4f7de7a8b115695b17a7b3300b6b7')
+            'd8428f7aea871941d85ae4c3a91ceb8b3d7ef68d16932cd1a003a2bd79b16c7d')
         with self.assertRaisesRegex(ValueError, 'exact reviewed Source'):
             reuse.recovery_verifier_policy(current,current)
         source=current.decode()
@@ -1448,10 +1448,20 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
                  if isinstance(node,ast.FunctionDef) and node.name=='staged_reuse_policy']
         self.assertEqual(reuse.hashlib.sha256(ast.get_source_segment(source,policy).encode()).hexdigest(),
             'cedc2eae7994e420d5b553b37a43b510e2a33491aa52178d586e417ff1b3abd4')
-        # No Git history exists inside a staged export. Exercise the actual
-        # reviewed policy and its complete required function roster unchanged;
-        # real staged admission separately closes original1c3 -> current Source.
-        original=current+b'\ndef retained_counter_gate(profile):\n    return profile["counter"] > 0\n'
+        # No Git history exists inside a staged export. Reuse the exact admitted
+        # serial kernels retained as fixture data, not the new parallel decoder.
+        # The production recovery policy and original Source pin stay unchanged.
+        fixture_spec = importlib.util.spec_from_file_location(
+            'historical_staged_reuse_fixture', ROOT/'tests/test_staged_reuse.py')
+        fixture = importlib.util.module_from_spec(fixture_spec)
+        fixture_spec.loader.exec_module(fixture)
+        historical = fixture.historical_verifier_source().encode()
+        original=historical+b'\ndef retained_counter_gate(profile):\n    return profile["counter"] > 0\n'
+        # Even bypassing only the fixture's outer hash must not admit the new
+        # parallel/cleanup kernels through the historical AST normalizer.
+        with patch.object(reuse,'RECOVERY_VERIFY_SHA256',reuse.hashlib.sha256(current).hexdigest()):
+            with self.assertRaisesRegex(ValueError, 'reviewed streaming gate Source differs'):
+                reuse.recovery_verifier_policy(historical,current)
         with patch.object(reuse,'RECOVERY_VERIFY_SHA256',reuse.hashlib.sha256(original).hexdigest()):
             reuse.recovery_verifier_policy(original,original)
             with self.assertRaises(ValueError):reuse.recovery_verifier_policy(original,original+b'\n# unreviewed\n')

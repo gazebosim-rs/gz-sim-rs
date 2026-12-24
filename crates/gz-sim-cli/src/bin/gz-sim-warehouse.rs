@@ -19,8 +19,22 @@ enum Command {
         #[arg(long)]
         blocked: bool,
     },
+    /// Follow bounded waypoint routes twice, with sensed obstacle waiting and reset.
+    Navigate {
+        output: PathBuf,
+        #[arg(long, default_value = "clear", value_parser = ["clear", "temporary", "permanent"])]
+        scenario: String,
+        #[arg(long)]
+        routes: Option<PathBuf>,
+    },
     /// Report the first differing simulation step and field (nonzero when different).
-    Compare { expected: PathBuf, actual: PathBuf },
+    Compare {
+        expected: PathBuf,
+        actual: PathBuf,
+        /// Admit the longer, bounded navigation trace instead of a v2.3 timeline.
+        #[arg(long)]
+        navigation: bool,
+    },
 }
 fn main() -> gz_sim_cli::warehouse_run::Result<()> {
     match Args::parse().command {
@@ -33,8 +47,34 @@ fn main() -> gz_sim_cli::warehouse_run::Result<()> {
             &gz_sim_cli::warehouse_run::commands(commands.as_deref())?,
             blocked,
         ),
-        Command::Compare { expected, actual } => {
-            if let Some(difference) = gz_sim_cli::warehouse_run::compare(&expected, &actual)? {
+        Command::Navigate {
+            output,
+            scenario,
+            routes,
+        } => {
+            use gz_sim_cli::warehouse_navigation::Scenario;
+            let scenario = match scenario.as_str() {
+                "temporary" => Scenario::Temporary,
+                "permanent" => Scenario::Permanent,
+                _ => Scenario::Clear,
+            };
+            gz_sim_cli::navigation_run::run(
+                &output,
+                scenario,
+                &gz_sim_cli::navigation_run::routes(routes.as_deref())?,
+            )
+        }
+        Command::Compare {
+            expected,
+            actual,
+            navigation,
+        } => {
+            let difference = if navigation {
+                gz_sim_cli::navigation_run::compare(&expected, &actual)?
+            } else {
+                gz_sim_cli::warehouse_run::compare(&expected, &actual)?
+            };
+            if let Some(difference) = difference {
                 println!("{}", serde_json::to_string_pretty(&difference)?);
                 return Err("mission traces differ".into());
             }

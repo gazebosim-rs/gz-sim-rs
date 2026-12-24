@@ -155,10 +155,19 @@ fn next_frame(reader: &mut impl BufRead, remaining: &mut u64) -> Result<Option<s
 /// Compare ordered JSONL frames without loading either full trace into memory.
 /// Returns the first changed field, including missing/extra frames. Invalid files fail.
 pub fn compare(expected: &Path, actual: &Path) -> Result<Option<serde_json::Value>> {
+    compare_bounded(expected, actual, 20000, MAX_TRACE_BYTES)
+}
+
+pub(crate) fn compare_bounded(
+    expected: &Path,
+    actual: &Path,
+    max_frames: u64,
+    max_bytes: u64,
+) -> Result<Option<serde_json::Value>> {
     let mut expected = BufReader::new(File::open(expected)?);
     let mut actual = BufReader::new(File::open(actual)?);
-    let (mut left_budget, mut right_budget) = (MAX_TRACE_BYTES, MAX_TRACE_BYTES);
-    for index in 0..=20000_u64 {
+    let (mut left_budget, mut right_budget) = (max_bytes, max_bytes);
+    for index in 0..=max_frames {
         let left = next_frame(&mut expected, &mut left_budget)?;
         let right = next_frame(&mut actual, &mut right_budget)?;
         for frame in [&left, &right].into_iter().flatten() {
@@ -169,18 +178,18 @@ pub fn compare(expected: &Path, actual: &Path) -> Result<Option<serde_json::Valu
         match (left, right) {
             (None, None) if index > 0 => return Ok(None),
             (None, None) => return Err("empty mission trace".into()),
-            (Some(a), Some(b)) if index < 20000 => {
+            (Some(a), Some(b)) if index < max_frames => {
                 let step = index + 1;
                 if let Some(difference) = compare_frame(step, &a, &b) {
                     return Ok(Some(serde_json::to_value(difference)?));
                 }
             }
-            (left, right) if index < 20000 => {
+            (left, right) if index < max_frames => {
                 return Ok(Some(
                     serde_json::json!({"step":index+1,"path":"","expected":left,"actual":right}),
                 ));
             }
-            _ => return Err("trace exceeds 20000 frames".into()),
+            _ => return Err(format!("trace exceeds {max_frames} frames").into()),
         }
     }
     unreachable!("bounded loop returns on final iteration")

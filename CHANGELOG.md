@@ -5,6 +5,17 @@
 Releases are semver git tags (D38). Earlier tags have no entries here; see
 [DELIVERY_PLAN.md](docs/DELIVERY_PLAN.md).
 
+## 2.4.0 — warehouse navigation and recovery
+
+- Follow configurable bounded waypoint routes with physical turns, pickup and
+  drop-off positions, arrival tolerances and explicit timeouts.
+- Stop for lidar obstacles, resume after a temporary obstruction clears, and
+  report persistent blockage without claiming delivery.
+- Record clear, temporary and permanent obstruction scenarios; compare reset
+  observations and replay actual robot, cargo and mission indicator poses.
+- Reduce serial coverage-object decoding while retaining complete authentication,
+  RAW evidence, strict coverage and all required qualification jobs.
+
 ## 2.3.0 — warehouse missions
 
 - Run two sensed robots delivering kinematically carried payloads, with an

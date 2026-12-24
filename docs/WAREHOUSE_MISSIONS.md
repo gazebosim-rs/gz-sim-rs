@@ -7,6 +7,10 @@ station, carries it to the marked destination, stops and releases it. An optiona
 obstacle blocks the first lane; the second robot must still finish. The controller
 uses measured position and lidar, not a wall-clock delivery timer.
 
+For configurable waypoints, turns and temporary-obstacle resumption, see
+[warehouse waypoint navigation](WAREHOUSE_NAVIGATION.md). The straight-lane
+commands below remain unchanged.
+
 Payload carrying is the existing kinematic attachment: the cargo follows its
 carrier without applying reaction forces. This is not physical lifting, route
 planning, SLAM, ROS integration or a physical-robot safety controller.
