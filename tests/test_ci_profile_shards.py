@@ -514,9 +514,9 @@ class CiProfileAggregation(unittest.TestCase):
                 elif change == "metadata_version":
                     metadata["packages"][0]["version"] = "9.9.9"
                 elif change == "missing_xpbd":
-                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.4.0"]
+                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.5.0"]
                 elif change in ("xpbd_opt1", "xpbd_float"):
-                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.4.0"] = 1 if change == "xpbd_opt1" else 2.0
+                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:2.5.0"] = 1 if change == "xpbd_opt1" else 2.0
                 else:
                     evidence["test_profile"]["package_opt_levels"]["glam:0.33.12"] = 1 if change == "numeric_opt1" else 2.0
                 evidence_path.write_text(json.dumps(evidence))
@@ -1501,7 +1501,7 @@ class CiCostAwareOwnership(unittest.TestCase):
     def test_static_costs_match_exact_source_package_target_and_split_case(self):
         case = "tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals"
         unit = self.unit(1, "crates/gz-sim-cli/examples/terrain_walk.rs", case=case)
-        self.assertEqual(verify.execution_unit_cost(unit), 54405)
+        self.assertEqual(verify.execution_unit_cost(unit), 68209)
         variants = dict(manifest="crates/foreign/Cargo.toml", package="path+$SOURCE/crates/foreign#2.0.0",
                         source="crates/foreign/examples/terrain_walk.rs", target="foreign", kind=["test"],
                         group="primary", module="foreign", case="foreign::"+case)
@@ -1514,7 +1514,7 @@ class CiCostAwareOwnership(unittest.TestCase):
             wrong = dict(unit, identity=dict(unit["identity"], package=package))
             self.assertEqual(verify.execution_unit_cost(wrong), 100)
         renamed_version = dict(unit, identity=dict(unit["identity"], package="path+$SOURCE/crates/gz-sim-cli#2.2.0"))
-        self.assertEqual(verify.execution_unit_cost(renamed_version), 54405)
+        self.assertEqual(verify.execution_unit_cost(renamed_version), 68209)
         # Whole-root estimates must not be charged to every newly split case.
         self.assertEqual(verify.execution_unit_cost(self.unit(2,
             "crates/gz-sim-cli/examples/terrain_walk.rs", case="new::case")), 100)
@@ -1529,13 +1529,31 @@ class CiCostAwareOwnership(unittest.TestCase):
         foreign_suffix = dict(unit, identity=dict(unit["identity"], source="crates/gz-sim-cli/examples/terrain_walk.txt"))
         self.assertEqual(verify.execution_unit_cost(foreign_suffix), 100)
         self.assertEqual(verify.execution_unit_cost(self.unit(4,
-            "crates/gz-sim-scene/tests/walk_heading.rs")), 32614)
+            "crates/gz-sim-scene/tests/walk_heading.rs")), 29405)
         self.assertEqual(verify.execution_unit_cost(self.unit(5,
-            "crates/gz-sim-server/src/lib.rs")), 14866)
+            "crates/gz-sim-server/src/lib.rs")), 12698)
         self.assertEqual(verify.execution_unit_cost(self.unit(6,
-            "crates/gz-sim-scene/examples/garment_grasp.rs")), 16708)
+            "crates/gz-sim-scene/examples/garment_grasp.rs")), 20468)
         self.assertEqual(verify.execution_unit_cost(self.unit(7,
             "crates/gz-sim-scene/tests/suites/scene_suite_00.rs", module="unmeasured")), 100)
+
+    def test_refreshed_hosted_costs_keep_new_long_cases_separate_from_their_root(self):
+        # v2.4 recorded this case at 158.06s; the old table treated it as 1s.
+        source = "crates/gz-sim-cli/examples/terrain_walk.rs"
+        case = "coverage_tests::long_support_tests::four_remaining_placements_preserve_both_feet_through_the_last_transfer"
+        long_case = self.unit(41, source, case=case)
+        short_case = self.unit(42, source, case="new::unmeasured")
+        parked = self.unit(43, "crates/gz-sim-cli/examples/parked_spindle.rs")
+        impact = self.unit(44, "crates/gz-sim-cli/examples/serial_impact_inertia.rs")
+        self.assertEqual([verify.execution_unit_cost(u) for u in (long_case, short_case, parked, impact)],
+                         [15806, 100, 26648, 24345])
+        # Longest-first placement spreads the three real costly units. The
+        # unknown case still executes and does not inherit its whole root cost.
+        assigned = verify.assign_execution_unit_owners([short_case, impact, long_case, parked])
+        self.assertEqual({u["id"]: u["owner"] for u in assigned},
+                         {short_case["id"]: 0, impact["id"]: 2,
+                          long_case["id"]: 3, parked["id"]: 1})
+        self.assertEqual(len(verify.CI_UNIT_COSTS), 31)
 
     def test_cost_or_roster_corruption_is_refused_before_assignment(self):
         unit = self.unit(1)

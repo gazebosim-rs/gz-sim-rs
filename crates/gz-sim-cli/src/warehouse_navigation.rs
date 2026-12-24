@@ -178,6 +178,8 @@ pub struct Course {
     routes: Routes,
     scenario: Scenario,
     obstacle: u64,
+    duration_ms: u64,
+    obstacle_xy: [f64; 2],
 }
 fn identity(simulation: &Simulation, name: &str) -> Result<u64> {
     simulation
@@ -249,8 +251,19 @@ fn marker_position(index: usize, phase: MissionPhase) -> [f64; 3] {
 impl Course {
     pub fn new(scenario: Scenario, routes: Routes) -> Result<Self> {
         routes.validate()?;
+        Self::from_fixture(scenario, routes, WORLD, DURATION_MS, [1.4, -1.5])
+    }
+    /// Trusted bounded fixtures supply their own route geometry; user routes still
+    /// enter exclusively through `new` and its separate-lane admission.
+    pub(crate) fn from_fixture(
+        scenario: Scenario,
+        routes: Routes,
+        world: &str,
+        duration_ms: u64,
+        obstacle_xy: [f64; 2],
+    ) -> Result<Self> {
         let simulation = gz_sim_scene::load_world_with_sdf_step(
-            WORLD,
+            world,
             "warehouse_navigation.sdf",
             "default",
             &sdformat::NoResources,
@@ -283,16 +296,24 @@ impl Course {
             routes,
             scenario,
             obstacle,
+            duration_ms,
+            obstacle_xy,
         };
         course.configure()?;
         Ok(course)
     }
     fn configure(&mut self) -> Result<()> {
         for (index, route) in self.routes.robots.iter().enumerate() {
+            let initial = pose(&self.simulation, self.robots[index].model)?;
+            let initial_yaw = yaw(initial.rotation);
             place(
                 &mut self.simulation,
                 self.robots[index].payload,
-                [route.pickup[0] + 0.55, route.pickup[1], 0.2],
+                [
+                    route.pickup[0] + 0.55 * initial_yaw.cos(),
+                    route.pickup[1] + 0.55 * initial_yaw.sin(),
+                    0.2,
+                ],
             )?;
             let prior = *route
                 .waypoints
@@ -311,7 +332,11 @@ impl Course {
             )?;
         }
         if self.scenario == Scenario::Clear {
-            place(&mut self.simulation, self.obstacle, [1.4, -1.5, -2.0])?;
+            place(
+                &mut self.simulation,
+                self.obstacle,
+                [self.obstacle_xy[0], self.obstacle_xy[1], -2.0],
+            )?;
         }
         let sensors = self
             .robots
@@ -339,19 +364,40 @@ impl Course {
     }
     /// One simulation-millisecond step; no command or obstacle event uses wall time.
     pub fn advance(&mut self) -> Result<Frame> {
+        self.advance_with_holds([false; ROBOTS])
+    }
+    pub(crate) fn positions(&self) -> Result<[[f64; 3]; ROBOTS]> {
+        Ok([
+            pose(&self.simulation, self.robots[0].model)?.translation,
+            pose(&self.simulation, self.robots[1].model)?.translation,
+        ])
+    }
+    pub(crate) fn phases(&self) -> [MissionPhase; ROBOTS] {
+        [self.robots[0].phase, self.robots[1].phase]
+    }
+    pub(crate) fn advance_with_holds(&mut self, holds: [bool; ROBOTS]) -> Result<Frame> {
         self.simulation.validate_steps(1)?;
         let step = self.simulation.elapsed().as_millis() as u64;
-        if step >= DURATION_MS {
+        if step >= self.duration_ms {
             return Err("navigation trace duration exhausted".into());
         }
         if self.scenario == Scenario::Temporary && step == OBSTACLE_CLEAR_STEP {
-            place(&mut self.simulation, self.obstacle, [1.4, -1.5, -2.0])?;
+            place(
+                &mut self.simulation,
+                self.obstacle,
+                [self.obstacle_xy[0], self.obstacle_xy[1], -2.0],
+            )?;
         }
         let now = self.simulation.elapsed();
         let epoch = self.simulation.epoch();
         let mut decisions = Vec::with_capacity(ROBOTS);
         for (index, robot) in self.robots.iter_mut().enumerate() {
             let previous = robot.phase;
+            // A coordinator hold consumes its own bounded waiting budget rather
+            // than the route-motion timeout. Physics and sensors still advance.
+            if holds[index] {
+                robot.waypoint_started += 1;
+            }
             let route = &self.routes.robots[index];
             let body = pose(&self.simulation, robot.model)?;
             let velocity = *self
@@ -360,7 +406,7 @@ impl Course {
                 .get::<Velocity>(entity(&self.simulation, robot.carrier)?)
                 .ok_or("navigation velocity missing")?;
             if !robot.phase.terminal()
-                && step - robot.waypoint_started >= self.routes.waypoint_timeout_ms
+                && step.saturating_sub(robot.waypoint_started) >= self.routes.waypoint_timeout_ms
             {
                 robot.phase = MissionPhase::TimedOut;
             }
@@ -440,16 +486,17 @@ impl Course {
                     robot.waiting_since = None;
                 }
             }
-            let requested =
-                if matches!(robot.phase, MissionPhase::ToPickup | MissionPhase::Carrying) {
-                    controller(
-                        body.translation,
-                        body.rotation,
-                        route.target(robot.waypoint),
-                    )
-                } else {
-                    [0.0; 2]
-                };
+            let requested = if !holds[index]
+                && matches!(robot.phase, MissionPhase::ToPickup | MissionPhase::Carrying)
+            {
+                controller(
+                    body.translation,
+                    body.rotation,
+                    route.target(robot.waypoint),
+                )
+            } else {
+                [0.0; 2]
+            };
             if scan.is_some_and(|s| s.ranges.len() != 9) {
                 return Err("navigation lidar requires nine beams".into());
             }
@@ -542,7 +589,7 @@ impl Course {
     }
 }
 
-fn invalid_state(frame: &Frame, index: usize, routes: &Routes) -> bool {
+pub(crate) fn invalid_state(frame: &Frame, index: usize, routes: &Routes) -> bool {
     let r = &frame.robots[index];
     let route = &routes.robots[index];
     let mut values = r

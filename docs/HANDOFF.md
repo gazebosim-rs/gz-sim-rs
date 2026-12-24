@@ -1,3 +1,23 @@
+# Current delivery: v2.5.0 coordinated warehouse traffic (R33–R35)
+
+The owner authorized this release through completion on 2026-12-24. Base Main
+is `5a096583acc043b3018d27e8258c1e20a4dcb618`, the published v2.4.0 release.
+R33 adds two robots sharing a predefined conflict zone with deterministic
+reservation and yielding. R34 adds temporary-obstacle recovery and bounded
+permanent-blockage outcomes. R35 records coordination and measured separation,
+with complete reset and exact same-build replay comparison.
+
+Preserve existing navigation, walking, Fuel, pending trees and the persistent
+demo. Scope excludes general planning, SLAM, arbitrary fleets and physical
+payload reaction forces. Use actual DiffDrive motion, odometry and lidar.
+Finish implementation, regressions, documentation and independent review before
+consolidated checks. Reuse eligible evidence and warm caches; preserve strict
+coverage, hooks, exact hosted CI, audits and installed application proof.
+Browser proof remains required unless the owner explicitly waives it for v2.5.0;
+no prior waiver transfers. Integrate into authoritative Main before tagging and
+pass trusted-Main release admission before publication. Report elapsed time,
+including failed attempts and waits. The 45-minute verification target is a goal.
+
 # Current delivery: v2.4.0 warehouse navigation (R30–R32)
 
 The owner authorized this release through completion on 2026-12-23. Base Main is

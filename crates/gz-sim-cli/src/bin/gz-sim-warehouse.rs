@@ -27,6 +27,12 @@ enum Command {
         #[arg(long)]
         routes: Option<PathBuf>,
     },
+    /// Coordinate two robots across a shared aisle, recording both reset epochs.
+    Traffic {
+        output: PathBuf,
+        #[arg(long, default_value = "clear", value_parser = ["clear", "temporary", "permanent"])]
+        scenario: String,
+    },
     /// Report the first differing simulation step and field (nonzero when different).
     Compare {
         expected: PathBuf,
@@ -34,6 +40,9 @@ enum Command {
         /// Admit the longer, bounded navigation trace instead of a v2.3 timeline.
         #[arg(long)]
         navigation: bool,
+        /// Compare the longer shared-aisle trace, including reservations and yielding.
+        #[arg(long, conflicts_with = "navigation")]
+        traffic: bool,
     },
 }
 fn main() -> gz_sim_cli::warehouse_run::Result<()> {
@@ -64,12 +73,24 @@ fn main() -> gz_sim_cli::warehouse_run::Result<()> {
                 &gz_sim_cli::navigation_run::routes(routes.as_deref())?,
             )
         }
+        Command::Traffic { output, scenario } => {
+            use gz_sim_cli::warehouse_traffic::Scenario;
+            let scenario = match scenario.as_str() {
+                "temporary" => Scenario::Temporary,
+                "permanent" => Scenario::Permanent,
+                _ => Scenario::Clear,
+            };
+            gz_sim_cli::traffic_run::run(&output, scenario)
+        }
         Command::Compare {
             expected,
             actual,
             navigation,
+            traffic,
         } => {
-            let difference = if navigation {
+            let difference = if traffic {
+                gz_sim_cli::traffic_run::compare(&expected, &actual)?
+            } else if navigation {
                 gz_sim_cli::navigation_run::compare(&expected, &actual)?
             } else {
                 gz_sim_cli::warehouse_run::compare(&expected, &actual)?
