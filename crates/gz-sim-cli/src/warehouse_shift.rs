@@ -308,35 +308,33 @@ impl Scheduler {
             if step < DURATION_MS - 500
                 && state.active.is_none()
                 && !matches!(state.phase, MissionPhase::Blocked | MissionPhase::TimedOut)
-            {
-                if let Some(j) = config.jobs.iter().enumerate().find_map(|(j, job)| {
+                && let Some(j) = config.jobs.iter().enumerate().find_map(|(j, job)| {
                     (job.robot == i && self.jobs[j].outcome == Outcome::Pending).then_some(j)
-                }) {
-                    if config.jobs[j].release_step <= step {
-                        if nav::distance(
-                            [inputs[i].pose.translation[0], inputs[i].pose.translation[1]],
-                            config.jobs[j].route.pickup(i),
-                        ) > 0.15
-                        {
-                            return Err("shift job pickup lacks measured chassis arrival".into());
-                        }
-                        state.active = Some(j);
-                        state.phase = MissionPhase::Carrying;
-                        state.waiting_since = None;
-                        state.settled = 0;
-                        state.passed = false;
-                        state.guard.reset();
-                        self.jobs[j].outcome = Outcome::Active;
-                        decisions[i].attach = true;
-                        Self::event(&mut events, EventKind::Started, i, j);
-                        self.queue.push(Request {
-                            robot: i,
-                            job: j,
-                            step,
-                        });
-                        Self::event(&mut events, EventKind::Requested, i, j);
-                    }
+                })
+                && config.jobs[j].release_step <= step
+            {
+                if nav::distance(
+                    [inputs[i].pose.translation[0], inputs[i].pose.translation[1]],
+                    config.jobs[j].route.pickup(i),
+                ) > 0.15
+                {
+                    return Err("shift job pickup lacks measured chassis arrival".into());
                 }
+                state.active = Some(j);
+                state.phase = MissionPhase::Carrying;
+                state.waiting_since = None;
+                state.settled = 0;
+                state.passed = false;
+                state.guard.reset();
+                self.jobs[j].outcome = Outcome::Active;
+                decisions[i].attach = true;
+                Self::event(&mut events, EventKind::Started, i, j);
+                self.queue.push(Request {
+                    robot: i,
+                    job: j,
+                    step,
+                });
+                Self::event(&mut events, EventKind::Requested, i, j);
             }
         }
         self.queue.sort_by_key(|r| (r.step, r.robot));
@@ -755,7 +753,7 @@ pub fn validate(frames: &[Frame], config: &Config) -> Result<()> {
     let mut travelled = vec![0.0; config.jobs.len()];
     for frame in frames {
         let step = frame.step - 1;
-        for i in 0..2 {
+        for (i, input) in inputs.iter_mut().enumerate() {
             let r = &frame.robots[i].motion;
             if !r
                 .position_m
@@ -780,8 +778,8 @@ pub fn validate(frames: &[Frame], config: &Config) -> Result<()> {
             {
                 return Err("shift invalid numeric or sensor observation".into());
             }
-            inputs[i].time = r.scan_milliseconds;
-            inputs[i].ranges = r
+            input.time = r.scan_milliseconds;
+            input.ranges = r
                 .ranges_m
                 .as_ref()
                 .map(|v| v.iter().map(|x| x.unwrap_or(f64::INFINITY)).collect());
@@ -1222,9 +1220,9 @@ mod tests {
                 && v[0].pose.translation[0] >= -1.05
                 && !(scenario == Scenario::Temporary && step >= CLEAR_STEP))
                 || inside;
-            for i in 0..2 {
-                v[i].time = Some(step);
-                v[i].ranges = Some(vec![
+            for (i, input) in v.iter_mut().enumerate() {
+                input.time = Some(step);
+                input.ranges = Some(vec![
                     if i == 0 && blocked {
                         0.7
                     } else {
