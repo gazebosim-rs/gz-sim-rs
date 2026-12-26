@@ -185,3 +185,161 @@ fn terrain_height_at_includes_the_vertical_halfspace_boundary() {
         Ok(None)
     );
 }
+
+/// A repeatable value in [-1, 1).
+fn unit(state: &mut u64) -> f64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    (*state >> 11) as f64 / (1_u64 << 52) as f64 - 1.
+}
+
+#[test]
+fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    let mut seed = 7;
+    let mut ids = Vec::new();
+    for index in 0..120 {
+        let shape = match index % 4 {
+            0 => Shape::Box {
+                half_extents: [0.5, 0.3, 0.8],
+            },
+            1 => Shape::Sphere { radius: 0.4 },
+            2 => Shape::Cylinder {
+                radius: 0.3,
+                half_height: 0.7,
+            },
+            _ => Shape::Capsule {
+                radius: 0.2,
+                half_length: 0.5,
+            },
+        };
+        let position = [
+            20. * unit(&mut seed),
+            20. * unit(&mut seed),
+            unit(&mut seed),
+        ];
+        let id = backend
+            .spawn(BodySpec {
+                shape,
+                position,
+                velocity: [0.; 3],
+                mass: None,
+            })
+            .unwrap();
+        let turn = Rotation::from_rotation_z(3. * unit(&mut seed))
+            * Rotation::from_rotation_x(unit(&mut seed));
+        let handle = backend.bodies[&id].0;
+        backend.world.bodies[handle].set_position(Pose::from_parts(position.into(), turn), false);
+        ids.push(id);
+    }
+    backend.world.insert_collider(
+        ColliderBuilder::new(SharedShape::new(
+            rapier3d_f64::parry::shape::HalfSpace::new(Vector::Z),
+        ))
+        .translation(-Vector::Z),
+        None,
+    );
+    let index = backend.ray_caster().unwrap();
+    let (mut hits, mut misses, mut own) = (0, 0, 0);
+    for beam in 0..4000 {
+        let id = ids[beam % ids.len()];
+        let origin = if beam % 2 == 0 {
+            backend.state(id).unwrap().position
+        } else {
+            [
+                25. * unit(&mut seed),
+                25. * unit(&mut seed),
+                2. * unit(&mut seed),
+            ]
+        };
+        let angle = std::f64::consts::PI * unit(&mut seed);
+        // Level beams, as a planar scanner casts, and tilted ones that meet the plane.
+        let tilt = if beam % 3 == 0 {
+            0.3 * unit(&mut seed)
+        } else {
+            0.
+        };
+        let direction = [
+            angle.cos() * tilt.cos(),
+            angle.sin() * tilt.cos(),
+            tilt.sin(),
+        ];
+        let limit = 15. + 10. * unit(&mut seed);
+        for exclude in [None, Some(id)] {
+            let expected = backend.cast_ray(origin, direction, limit, exclude);
+            assert_eq!(
+                index.cast_ray(origin, direction, limit, exclude),
+                expected,
+                "beam {beam} without {exclude:?}"
+            );
+            match expected.unwrap() {
+                Some(0.) => own += 1,
+                Some(_) => hits += 1,
+                None => misses += 1,
+            }
+        }
+    }
+    assert!(
+        hits > 1000 && misses > 100 && own > 1000,
+        "{hits} {misses} {own}"
+    );
+}
+
+#[test]
+fn indexed_rays_keep_the_inclusive_limit_far_origins_and_every_refusal() {
+    let down = [0., 0., -1.];
+    let empty = RapierBackend::new([0.; 3]).unwrap();
+    assert_eq!(
+        empty
+            .ray_caster()
+            .unwrap()
+            .cast_ray([0.; 3], down, 5., None),
+        Ok(None)
+    );
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    let cube = |position| BodySpec {
+        shape: Shape::Box {
+            half_extents: [0.5; 3],
+        },
+        position,
+        velocity: [0.; 3],
+        mass: None,
+    };
+    let near = backend.spawn(cube([0.; 3])).unwrap();
+    let far = backend.spawn(cube([2e6, 0., 0.])).unwrap();
+    let gone = backend.spawn(cube([9., 0., 0.])).unwrap();
+    assert!(backend.remove(gone));
+    let index = backend.ray_caster().unwrap();
+    let cast = |origin, limit, exclude| index.cast_ray(origin, down, limit, exclude);
+    assert_eq!(cast([0., 0., 2.5], 2., None), Ok(Some(2.)));
+    assert_eq!(cast([0., 0., 2.5], 1.999, None), Ok(None));
+    assert_eq!(cast([0., 0., 2.5], 2., Some(near)), Ok(None));
+    assert_eq!(cast([2e6, 0., 2.5], 4., None), Ok(Some(2.)));
+    assert_eq!(cast([2e6, 0., 2.5], 4., Some(far)), Ok(None));
+    assert_eq!(
+        cast([0., 0., 2.5], 2., Some(gone)),
+        Err(PhysicsError::MissingBody)
+    );
+    assert_eq!(
+        cast([f64::NAN, 0., 0.], 2., None),
+        Err(PhysicsError::InvalidValue)
+    );
+    assert_eq!(cast([0.; 3], 0., None), Err(PhysicsError::InvalidValue));
+    drop(index);
+    // A broken pose refuses every ray, as it does without the index.
+    let stray = backend
+        .world
+        .insert_collider(ColliderBuilder::ball(0.5), None);
+    backend.world.colliders[stray].set_position(Pose::from_parts(
+        Vector::new(f64::NAN, 0., 0.),
+        Rotation::IDENTITY,
+    ));
+    assert_eq!(
+        backend
+            .ray_caster()
+            .unwrap()
+            .cast_ray([5., 5., 5.], down, 1., None),
+        Err(PhysicsError::InvalidValue)
+    );
+}

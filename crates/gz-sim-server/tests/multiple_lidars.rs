@@ -756,7 +756,7 @@ fn resolved_aliases_ninth_owner_and_terminal_reset_preserve_loaded_lidar_state()
     ));
     assert!(matches!(
         load_world_seeded(
-            &xml(9, 0),
+            &xml(gz_sim_scene::MAX_PLANAR_LIDARS + 1, 0),
             "ninth.sdf",
             "default",
             Some(Duration::from_millis(1)),

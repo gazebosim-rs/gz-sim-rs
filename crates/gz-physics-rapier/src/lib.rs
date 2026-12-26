@@ -962,6 +962,10 @@ impl DynamicBackend for RapierBackend {
         ray::cast(self, origin, direction, max_distance, exclude)
     }
 
+    fn ray_caster(&self) -> Option<Box<dyn gz_physics::RayCaster + '_>> {
+        Some(Box::new(ray::RayIndex::new(self)))
+    }
+
     fn remove(&mut self, id: BodyId) -> bool {
         if !self.release_for_removal(id) {
             return false;

@@ -132,7 +132,10 @@ pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_templat
 mod imu_lifecycle;
 mod imu_reference;
 mod lidar;
-pub use lidar::{LidarPublication, LidarSample, clear_lidar_interest, set_lidar_interest};
+pub use gz_sensors::lidar::MAX_PLANAR_BEAMS;
+pub use lidar::{
+    LidarPublication, LidarSample, MAX_PLANAR_LIDARS, clear_lidar_interest, set_lidar_interest,
+};
 mod logical_camera;
 pub use logical_camera::{
     LogicalCameraPublication, LogicalCameraSample, clear_logical_camera_interest,

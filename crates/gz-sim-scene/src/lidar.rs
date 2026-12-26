@@ -2,8 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Loaded, demand-selected planar CPU lidar. No renderer or transport ownership.
 use super::*;
+use gz_physics::RayCaster;
 use gz_sensors::lidar::{PlanarLidar, PlanarLidarConfig};
 use gz_sensors::{GaussianNoise, GaussianParameters, InvalidNoise, NoiseStream};
+
+/// Planar lidars a world may load: two for each of [`MAX_DIFF_DRIVES`] robots.
+pub const MAX_PLANAR_LIDARS: usize = 2 * MAX_DIFF_DRIVES;
+
+/// Rays due on one step below which indexing the scene costs more than it saves.
+const INDEXED_RAYS: usize = 64;
+
+/// Rays due on one step below which starting tasks costs more than it saves.
+const PARALLEL_RAYS: usize = 1024;
 
 #[derive(Clone)]
 struct LidarNoise {
@@ -193,7 +203,7 @@ pub(super) fn spawn(
             .iter_entities()
             .filter(|entity| entity.contains::<Lidar>())
             .count()
-            < 8,
+            < MAX_PLANAR_LIDARS,
         &name,
         "multiple CPU lidars",
     )?;
@@ -346,6 +356,44 @@ struct LidarFault {
     message: String,
 }
 
+/// One sensor whose scan is due on this step.
+struct Due<'a> {
+    entity: Entity,
+    pose: WorldPose,
+    sensor: Mut<'a, Lidar>,
+    excluded: Option<BodyId>,
+    scan: Result<Vec<f64>, String>,
+}
+
+impl Due<'_> {
+    fn cast(
+        &mut self,
+        backend: &PhysicsBackend,
+        rays: Option<&dyn RayCaster>,
+    ) -> Result<Vec<f64>, String> {
+        let rotation = DQuat::from_array(self.pose.rotation);
+        let origin = self.pose.translation;
+        let Lidar { model, noise, .. } = &mut *self.sensor;
+        let reach = model.config().range_max;
+        model
+            .directions()
+            .iter()
+            .map(|direction| {
+                let direction = (rotation * DVec3::from_array(*direction)).to_array();
+                let hit = match rays {
+                    Some(rays) => rays.cast_ray(origin, direction, reach, self.excluded),
+                    None => backend.cast_ray(origin, direction, reach, self.excluded),
+                }
+                .map_err(|error| error.to_string())?;
+                match noise.as_mut() {
+                    Some(noise) => noise.range(hit, reach),
+                    None => model.range(hit).map_err(|error| error.to_string()),
+                }
+            })
+            .collect()
+    }
+}
+
 fn sample(
     (time, interest): (Res<UpdateInfo>, Option<Res<Interest>>),
     backend: Res<PhysicsBackend>,
@@ -358,6 +406,7 @@ fn sample(
     if time.dt.is_zero() {
         return;
     }
+    let mut due = Vec::new();
     for (entity, id, pose, mut sensor) in &mut sensors {
         if interest
             .as_ref()
@@ -365,7 +414,7 @@ fn sample(
         {
             continue;
         }
-        let result = (|| -> Result<Option<Vec<f64>>, String> {
+        let excluded = (|| {
             if !sensor
                 .schedule
                 .take_sample(time.sim_time, false)
@@ -374,42 +423,71 @@ fn sample(
                 return Ok(None);
             }
             let parent = identities.get(sensor.link).ok_or("missing lidar link")?;
-            let excluded = if sensor.exclude_parent_body {
-                Some(bodies.get(parent).map_err(|error| error.to_string())?.id())
+            if sensor.exclude_parent_body {
+                let body = bodies.get(parent).map_err(|error| error.to_string())?;
+                Ok(Some(Some(body.id())))
             } else {
-                None
-            };
-            let rotation = DQuat::from_array(pose.rotation);
-            let Lidar { model, noise, .. } = &mut *sensor;
-            let mut ranges = Vec::with_capacity(model.config().samples);
-            for direction in model.directions() {
-                let direction = (rotation * DVec3::from_array(*direction)).to_array();
-                let hit = backend
-                    .cast_ray(
-                        pose.translation,
-                        direction,
-                        model.config().range_max,
-                        excluded,
-                    )
-                    .map_err(|error| error.to_string())?;
-                let range = match noise.as_mut() {
-                    Some(noise) => noise.range(hit, model.config().range_max)?,
-                    None => model.range(hit).map_err(|error| error.to_string())?,
-                };
-                ranges.push(range);
+                Ok(Some(None))
             }
-            Ok(Some(ranges))
         })();
-        match result {
-            Ok(Some(ranges)) => {
+        let (excluded, scan) = match excluded {
+            Ok(None) => continue,
+            Ok(Some(excluded)) => (excluded, Ok(Vec::new())),
+            Err(message) => (None, Err(message)),
+        };
+        let failed = scan.is_err();
+        due.push(Due {
+            entity,
+            pose: *pose,
+            sensor,
+            excluded,
+            scan,
+        });
+        if failed {
+            break;
+        }
+    }
+    if due.is_empty() {
+        return;
+    }
+    let ready = due.iter().take_while(|due| due.scan.is_ok()).count();
+    let count: usize = due[..ready]
+        .iter()
+        .map(|due| due.sensor.model.config().samples)
+        .sum();
+    let rays = if count >= INDEXED_RAYS {
+        backend.ray_caster()
+    } else {
+        None
+    };
+    let rays = rays.as_deref();
+    if ready > 1 && count >= PARALLEL_RAYS {
+        let backend = &*backend;
+        bevy_tasks::ComputeTaskPool::get_or_init(bevy_tasks::TaskPool::new).scope(|scope| {
+            for due in &mut due[..ready] {
+                scope.spawn(async move { due.scan = due.cast(backend, rays) });
+            }
+        });
+    } else {
+        for due in &mut due[..ready] {
+            due.scan = due.cast(&backend, rays);
+        }
+    }
+    // Sensors stay in query order, so the reported fault does not depend on
+    // which task finished first.
+    for Due {
+        entity, pose, scan, ..
+    } in due
+    {
+        match scan {
+            Ok(ranges) => {
                 commands.entity(entity).insert(LidarSample {
                     time: time.sim_time,
                     epoch: time.epoch,
-                    world_pose: *pose,
+                    world_pose: pose,
                     ranges,
                 });
             }
-            Ok(None) => {}
             Err(message) => {
                 commands.entity(entity).remove::<LidarSample>();
                 fault.report(LidarFault { entity, message });

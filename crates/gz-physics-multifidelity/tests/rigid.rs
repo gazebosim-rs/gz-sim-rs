@@ -194,6 +194,15 @@ fn triangle_mesh_contact_and_collision_groups_share_the_rigid_world() {
             .cast_ray([0.0, 0.0, 2.0], [0.0, 0.0, -1.0], 3.0, Some(ball))
             .unwrap();
         assert_eq!(distance, Some(1.75));
+        assert_eq!(
+            world.ray_caster().unwrap().cast_ray(
+                [0.0, 0.0, 2.0],
+                [0.0, 0.0, -1.0],
+                3.0,
+                Some(ball)
+            ),
+            Ok(Some(1.75))
+        );
         world.set_self_collision_group(floor, Some(42)).unwrap();
         if filter_contact {
             world.set_self_collision_group(ball, Some(42)).unwrap();

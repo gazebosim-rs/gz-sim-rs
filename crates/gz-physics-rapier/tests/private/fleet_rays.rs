@@ -55,6 +55,9 @@ fn compare(
     }
     let actual = backend.cast_ray(origin, dir, limit, exclude).unwrap();
     assert_eq!(actual, expected, "origin {origin:?}, dir {dir:?}");
+    let indexed = backend.ray_caster().unwrap();
+    let indexed = indexed.cast_ray(origin, dir, limit, exclude).unwrap();
+    assert_eq!(indexed, expected, "indexed origin {origin:?}, dir {dir:?}");
     actual
 }
 

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded ideal planar lidar measurement geometry; acquisition and IO are external.
 
-pub const MAX_PLANAR_BEAMS: usize = 128;
+/// Beams per scan, enough for 0.1 degree steps over a full turn.
+pub const MAX_PLANAR_BEAMS: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanarLidarConfig {
@@ -15,7 +16,7 @@ pub struct PlanarLidarConfig {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "expected 2–128 planar beams, a finite positive span up to one turn, finite ordered nonnegative ranges and nonnegative finite hits"
+    "expected 2–{MAX_PLANAR_BEAMS} planar beams, a finite positive span up to one turn, finite ordered nonnegative ranges and nonnegative finite hits"
 )]
 pub struct InvalidLidarInput;
 

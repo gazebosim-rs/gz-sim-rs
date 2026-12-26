@@ -262,7 +262,7 @@ fn absent_family_default_topics_alias_frame_rotated_offset_and_misses() {
 fn unsupported_sensor_domains_fail_admission_explicitly() {
     for (from, to) in [
         ("type=\"lidar\"", "type=\"gpu_lidar\""),
-        ("<samples>3</samples>", "<samples>129</samples>"),
+        ("<samples>3</samples>", "<samples>4097</samples>"),
         ("<samples>3</samples>", "<samples>1</samples>"),
         ("<resolution>1</resolution>", "<resolution>2</resolution>"),
         (

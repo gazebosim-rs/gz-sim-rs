@@ -125,7 +125,7 @@ fn invalid_metadata_samples_and_timestamps_cannot_become_wire_packets() {
         let mut invalid = base.clone();
         match field {
             0 => invalid.config.samples = 1,
-            1 => invalid.config.samples = 129,
+            1 => invalid.config.samples = gz_sim_scene::MAX_PLANAR_BEAMS + 1,
             2 => invalid.frame_id.clear(),
             3 => invalid.entity_name.clear(),
             4 => invalid.config.angle_min = f64::NAN,
@@ -857,7 +857,7 @@ fn late_invalid_original_owner_is_refused_before_any_closed_session_io() {
                     .get_mut::<LidarPublication>(last)
                     .unwrap()
                     .config
-                    .samples = 129
+                    .samples = gz_sim_scene::MAX_PLANAR_BEAMS + 1
             }
             4 => {
                 host.simulation
