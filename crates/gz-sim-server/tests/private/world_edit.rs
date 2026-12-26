@@ -443,3 +443,84 @@ fn payloads_attach_and_detach_through_the_server() {
     server.detach_payload(a).unwrap();
     assert_eq!(gz_sim_scene::payload_carrier(server.simulation(), a), None);
 }
+
+#[test]
+fn batteries_are_driven_through_the_server() {
+    let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+        <physics name='p' type='ignored'><max_step_size>0.001</max_step_size></physics>\
+        <model name='robot'><link name='body'><inertial><mass>1</mass><inertia><ixx>1</ixx>\
+        <iyy>1</iyy><izz>1</izz></inertia></inertial>\
+        <collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision></link>\
+        <plugin name='gz::sim::systems::LinearBatteryPlugin' filename='gz-sim-linearbatteryplugin-system'>\
+        <battery_name>pack</battery_name><voltage>12</voltage>\
+        <open_circuit_voltage_constant_coef>12</open_circuit_voltage_constant_coef>\
+        <capacity>1</capacity><power_load>0</power_load><start_draining>false</start_draining>\
+        </plugin></model></world></sdf>";
+    let mut simulation = load_world_with_sdf_step(
+        xml,
+        "server-battery.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::Rapier,
+    )
+    .unwrap();
+    simulation.set_paused(false);
+    let robot = simulation
+        .world()
+        .iter_entities()
+        .find(|entity| {
+            entity
+                .get::<Name>()
+                .is_some_and(|name| name.0 == "default::robot")
+        })
+        .unwrap()
+        .get::<EntityId>()
+        .unwrap()
+        .get();
+    let mut server = isolated_server(
+        simulation,
+        "default",
+        config(),
+        NonZeroUsize::new(4).unwrap(),
+    )
+    .unwrap();
+    server.set_battery_draining(robot, true).unwrap();
+    server.set_battery_power_load(robot, 1, 12.0).unwrap();
+    for _ in 0..100 {
+        server.update().unwrap();
+    }
+    let state = gz_sim_scene::battery_state(server.simulation(), robot).unwrap();
+    assert_eq!(state.status, gz_sim_scene::BatteryStatus::Discharging);
+    assert!(state.charge < 1.0, "{state:?}");
+    assert!(matches!(
+        server.set_battery_recharging(robot, true),
+        Err(Error::Battery(gz_sim_scene::BatteryError::RechargeDisabled))
+    ));
+    assert!(matches!(
+        server.set_battery_draining(robot + 1, true),
+        Err(Error::Battery(gz_sim_scene::BatteryError::NoBattery))
+    ));
+    assert!(matches!(
+        server.set_battery_power_load(robot, 1, -1.0),
+        Err(Error::Battery(gz_sim_scene::BatteryError::InvalidLoad))
+    ));
+    server.reset_failed = true;
+    assert!(matches!(
+        server.set_battery_recharging(robot, false),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.set_battery_draining(robot, false),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.set_battery_power_load(robot, 1, 0.0),
+        Err(Error::ResetStreams)
+    ));
+    assert_eq!(
+        gz_sim_scene::battery_state(server.simulation(), robot)
+            .unwrap()
+            .status,
+        gz_sim_scene::BatteryStatus::Discharging
+    );
+}

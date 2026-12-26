@@ -11,6 +11,8 @@ mod finite_segment;
 mod groove_grasp;
 #[path = "../imu_custom_world.rs"]
 mod imu_custom_world;
+#[path = "../linear_battery.rs"]
+mod linear_battery;
 #[path = "../link_point_force.rs"]
 mod link_point_force;
 #[path = "../local_replay_noise.rs"]

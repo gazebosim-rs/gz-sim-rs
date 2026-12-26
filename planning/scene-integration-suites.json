@@ -33,6 +33,7 @@
       "crates/gz-sim-scene/tests/finite_segment.rs",
       "crates/gz-sim-scene/tests/groove_grasp.rs",
       "crates/gz-sim-scene/tests/imu_custom_world.rs",
+      "crates/gz-sim-scene/tests/linear_battery.rs",
       "crates/gz-sim-scene/tests/link_point_force.rs",
       "crates/gz-sim-scene/tests/local_replay_noise.rs",
       "crates/gz-sim-scene/tests/logical_camera.rs",

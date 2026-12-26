@@ -53,6 +53,13 @@ Added:
   with a carrier link after every step, at its current or a given offset, until
   `detach_payload` releases it; reset drops every carry. The payload puts no
   force on its carrier. `Server` exposes both behind its world-edit checks.
+- Batteries (FW10): `LinearBatteryPlugin` loads with upstream's linear
+  voltage model, power loads, recharge and `fix_issue_225`. A battery must state
+  `<start_draining>`, since draining on the first joint command is not modelled,
+  and power-draining topics are refused. `battery_state`,
+  `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
+  read and drive it, also on `Server`; reset restores it. Its state and recharge
+  topics are not served yet.
 
 Changed:
 

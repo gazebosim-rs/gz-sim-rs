@@ -159,6 +159,8 @@ pub enum Error {
     WorldRemove(#[from] gz_sim_scene::RemoveError),
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
+    #[error(transparent)]
+    Battery(#[from] gz_sim_scene::BatteryError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -2204,6 +2206,51 @@ impl Server {
         gz_sim_scene::set_imu_active(&mut self.simulation, id, active)?;
         Ok(())
     }
+    /// Start or stop recharging a model's battery, as
+    /// [`gz_sim_scene::set_battery_recharging`].
+    pub fn set_battery_recharging(&mut self, model: u64, recharging: bool) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_battery_recharging(
+            &mut self.simulation,
+            model,
+            recharging,
+        )?)
+    }
+
+    /// Start or stop draining a model's battery, as
+    /// [`gz_sim_scene::set_battery_draining`].
+    pub fn set_battery_draining(&mut self, model: u64, draining: bool) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_battery_draining(
+            &mut self.simulation,
+            model,
+            draining,
+        )?)
+    }
+
+    /// Set a consumer's power draw on a model's battery, as
+    /// [`gz_sim_scene::set_battery_power_load`].
+    pub fn set_battery_power_load(
+        &mut self,
+        model: u64,
+        consumer: u64,
+        watts: f64,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_battery_power_load(
+            &mut self.simulation,
+            model,
+            consumer,
+            watts,
+        )?)
+    }
+
     pub fn counters(&self) -> Counters {
         let mut counters = self.counters;
         counters.response_failures = counters.response_failures.saturating_add(

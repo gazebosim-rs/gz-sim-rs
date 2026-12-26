@@ -38,6 +38,11 @@ mod contact_material;
 mod joint_controller;
 pub mod joint_posture;
 mod joint_state_publisher;
+mod linear_battery;
+pub use linear_battery::{
+    BatteryError, BatteryReading, BatteryStatus, battery_state, set_battery_draining,
+    set_battery_power_load, set_battery_recharging,
+};
 mod motion_columns;
 mod odometry_publisher;
 mod pose_publisher;
@@ -1170,6 +1175,7 @@ fn load_world_with_automatic_owner(
     joint_state_publisher::install(&mut sim);
     pose_publisher::install(&mut sim);
     odometry_publisher::install(&mut sim);
+    linear_battery::install(&mut sim);
     if let Some(plan) = wrench_plan {
         apply_link_wrench::build(plan, &mut sim, world_entity)?;
     }
@@ -1361,6 +1367,7 @@ fn build_model(
         )?;
     }
     let pose_plan = pose_publisher::parse(model)?;
+    let battery_plan = linear_battery::parse(model)?;
     if let Some(plan) = &pose_plan {
         plan.validate(
             model,
@@ -2250,6 +2257,9 @@ fn build_model(
         }
         if let Some(plan) = &pose_plan {
             pose_publisher::build(sdf, sim, model, model_entity, backend, plan)?;
+        }
+        if let Some(plan) = &battery_plan {
+            linear_battery::build(sim, model_entity, plan);
         }
         if let Some(plan) = &joint_state_plan {
             joint_state_publisher::build(sdf, sim, model, model_entity, Some(backend), plan)?;
