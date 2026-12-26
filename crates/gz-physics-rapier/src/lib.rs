@@ -189,6 +189,8 @@ pub struct RapierBackend {
     translation_epochs: std::collections::HashMap<RigidBodyHandle, Duration>,
     translation_rows: std::sync::OnceLock<Vec<fleet::TranslationRow>>,
     translation_rays: std::sync::OnceLock<Option<ray::TranslationIndex>>,
+    /// `bodies` by handle. Cleared whenever that map changes.
+    ray_owners: std::sync::OnceLock<std::collections::HashMap<RigidBodyHandle, BodyId>>,
     owner: Arc<()>,
     exchange_epoch: Arc<()>,
     world: PhysicsWorld,
@@ -437,6 +439,7 @@ impl RapierBackend {
             translation_epochs: Default::default(),
             translation_rows: Default::default(),
             translation_rays: Default::default(),
+            ray_owners: Default::default(),
             owner: Arc::new(()),
             exchange_epoch: Arc::new(()),
             world: PhysicsWorld {
@@ -648,9 +651,14 @@ impl RapierBackend {
         if let Some(ids) = &mut self.axial_caps {
             ids.floors.take();
         }
-        self.bodies.insert(id, (handle, spec, rotation, None, None));
+        self.add_entry(id, (handle, spec, rotation, None, None));
         self.next_id = next;
         Ok(id)
+    }
+
+    fn add_entry(&mut self, id: BodyId, entry: BodyEntry) {
+        self.ray_owners.take();
+        self.bodies.insert(id, entry);
     }
 
     /// Creates a floating articulation link with its native frame at the COM.
@@ -798,8 +806,7 @@ impl RapierBackend {
                 caps.floors.take();
             }
         }
-        self.bodies
-            .insert(id, (handle, spec, rotational, inertia, None));
+        self.add_entry(id, (handle, spec, rotational, inertia, None));
         self.next_id = next;
         if kinematic {
             self.record_translation_start(id, handle);
@@ -906,8 +913,7 @@ impl DynamicBackend for RapierBackend {
         {
             ids.floors.take();
         }
-        self.bodies
-            .insert(id, (handle, construction, rotational, inertia, None));
+        self.add_entry(id, (handle, construction, rotational, inertia, None));
         self.next_id = next;
         Ok(id)
     }
@@ -987,6 +993,7 @@ impl DynamicBackend for RapierBackend {
         if self.bodies.contains_key(&id) {
             self.clear_joint_reaction_demand();
         }
+        self.ray_owners.take();
         if let Some((handle, ..)) = self.bodies.remove(&id) {
             if let Some(ids) = &mut self.axial_caps {
                 ids.bodies.remove(&id);
@@ -1216,6 +1223,7 @@ impl DynamicBackend for RapierBackend {
                 .colliders
                 .insert(partition_ground::collider_at(h));
         }
+        self.ray_owners.take();
         for (handle, spec, rotational, inertia, group) in self.bodies.values_mut() {
             *handle = initial::insert_initial(&mut self.world, spec, *rotational, *inertia);
             collision::assign(&mut self.world, *handle, *group);

@@ -5,7 +5,7 @@ use super::*;
 use gz_physics::RayHit;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::parry::partitioning::{Bvh, BvhBuildStrategy, BvhNode};
-use std::collections::HashMap;
+use std::cmp::Ordering;
 
 /// Closest solid hit on a finite world-space ray, using the solver's f64
 /// Parry primitive geometry. Both endpoints are included.
@@ -157,7 +157,7 @@ impl SolidRay {
         &mut self,
         backend: &RapierBackend,
         collider: &Collider,
-    ) -> Result<bool, PhysicsError> {
+    ) -> Result<Option<Ordering>, PhysicsError> {
         self.include(&collider_pose(backend, collider), collider.shape())
     }
 
@@ -169,12 +169,12 @@ impl SolidRay {
         self.include(pose, shape).map(|_| ())
     }
 
-    /// Whether this shape is nearer than every one before it.
+    /// How a hit on this shape compares with the closest before it, if it is no farther.
     fn include(
         &mut self,
         pose: &Pose,
         shape: &dyn rapier3d_f64::parry::shape::Shape,
-    ) -> Result<bool, PhysicsError> {
+    ) -> Result<Option<Ordering>, PhysicsError> {
         if !pose.translation.is_finite() || !pose.rotation.is_finite() {
             return Err(PhysicsError::InvalidValue);
         }
@@ -196,12 +196,15 @@ impl SolidRay {
             if !distance.is_finite() || !(0.0..=self.limit).contains(&distance) {
                 return Err(PhysicsError::InvalidValue);
             }
+            if self.closest == Some(distance) {
+                return Ok(Some(Ordering::Equal));
+            }
             if self.closest.is_none_or(|previous| distance < previous) {
                 self.closest = Some(distance);
-                return Ok(true);
+                return Ok(Some(Ordering::Less));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// Which piece of the closest collider the ray met.
@@ -209,16 +212,14 @@ impl SolidRay {
         let Some(compound) = collider.shape().as_compound() else {
             return 0;
         };
+        // The same cast the compound made of this part, so the distance matches.
         let ray = self.ray.inverse_transform_by(pose);
-        let mut closest = (f64::INFINITY, 0);
-        for (part, (local, shape)) in compound.shapes().iter().enumerate() {
-            if let Some(distance) = shape.cast_ray(local, &ray, self.limit, true)
-                && distance < closest.0
-            {
-                closest = (distance, part);
-            }
-        }
-        closest.1
+        let mut parts = compound.shapes().iter();
+        parts
+            .position(|(local, shape)| {
+                shape.cast_ray(local, &ray, self.limit, true) == self.closest
+            })
+            .unwrap_or(0)
     }
 }
 
@@ -486,7 +487,6 @@ pub(super) struct RayIndex<'a> {
     bounded: Vec<Posed<'a>>,
     /// Planes, and poses whose refusal every ray must still report.
     unbounded: Vec<Posed<'a>>,
-    ids: std::sync::OnceLock<HashMap<RigidBodyHandle, BodyId>>,
 }
 
 /// Exhaustive casts that cost about as much as indexing the same colliders.
@@ -536,7 +536,6 @@ impl<'a> RayIndex<'a> {
             ball,
             bounded,
             unbounded,
-            ids: std::sync::OnceLock::new(),
         }
     }
 
@@ -558,21 +557,27 @@ impl<'a> RayIndex<'a> {
         direction: [f64; 3],
         max_distance: f64,
         exclude: Option<BodyId>,
+        named: bool,
     ) -> Result<(SolidRay, Option<&Posed<'a>>), PhysicsError> {
+        let owner = |entry: &Posed<'a>| entry.0;
         let mut ray = SolidRay::new(origin, direction, max_distance)?;
         let excluded = excluded_body(self.backend, exclude)?;
         let mut met = None;
         for entry in &self.unbounded {
             let (collider, pose) = entry;
-            if (excluded.is_none() || collider.parent() != excluded)
-                && ray.include(pose, collider.shape())?
-            {
-                met = Some(entry);
+            if excluded.is_none() || collider.parent() != excluded {
+                let order = ray.include(pose, collider.shape())?;
+                if named && self.backend.takes_hit(order, collider, met.map(owner)) {
+                    met = Some(entry);
+                }
             }
         }
         let beam = ray.ray;
         let pad = self.rounding(&beam, max_distance);
-        let nearest = ray.closest.unwrap_or(max_distance);
+        // The search skips anything that costs as much as the best so far, but a
+        // tie still has to be seen to be named.
+        let cost = |distance: f64| if named { distance.next_up() } else { distance };
+        let nearest = ray.closest.map_or(max_distance, cost);
         let state = std::cell::RefCell::new((ray, met, Ok(())));
         let enter = |node: &BvhNode, nearest| {
             node.aabb()
@@ -589,23 +594,50 @@ impl<'a> RayIndex<'a> {
             let (ray, met, result) = &mut *state.borrow_mut();
             if result.is_ok() {
                 match ray.include(pose, collider.shape()) {
-                    Ok(true) => *met = Some(entry),
-                    Ok(false) => {}
+                    Ok(order) => {
+                        if named && self.backend.takes_hit(order, collider, met.map(owner)) {
+                            *met = Some(entry);
+                        }
+                    }
                     Err(error) => *result = Err(error),
                 }
             }
-            ray.closest
+            ray.closest.map(cost)
         });
         let (ray, met, result) = state.into_inner();
         result.map(|()| (ray, met))
     }
+}
 
-    fn id(&self, handle: RigidBodyHandle) -> Option<BodyId> {
-        let index = || {
-            let bodies = self.backend.bodies.iter();
+impl RapierBackend {
+    fn owner_of(&self, collider: &Collider) -> Option<BodyId> {
+        let parent = collider.parent()?;
+        let ids = self.ray_owners.get_or_init(|| {
+            let bodies = self.bodies.iter();
             bodies.map(|(&id, entry)| (entry.0, id)).collect()
-        };
-        self.ids.get_or_init(index).get(&handle).copied()
+        });
+        let id = ids.get(&parent).copied();
+        debug_assert_eq!(
+            id.map(|id| self.bodies[&id].0),
+            Some(parent),
+            "stale ray owners"
+        );
+        id
+    }
+
+    /// Whether a hit replaces the one met so far. Ties go to the lowest owner,
+    /// so the order in which a path visits colliders cannot change the answer.
+    fn takes_hit(
+        &self,
+        order: Option<Ordering>,
+        collider: &Collider,
+        met: Option<&Collider>,
+    ) -> bool {
+        match order {
+            Some(Ordering::Less) => true,
+            Some(_) => met.is_some_and(|met| self.owner_of(collider) < self.owner_of(met)),
+            None => false,
+        }
     }
 }
 
@@ -617,10 +649,8 @@ impl gz_physics::RayCaster for RayIndex<'_> {
         max_distance: f64,
         exclude: Option<BodyId>,
     ) -> Result<Option<f64>, PhysicsError> {
-        Ok(self
-            .closest(origin, direction, max_distance, exclude)?
-            .0
-            .distance())
+        let (ray, _) = self.closest(origin, direction, max_distance, exclude, false)?;
+        Ok(ray.distance())
     }
 
     fn cast_ray_hit(
@@ -630,10 +660,10 @@ impl gz_physics::RayCaster for RayIndex<'_> {
         max_distance: f64,
         exclude: Option<BodyId>,
     ) -> Result<Option<RayHit>, PhysicsError> {
-        let (ray, met) = self.closest(origin, direction, max_distance, exclude)?;
+        let (ray, met) = self.closest(origin, direction, max_distance, exclude, true)?;
         Ok(met.map(|(collider, pose)| RayHit {
             distance: ray.closest.expect("a met collider has a distance"),
-            body: collider.parent().and_then(|parent| self.id(parent)),
+            body: self.backend.owner_of(collider),
             part: ray.part(pose, collider),
         }))
     }
@@ -661,9 +691,8 @@ pub(super) fn cast(
     max_distance: f64,
     exclude: Option<BodyId>,
 ) -> Result<Option<f64>, PhysicsError> {
-    Ok(closest(backend, origin, direction, max_distance, exclude)?
-        .0
-        .distance())
+    let (ray, _) = closest(backend, origin, direction, max_distance, exclude, false)?;
+    Ok(ray.distance())
 }
 
 pub(super) fn cast_hit(
@@ -673,13 +702,10 @@ pub(super) fn cast_hit(
     max_distance: f64,
     exclude: Option<BodyId>,
 ) -> Result<Option<RayHit>, PhysicsError> {
-    let (ray, collider) = closest(backend, origin, direction, max_distance, exclude)?;
+    let (ray, collider) = closest(backend, origin, direction, max_distance, exclude, true)?;
     Ok(collider.map(|collider| RayHit {
         distance: ray.closest.expect("a met collider has a distance"),
-        body: collider.parent().and_then(|parent| {
-            let mut bodies = backend.bodies.iter();
-            bodies.find_map(|(&id, entry)| (entry.0 == parent).then_some(id))
-        }),
+        body: backend.owner_of(collider),
         part: ray.part(&collider_pose(backend, collider), collider),
     }))
 }
@@ -690,6 +716,7 @@ fn closest(
     direction: [f64; 3],
     max_distance: f64,
     exclude: Option<BodyId>,
+    named: bool,
 ) -> Result<(SolidRay, Option<&Collider>), PhysicsError> {
     let mut ray = SolidRay::new(origin, direction, max_distance)?;
     let excluded = excluded_body(backend, exclude)?;
@@ -697,10 +724,11 @@ fn closest(
     let beam = ray;
     let mut met = None;
     let mut include = |collider| {
-        if excluded.is_none_or(|body| Collider::parent(collider) != Some(body))
-            && ray.include_collider(backend, collider)?
-        {
-            met = Some(collider);
+        if excluded.is_none_or(|body| Collider::parent(collider) != Some(body)) {
+            let order = ray.include_collider(backend, collider)?;
+            if named && backend.takes_hit(order, collider, met) {
+                met = Some(collider);
+            }
         }
         Ok(())
     };

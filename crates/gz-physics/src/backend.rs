@@ -171,7 +171,8 @@ impl<F: FnMut(BodyId) -> Option<BodyState>> BodyStateLookup for F {
     }
 }
 
-/// The closest solid a ray met. Of solids at the same distance, any may be named.
+/// The closest solid a ray met. At equal distances the lowest body ID is named,
+/// then the lowest part; standalone scenery comes before any body.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RayHit {
     pub distance: f64,

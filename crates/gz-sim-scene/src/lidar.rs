@@ -74,6 +74,8 @@ impl LidarNoise {
         if !hit.is_finite() || hit < 0.0 || hit > maximum {
             return Err("invalid raw CPU-lidar hit".into());
         }
+        // Rays start at the sensor, so clip a hit in front of the minimum first.
+        let hit = hit.max(minimum);
         // Native finite beams consume this one stream in index order, dt=0.
         // GaussianNoise rejects nonfinite output BEFORE any clipping can hide it.
         let noisy = self
@@ -111,24 +113,16 @@ pub struct LidarSample {
     pub intensities: Vec<f64>,
 }
 
-/// The `laser_retro` of each of a link's collisions, on links that declare one.
+/// The `laser_retro` of each of a link's collisions, on links with a nonzero one.
 #[derive(Component, Debug, Clone)]
 pub(super) struct LaserRetros(Box<[f64]>);
 
 impl LaserRetros {
     pub(super) fn of(collisions: &[sdformat::Collision]) -> Option<Self> {
-        let declared = |collision: &sdformat::Collision| collision.laser_retro;
-        collisions
-            .iter()
-            .any(|collision| declared(collision).is_some())
-            .then(|| {
-                Self(
-                    collisions
-                        .iter()
-                        .map(|c| declared(c).unwrap_or(0.0))
-                        .collect(),
-                )
-            })
+        let retros = collisions.iter().map(|c| c.laser_retro.unwrap_or(0.0));
+        let retros: Box<[f64]> = retros.collect();
+        let declared = retros.iter().any(|&retro| retro != 0.0);
+        declared.then_some(Self(retros))
     }
 }
 

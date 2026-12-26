@@ -492,3 +492,69 @@ fn indexed_rays_keep_the_grazing_hits_that_rounding_gives_long_beams() {
         }
     }
 }
+
+#[test]
+fn equal_distances_name_the_lowest_body_and_part_on_every_path() {
+    let part = |y: f64| gz_physics::CollisionSpec {
+        shape: Shape::Box {
+            half_extents: [0.5, 1., 0.5],
+        },
+        position: [0., y, 0.],
+        orientation: [0., 0., 0., 1.],
+    };
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    let mut link = |parts: &[gz_physics::CollisionSpec], position| {
+        let body = BodySpec {
+            shape: parts[0].shape,
+            position,
+            velocity: [0.; 3],
+            mass: None,
+        };
+        let inertia = Inertia {
+            center: [0.; 3],
+            orientation: [0., 0., 0., 1.],
+            tensor: [1., 1., 1., 0., 0., 0.],
+        };
+        let motion = MaterialLinkMotion::Ordinary;
+        backend
+            .spawn_compound_link(parts, body, Default::default(), inertia, motion, None)
+            .unwrap()
+    };
+    // Twelve links share each front face, and the parts of each overlap.
+    let groups = [0., 10., 20., 30.].map(|y| {
+        let ids = [(); 12].map(|()| link(&[part(-0.25), part(0.25), part(0.)], [5., y, 0.]));
+        (y, ids)
+    });
+    let check = |backend: &RapierBackend, skip: usize| {
+        let index = backend.ray_caster(usize::MAX).unwrap();
+        for (y, ids) in &groups {
+            // From outside, and from inside every solid at once.
+            for (x, distance) in [(0., 4.5), (5., 0.)] {
+                for (exclude, body) in [(None, ids[skip]), (Some(ids[skip]), ids[skip + 1])] {
+                    let expected = Ok(Some(RayHit {
+                        distance,
+                        body: Some(body),
+                        part: 0,
+                    }));
+                    let (origin, along) = ([x, *y, 0.], [1., 0., 0.]);
+                    assert_eq!(backend.cast_ray_hit(origin, along, 9., exclude), expected);
+                    assert_eq!(index.cast_ray_hit(origin, along, 9., exclude), expected);
+                }
+            }
+        }
+    };
+    check(&backend, 0);
+    for (_, ids) in &groups {
+        assert!(backend.remove(ids[0]));
+    }
+    check(&backend, 1);
+    // A slot freed by a removal must not name a later body as the first.
+    let late = backend.spawn(BodySpec {
+        shape: part(0.).shape,
+        position: [5., 0., 0.],
+        velocity: [0.; 3],
+        mass: None,
+    });
+    assert!(late.unwrap() > groups[3].1[11]);
+    check(&backend, 1);
+}

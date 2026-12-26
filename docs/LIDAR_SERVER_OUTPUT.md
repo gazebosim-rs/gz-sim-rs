@@ -11,9 +11,10 @@ Scene supplies validated `LidarPublication` metadata and each acquisition's
 The formatter emits the maintained canonical `gz.msgs.LaserScan` schema through
 Prost: acquisition stamp, frame and sequence, acquisition world pose, horizontal
 angles/count and range limits, one zero-elevation vertical row, ranges and one
-zero intensity per ray. Positive infinity represents no return. It rejects
-malformed metadata, mismatched counts, invalid poses, nonfinite/out-of-domain
-ranges and unrepresentable timestamps. No epoch field or reflectance model is
+intensity per ray, zero without a return. Positive infinity represents no
+return. It rejects malformed metadata, mismatched counts, invalid poses,
+nonfinite/out-of-domain ranges, nonfinite intensities and unrepresentable
+timestamps. No epoch field or reflectance model is
 invented. Message admission remains bounded by the existing payload/queue limits.
 
 With ordinary subscriber policy, actual Zenoh matching and the explicit viewer

@@ -22,7 +22,10 @@ Queries neither step physics nor update a collision cache. Returns remain
 continuous; range resolution does not imply invented quantization. Hits below
 minimum clip to minimum. No hit through maximum is positive infinity. A
 canonical scan carries each hit collision's `<laser_retro>` as its intensity, or
-zero, without a reflectivity model.
+zero, without a reflectivity model. The value passes through unchanged, where
+native rendering limits it to 0 to 2000. A `<laser_retro>` on a visual has no
+effect. Where two collisions meet a beam at the same distance, the link loaded
+first answers.
 
 A loaded sensor installs its own PostStep/reset callbacks. An absent family owns
 no lidar callbacks, interests or scan buffers. Explicit empty transport/viewer

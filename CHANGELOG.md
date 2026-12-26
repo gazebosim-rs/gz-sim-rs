@@ -81,7 +81,8 @@ Changed:
 - Lidar range noise no longer needs a zero minimum range. Noisy ranges clip to
   the declared minimum and maximum.
 - Lidar scans carry intensities: the `<laser_retro>` of the collision each beam
-  meets, or zero. Native GPU lidar reads the element from visuals instead.
+  meets, or zero. The value is not limited to 0 to 2000 as in
+  native rendering, and the element has no effect on visuals.
   `LidarSample` gains `intensities`, and backends gain `cast_ray_hit`, which
   names the body and collision a ray meets.
 

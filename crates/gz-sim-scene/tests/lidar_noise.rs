@@ -217,8 +217,12 @@ fn noisy_ranges_clip_to_a_nonzero_minimum_and_far_hits_keep_their_draws() {
     // The walls are 4 m away or more, so only the clip can tell these apart.
     assert_eq!(noisy("0.5", 0.0), noisy("0", 0.0));
     assert_eq!(noisy("0.5", -20.0), [0.5; 3]);
-    // Closer than the minimum, as without noise.
-    assert_eq!(noisy("8", 0.0), [8.0; 3]);
+    // A hit in front of the minimum reads as one at the minimum, then takes noise.
+    let near = noisy("8", 1.0);
+    assert!(
+        near.iter().all(|range| (range - 9.0).abs() < 0.8),
+        "{near:?}"
+    );
 }
 
 #[test]
