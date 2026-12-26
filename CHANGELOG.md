@@ -80,6 +80,10 @@ Changed:
   denser scan. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
 - Lidar range noise no longer needs a zero minimum range. Noisy ranges clip to
   the declared minimum and maximum.
+- Lidar scans carry intensities: the `<laser_retro>` of the collision each beam
+  meets, or zero. Native GPU lidar reads the element from visuals instead.
+  `LidarSample` gains `intensities`, and backends gain `cast_ray_hit`, which
+  names the body and collision a ray meets.
 
 ## 2.2.0
 

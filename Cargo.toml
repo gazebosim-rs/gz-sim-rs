@@ -21,7 +21,7 @@ bevy_ecs = { version = "0.20.0", default-features = false, features = ["std", "m
 thiserror = "2.0.18"
 glam = "0.33.12"
 clap = { version = "4.6.7", features = ["derive"] }
-sdformat = { git = "https://github.com/gazebosim-rs/sdformat-rs", rev = "9d9c8bb1efedc13d0676bf3a078be3374218d1d5" }
+sdformat = { git = "https://github.com/gazebosim-rs/sdformat-rs", rev = "9b4925243349e20aac67b960bdbf12005c1b23f0" }
 # Patched copies ship under gz- names so consumers get them without [patch] (D38).
 rapier3d-f64 = { package = "gz-rapier3d-f64", path = "third_party/rapier3d-f64-0.36.1", version = "0.36.1", features = ["enhanced-determinism"] }
 prost-derive = { package = "gz-prost-derive", path = "third_party/prost-derive-0.14.4", version = "0.14.4" }

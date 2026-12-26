@@ -68,6 +68,8 @@ fn packet(metadata: &LidarPublication, sample: &LidarSample, sequence: u64) -> O
             range == f64::INFINITY
                 || range.is_finite() && (config.range_min..=config.range_max).contains(&range)
         })
+        || sample.intensities.len() != config.samples
+        || !sample.intensities.iter().all(|value| value.is_finite())
         || !pose
             .translation
             .into_iter()
@@ -108,7 +110,7 @@ fn packet(metadata: &LidarPublication, sample: &LidarSample, sequence: u64) -> O
         vertical_angle_step: 0.0,
         vertical_count: 1,
         ranges: sample.ranges.clone(),
-        intensities: vec![0.0; config.samples],
+        intensities: sample.intensities.clone(),
     })
 }
 

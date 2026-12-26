@@ -242,6 +242,7 @@ fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
     );
     let index = backend.ray_caster(usize::MAX).unwrap();
     let (mut hits, mut misses, mut own) = (0, 0, 0);
+    let (mut named, mut scenery) = (0, 0);
     for beam in 0..4000 {
         let id = ids[beam % ids.len()];
         let origin = if beam % 2 == 0 {
@@ -273,6 +274,29 @@ fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
                 expected,
                 "beam {beam} without {exclude:?}"
             );
+            let hit = backend
+                .cast_ray_hit(origin, direction, limit, exclude)
+                .unwrap();
+            let indexed = index
+                .cast_ray_hit(origin, direction, limit, exclude)
+                .unwrap();
+            assert_eq!(hit.map(|hit| hit.distance), expected.clone().unwrap());
+            assert_eq!(indexed.map(|hit| hit.distance), expected.clone().unwrap());
+            if let Some(hit) = hit.filter(|hit| hit.distance > 0.) {
+                assert_eq!(indexed, Some(hit));
+                assert_eq!(hit.part, 0);
+                // Only the named body can hold the closest hit.
+                if let Some(body) = hit.body {
+                    let past = backend
+                        .cast_ray(origin, direction, limit, Some(body))
+                        .unwrap();
+                    let behind = past.is_none_or(|past| past > hit.distance);
+                    assert!(behind || exclude.is_some(), "beam {beam}: {hit:?}");
+                    named += 1;
+                } else {
+                    scenery += 1;
+                }
+            }
             match expected.unwrap() {
                 Some(0.) => own += 1,
                 Some(_) => hits += 1,
@@ -283,6 +307,57 @@ fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
     assert!(
         hits > 1000 && misses > 100 && own > 1000,
         "{hits} {misses} {own}"
+    );
+    assert!(named > 500 && scenery > 100, "{named} {scenery}");
+}
+
+#[test]
+fn a_hit_names_the_part_of_a_turned_compound_link() {
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    let parts = [-2., 0., 2.].map(|x| gz_physics::CollisionSpec {
+        shape: Shape::Sphere { radius: 0.5 },
+        position: [x, 0., 0.],
+        orientation: [0., 0., 0., 1.],
+    });
+    // A quarter turn about Z puts the parts along world Y.
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let id = backend
+        .spawn_compound_link(
+            &parts,
+            BodySpec {
+                shape: parts[0].shape,
+                position: [5., 0., 0.],
+                velocity: [0.; 3],
+                mass: None,
+            },
+            RotationSpec {
+                orientation: [0., 0., half, half],
+                ..Default::default()
+            },
+            Inertia {
+                center: [0.; 3],
+                orientation: [0., 0., 0., 1.],
+                tensor: [1., 1., 1., 0., 0., 0.],
+            },
+            MaterialLinkMotion::Ordinary,
+            None,
+        )
+        .unwrap();
+    let index = backend.ray_caster(usize::MAX).unwrap();
+    for (y, part) in [(-2., 0), (0., 1), (2., 2)] {
+        let origin = [0., y, 0.];
+        for hit in [
+            backend.cast_ray_hit(origin, [1., 0., 0.], 10., None),
+            index.cast_ray_hit(origin, [1., 0., 0.], 10., None),
+        ] {
+            let hit = hit.unwrap().unwrap();
+            assert_eq!((hit.body, hit.part), (Some(id), part));
+            assert!((hit.distance - 4.5).abs() < 1e-12);
+        }
+    }
+    assert_eq!(
+        index.cast_ray_hit([0., 5., 0.], [1., 0., 0.], 10., None),
+        Ok(None)
     );
 }
 

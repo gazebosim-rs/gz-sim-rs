@@ -112,7 +112,7 @@ pub mod trajectory;
 pub use backend::{
     BodyId, BodyStateLookup, DynamicBackend, InitialPhysicsState, JointId, JointPositionServo,
     JointState, JointVelocityMotor, PhysicsBackend, PhysicsError, PhysicsReset,
-    PreparedPhysicsReset, RayCaster, RestoredPhysics, install, install_with_step,
+    PreparedPhysicsReset, RayCaster, RayHit, RestoredPhysics, install, install_with_step,
 };
 
 #[derive(Debug, Clone, Copy)]

@@ -13,6 +13,8 @@ mod finite_material;
 mod folded_material_support;
 #[path = "../hierarchy.rs"]
 mod hierarchy;
+#[path = "../lidar_intensity.rs"]
+mod lidar_intensity;
 #[path = "../lidar_noise.rs"]
 mod lidar_noise;
 #[path = "../local_friction.rs"]

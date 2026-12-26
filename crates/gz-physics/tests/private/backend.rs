@@ -398,6 +398,13 @@ fn default_ray_capability_refuses_without_validation_or_mutation() {
             capability: "ray queries"
         })
     );
+    assert_eq!(
+        backend.cast_ray_hit([f64::NAN; 3], [0.0; 3], f64::INFINITY, None),
+        Err(PhysicsError::Unsupported {
+            engine: "recorder",
+            capability: "ray hit queries"
+        })
+    );
     assert!(backend.steps.is_empty());
     assert_eq!(backend.resets, 0);
     assert!(!backend.fail);

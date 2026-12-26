@@ -1898,6 +1898,9 @@ fn build_model(
         sim.world_mut()
             .entity_mut(link_entity)
             .insert(LinkProperties(link.properties));
+        if let Some(retros) = lidar::LaserRetros::of(&link.collisions) {
+            sim.world_mut().entity_mut(link_entity).insert(retros);
+        }
         sim.world_mut().entity_mut(link_entity).insert(Velocity {
             linear: origin_velocity.to_array(),
             angular: velocity.angular,

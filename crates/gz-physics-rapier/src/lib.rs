@@ -962,6 +962,16 @@ impl DynamicBackend for RapierBackend {
         ray::cast(self, origin, direction, max_distance, exclude)
     }
 
+    fn cast_ray_hit(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        max_distance: f64,
+        exclude: Option<BodyId>,
+    ) -> Result<Option<gz_physics::RayHit>, PhysicsError> {
+        ray::cast_hit(self, origin, direction, max_distance, exclude)
+    }
+
     fn ray_caster(&self, rays: usize) -> Option<Box<dyn gz_physics::RayCaster + '_>> {
         ray::RayIndex::worthwhile(self, rays)
             .then(|| Box::new(ray::RayIndex::new(self)) as Box<dyn gz_physics::RayCaster + '_>)

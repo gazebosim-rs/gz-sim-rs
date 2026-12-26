@@ -5,6 +5,7 @@ use super::*;
 use gz_physics::RayCaster;
 use gz_sensors::lidar::{PlanarLidar, PlanarLidarConfig};
 use gz_sensors::{GaussianNoise, GaussianParameters, InvalidNoise, NoiseStream};
+use std::collections::HashMap;
 
 /// Planar lidars a world may load: two for each of [`MAX_DIFF_DRIVES`] robots.
 pub const MAX_PLANAR_LIDARS: usize = 2 * MAX_DIFF_DRIVES;
@@ -106,7 +107,35 @@ pub struct LidarSample {
     pub world_pose: WorldPose,
     /// Continuous metres, positive infinity for a ray with no return.
     pub ranges: Vec<f64>,
+    /// One per range: the `laser_retro` of the collision met, or zero.
+    pub intensities: Vec<f64>,
 }
+
+/// The `laser_retro` of each of a link's collisions, on links that declare one.
+#[derive(Component, Debug, Clone)]
+pub(super) struct LaserRetros(Box<[f64]>);
+
+impl LaserRetros {
+    pub(super) fn of(collisions: &[sdformat::Collision]) -> Option<Self> {
+        let declared = |collision: &sdformat::Collision| collision.laser_retro;
+        collisions
+            .iter()
+            .any(|collision| declared(collision).is_some())
+            .then(|| {
+                Self(
+                    collisions
+                        .iter()
+                        .map(|c| declared(c).unwrap_or(0.0))
+                        .collect(),
+                )
+            })
+    }
+}
+
+type Retros<'a> = HashMap<BodyId, &'a [f64]>;
+
+/// Ranges and intensities, one of each per beam.
+type Scan = (Vec<f64>, Vec<f64>);
 
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct LidarPublication {
@@ -354,7 +383,7 @@ struct Due<'a> {
     pose: WorldPose,
     sensor: Mut<'a, Lidar>,
     excluded: Option<BodyId>,
-    scan: Result<Vec<f64>, String>,
+    scan: Result<Scan, String>,
 }
 
 impl Due<'_> {
@@ -362,7 +391,8 @@ impl Due<'_> {
         &mut self,
         backend: &PhysicsBackend,
         rays: Option<&dyn RayCaster>,
-    ) -> Result<Vec<f64>, String> {
+        retros: &Retros,
+    ) -> Result<Scan, String> {
         let rotation = DQuat::from_array(self.pose.rotation);
         let origin = self.pose.translation;
         let Lidar { model, noise, .. } = &mut *self.sensor;
@@ -372,15 +402,28 @@ impl Due<'_> {
             .iter()
             .map(|direction| {
                 let direction = (rotation * DVec3::from_array(*direction)).to_array();
-                let hit = match rays {
-                    Some(rays) => rays.cast_ray(origin, direction, reach, self.excluded),
-                    None => backend.cast_ray(origin, direction, reach, self.excluded),
-                }
-                .map_err(|error| error.to_string())?;
-                match noise.as_mut() {
-                    Some(noise) => noise.range(hit, near, reach),
-                    None => model.range(hit).map_err(|error| error.to_string()),
-                }
+                let (hit, intensity) = if retros.is_empty() {
+                    let hit = match rays {
+                        Some(rays) => rays.cast_ray(origin, direction, reach, self.excluded),
+                        None => backend.cast_ray(origin, direction, reach, self.excluded),
+                    };
+                    (hit.map_err(|error| error.to_string())?, 0.0)
+                } else {
+                    let hit = match rays {
+                        Some(rays) => rays.cast_ray_hit(origin, direction, reach, self.excluded),
+                        None => backend.cast_ray_hit(origin, direction, reach, self.excluded),
+                    }
+                    .map_err(|error| error.to_string())?;
+                    let retro = hit
+                        .and_then(|hit| retros.get(&hit.body?)?.get(hit.part))
+                        .copied();
+                    (hit.map(|hit| hit.distance), retro.unwrap_or(0.0))
+                };
+                let range = match noise.as_mut() {
+                    Some(noise) => noise.range(hit, near, reach)?,
+                    None => model.range(hit).map_err(|error| error.to_string())?,
+                };
+                Ok((range, intensity))
             })
             .collect()
     }
@@ -391,7 +434,7 @@ fn sample(
     backend: Res<PhysicsBackend>,
     fault: Res<StepFault>,
     identities: EntityLookup,
-    bodies: Query<&BodyHandle>,
+    (bodies, links): (Query<&BodyHandle>, Query<(&BodyHandle, &LaserRetros)>),
     mut sensors: Query<(Entity, &EntityId, &WorldPose, &mut Lidar)>,
     mut commands: Commands,
 ) {
@@ -424,7 +467,7 @@ fn sample(
         })();
         let (excluded, scan) = match excluded {
             Ok(None) => continue,
-            Ok(Some(excluded)) => (excluded, Ok(Vec::new())),
+            Ok(Some(excluded)) => (excluded, Ok(Scan::default())),
             Err(message) => (None, Err(message)),
         };
         let failed = scan.is_err();
@@ -449,16 +492,21 @@ fn sample(
         .sum();
     let rays = backend.ray_caster(count);
     let rays = rays.as_deref();
+    let retros: Retros = links
+        .iter()
+        .map(|(body, retros)| (body.id(), &*retros.0))
+        .collect();
+    let retros = &retros;
     if ready > 1 && count >= PARALLEL_RAYS {
         let backend = &*backend;
         bevy_tasks::ComputeTaskPool::get_or_init(bevy_tasks::TaskPool::new).scope(|scope| {
             for due in &mut due[..ready] {
-                scope.spawn(async move { due.scan = due.cast(backend, rays) });
+                scope.spawn(async move { due.scan = due.cast(backend, rays, retros) });
             }
         });
     } else {
         for due in &mut due[..ready] {
-            due.scan = due.cast(&backend, rays);
+            due.scan = due.cast(&backend, rays, retros);
         }
     }
     // Sensors stay in query order, so the reported fault does not depend on
@@ -468,12 +516,13 @@ fn sample(
     } in due
     {
         match scan {
-            Ok(ranges) => {
+            Ok((ranges, intensities)) => {
                 commands.entity(entity).insert(LidarSample {
                     time: time.sim_time,
                     epoch: time.epoch,
                     world_pose: pose,
                     ranges,
+                    intensities,
                 });
             }
             Err(message) => {

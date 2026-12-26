@@ -21,7 +21,8 @@ rigid body, and includes admitted primitive and mesh collision geometry.
 Queries neither step physics nor update a collision cache. Returns remain
 continuous; range resolution does not imply invented quantization. Hits below
 minimum clip to minimum. No hit through maximum is positive infinity. A
-canonical scan carries ideal zero intensities, without a reflectivity claim.
+canonical scan carries each hit collision's `<laser_retro>` as its intensity, or
+zero, without a reflectivity model.
 
 A loaded sensor installs its own PostStep/reset callbacks. An absent family owns
 no lidar callbacks, interests or scan buffers. Explicit empty transport/viewer

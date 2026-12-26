@@ -88,6 +88,11 @@ fn validate_model(
                 "collision density",
             )?;
             require(
+                collision.laser_retro.is_none_or(f64::is_finite),
+                name,
+                "collision laser intensity",
+            )?;
+            require(
                 !matches!(collision.geometry, sdformat::Geometry::Empty),
                 name,
                 "collision geometry",

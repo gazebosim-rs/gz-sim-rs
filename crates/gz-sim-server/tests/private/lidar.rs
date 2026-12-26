@@ -48,6 +48,7 @@ fn sample() -> LidarSample {
             rotation: [0.0, 0.0, s, s],
         },
         ranges: vec![0.1, 4.25, f64::INFINITY],
+        intensities: vec![45.0, 205.0, 0.0],
     }
 }
 
@@ -105,7 +106,7 @@ fn canonical_packet_preserves_acquisition_pose_frame_units_infinity_and_sequence
         (0.0, 0.0, 0.0, 1)
     );
     assert_eq!(message.ranges, sample.ranges);
-    assert_eq!(message.intensities, [0.0; 3]);
+    assert_eq!(message.intensities, sample.intensities);
     assert_eq!(
         LaserScan::decode(message.encode_to_vec().as_slice()).unwrap(),
         message
@@ -115,6 +116,7 @@ fn canonical_packet_preserves_acquisition_pose_frame_units_infinity_and_sequence
     maximum.angle_step = (maximum.config.angle_max - maximum.config.angle_min) / 127.0;
     let mut full = sample;
     full.ranges = vec![f64::INFINITY; 128];
+    full.intensities = vec![0.0; 128];
     assert_eq!(packet(&maximum, &full, 0).unwrap().ranges.len(), 128);
 }
 
@@ -152,6 +154,13 @@ fn invalid_metadata_samples_and_timestamps_cannot_become_wire_packets() {
         vec![1.0, f64::NEG_INFINITY, 1.0],
     ] {
         assert!(packet(&base, &LidarSample { ranges, ..sample() }, 0).is_none());
+    }
+    for intensities in [vec![0.0; 2], vec![0.0, f64::NAN, 0.0]] {
+        let sample = LidarSample {
+            intensities,
+            ..sample()
+        };
+        assert!(packet(&base, &sample, 0).is_none());
     }
     for (translation, rotation) in [
         ([f64::NAN, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]),

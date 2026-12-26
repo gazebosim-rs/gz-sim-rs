@@ -271,6 +271,24 @@ fn explicit_density_guard_refuses_invalid_constructed_values() {
 }
 
 #[test]
+fn collision_laser_intensity_must_be_finite() {
+    for (retro, admitted) in [
+        (Some(0.0), true),
+        (Some(-1.0), true),
+        (Some(f64::NAN), false),
+        (Some(f64::INFINITY), false),
+    ] {
+        let mut value = world();
+        value.models[0].links[0].collisions[0].laser_retro = retro;
+        if admitted {
+            validate(&value, false, false).unwrap();
+        } else {
+            failure(&value, "collision laser intensity");
+        }
+    }
+}
+
+#[test]
 fn finite_wind_requires_air_speed_admission_and_never_bypasses_nonfinite_refusal() {
     for wind in [[1.0, -2.0, 0.5], [-0.0, 1.0, -0.0]] {
         let mut value = world();

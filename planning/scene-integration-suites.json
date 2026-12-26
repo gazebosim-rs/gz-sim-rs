@@ -133,6 +133,7 @@
       "crates/gz-sim-scene/tests/finite_material.rs",
       "crates/gz-sim-scene/tests/folded_material_support.rs",
       "crates/gz-sim-scene/tests/hierarchy.rs",
+      "crates/gz-sim-scene/tests/lidar_intensity.rs",
       "crates/gz-sim-scene/tests/lidar_noise.rs",
       "crates/gz-sim-scene/tests/local_friction.rs",
       "crates/gz-sim-scene/tests/magnetometer_noise.rs",
