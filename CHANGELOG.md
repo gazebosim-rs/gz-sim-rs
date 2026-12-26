@@ -78,6 +78,8 @@ Changed:
   step share an index of the collision poses and run in parallel, with the same
   ranges as before. The web viewer draws at most 128 evenly spaced beams of a
   denser scan. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
+- Lidar range noise no longer needs a zero minimum range. Noisy ranges clip to
+  the declared minimum and maximum.
 
 ## 2.2.0
 

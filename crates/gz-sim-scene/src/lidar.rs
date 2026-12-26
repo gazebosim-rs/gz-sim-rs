@@ -66,7 +66,7 @@ impl LidarNoise {
         })))
     }
 
-    fn range(&mut self, hit: Option<f64>, maximum: f64) -> Result<f64, String> {
+    fn range(&mut self, hit: Option<f64>, minimum: f64, maximum: f64) -> Result<f64, String> {
         let Some(hit) = hit else {
             return Ok(f64::INFINITY);
         };
@@ -79,7 +79,7 @@ impl LidarNoise {
             .channel
             .apply(hit, 0.0, &mut self.stream)
             .map_err(|error| error.to_string())?;
-        Ok(noisy.clamp(0.0, maximum))
+        Ok(noisy.clamp(minimum, maximum))
     }
 
     fn reset(&mut self) {
@@ -220,11 +220,6 @@ pub(super) fn spawn(
             && config.visibility_mask == u32::MAX,
         &name,
         "lidar resolution, noise or visibility mask",
-    )?;
-    require(
-        config.noise.kind == sdformat::NoiseKind::None || config.range_min == 0.0,
-        &name,
-        "Gaussian CPU lidar requires zero minimum range",
     )?;
     let ray_model = PlanarLidar::new(PlanarLidarConfig {
         samples: config.horizontal.samples as usize,
@@ -371,7 +366,7 @@ impl Due<'_> {
         let rotation = DQuat::from_array(self.pose.rotation);
         let origin = self.pose.translation;
         let Lidar { model, noise, .. } = &mut *self.sensor;
-        let reach = model.config().range_max;
+        let (near, reach) = (model.config().range_min, model.config().range_max);
         model
             .directions()
             .iter()
@@ -383,7 +378,7 @@ impl Due<'_> {
                 }
                 .map_err(|error| error.to_string())?;
                 match noise.as_mut() {
-                    Some(noise) => noise.range(hit, reach),
+                    Some(noise) => noise.range(hit, near, reach),
                     None => model.range(hit).map_err(|error| error.to_string()),
                 }
             })
