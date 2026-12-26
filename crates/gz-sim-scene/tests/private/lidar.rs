@@ -79,13 +79,13 @@ fn cpu_noise_activation_hidden_parameters_and_nonfinite_output_are_fail_closed()
     )
     .unwrap()
     .unwrap();
-    assert_eq!(noise.range(None, f64::MAX).unwrap(), f64::INFINITY);
+    assert_eq!(noise.range(None, 0.0, f64::MAX).unwrap(), f64::INFINITY);
     assert!(
-        noise.range(Some(f64::MAX), f64::MAX).is_err(),
+        noise.range(Some(f64::MAX), 0.0, f64::MAX).is_err(),
         "overflow must not clip to a finite maximum"
     );
     for invalid in [f64::NAN, f64::INFINITY, -1.0, 11.0] {
-        assert!(noise.range(Some(invalid), 10.0).is_err());
+        assert!(noise.range(Some(invalid), 0.0, 10.0).is_err());
     }
 }
 

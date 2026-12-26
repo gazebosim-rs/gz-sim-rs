@@ -178,6 +178,20 @@ finally:
 SCENE_BASELINE_MANIFEST = '[package]\nname = "gz-sim-scene"\nversion.workspace = true\nedition.workspace = true\nrust-version.workspace = true\nlicense.workspace = true\n\n[features]\ngpu-batch = ["dep:gz-physics-gpu", "gz-physics-gpu/native-handoff"]\n\n[dependencies]\nserde = { version = "=1.0.229", features = ["derive"] }\nsha2 = "=0.10.9"\ngz-physics-gpu = { path = "../gz-physics-gpu", optional = true }\ngz-physics-xpbd = { path = "../gz-physics-xpbd", features = ["prescribed-translation"] }\nroxmltree = "=0.20.0"\nquick-xml = "=0.38.3"\npetgraph.workspace = true\nbevy_ecs.workspace = true\nbevy_tasks = { version = "=0.20.0", default-features = false, features = ["multi_threaded"] }\nglam.workspace = true\nparry3d-f64 = "=0.31.1"\nthiserror.workspace = true\nsdformat.workspace = true\ngz-sim-core = { path = "../gz-sim-core" }\ngz-physics = { path = "../gz-physics" }\ngz-physics-multifidelity = { path = "../gz-physics-multifidelity" }\ngz-physics-rapier = { path = "../gz-physics-rapier" }\ngz-physics-tpe = { path = "../gz-physics-tpe" }\ngz-sensors = { path = "../gz-sensors" }\ngz-assets = { path = "../gz-assets" }\n\n[dev-dependencies]\n# Walking regressions compare full native snapshots and ground impulses after reset.\ngz-physics-multifidelity = { path = "../gz-physics-multifidelity", features = ["partition-checkpoint"] }\nrapier3d-f64.workspace = true\ngz-fuel-tools.workspace = true\ntempfile = "=3.25.0"\nserde_json = "=1.0.149"\n\n[target.\'cfg(target_os = "linux")\'.dev-dependencies]\nrustix = { version = "=1.1.5", features = ["time"] }\n\n[lints]\nworkspace = true\n\n[[example]]\nname = "gpu_sdf_batch"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_placement_cost"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_placement_crossover"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_automatic_placement"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "native_gpu_handoff"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "native_support_handoff"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "native_staging_scene"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_sdf_tool"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_gripper_population"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_shelf_transfer"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_box_flight"\nrequired-features = ["gpu-batch"]\n'
 
 
+# Dependencies moved since v2.6.0: (current bytes, release bytes).
+DEPENDENCIES_SINCE_RELEASE = (
+    (b'9b4925243349e20aac67b960bdbf12005c1b23f0', b'9d9c8bb1efedc13d0676bf3a078be3374218d1d5'),
+)
+
+
+def release_input(name):
+    """The v2.6.0 workspace file, rebuilt from the current one."""
+    body = (ROOT/name).read_bytes()
+    for current, released in DEPENDENCIES_SINCE_RELEASE:
+        body = body.replace(current, released)
+    return body
+
+
 class VerificationCacheTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -273,14 +287,16 @@ class VerificationCacheTests(unittest.TestCase):
         # new gz-assets -> zip dependency changes the lock, so its actual bytes
         # must retain that distinct 2.1.0 storage identity through the patch release.
         import tomllib
-        with patch.object(verify, 'ROOT', ROOT):
-            manifest = ROOT/'Cargo.toml'
-            original = manifest.read_bytes()
+        with patch.object(verify, 'ROOT', self.root):
+            manifest = self.root/'Cargo.toml'
+            original = release_input('Cargo.toml')
+            manifest.write_bytes(original)
             self.assertEqual(verify.compiler_input_digest(manifest), verify.WORKSPACE_2_0_CACHE_MANIFEST_SHA256)
             self.assertNotEqual(hashlib.sha256(original).hexdigest(), verify.WORKSPACE_2_0_CACHE_MANIFEST_SHA256)
             self.assertEqual(manifest.read_bytes(), original)
-            locked = ROOT/'Cargo.lock'
-            original = locked.read_bytes()
+            locked = self.root/'Cargo.lock'
+            original = release_input('Cargo.lock')
+            locked.write_bytes(original)
             assets = [row for row in tomllib.loads(original.decode())['package'] if row['name'] == 'gz-assets']
             self.assertEqual(len(assets), 1)
             self.assertIn('zip', assets[0]['dependencies'])
@@ -295,10 +311,10 @@ class VerificationCacheTests(unittest.TestCase):
             self.assertNotEqual(hashlib.sha256(original).hexdigest(), verify.WORKSPACE_2_0_CACHE_LOCK_SHA256)
             self.assertEqual(locked.read_bytes(), original)
         # Preserve FW12's exact 2.1.1 cache inputs alongside the 2.3 projection.
-        walking_manifest = (ROOT/'Cargo.toml').read_bytes().replace(
+        walking_manifest = release_input('Cargo.toml').replace(
             b'[workspace.package]\nversion = "2.6.0"\n',
             b'[workspace.package]\nversion = "2.1.1"\n', 1)
-        walking_blocks = (ROOT/'Cargo.lock').read_bytes().split(b'\n[[package]]\n')
+        walking_blocks = release_input('Cargo.lock').split(b'\n[[package]]\n')
         for i, block in enumerate(walking_blocks[1:], 1):
             if tomllib.loads(block.decode())['name'] in verify.WORKSPACE_CACHE_OWNED_NAMES:
                 walking_blocks[i] = block.replace(b'version = "2.6.0"\n', b'version = "2.1.1"\n', 1)
@@ -400,14 +416,16 @@ class VerificationCacheTests(unittest.TestCase):
         self.assertEqual(len(verify.WAREHOUSE_RELEASE_CACHE_INPUTS), 8)
         with patch.object(verify, 'ROOT', self.root):
             for name, storage_digest in expected.items():
-                original = (ROOT/name).read_bytes()
+                original = release_input(name)
                 self.assertEqual(verify.WAREHOUSE_RELEASE_CACHE_INPUTS[
                     (name, hashlib.sha256(original).hexdigest())], storage_digest)
                 path = self.root/name
                 path.write_bytes(original)
                 self.assertEqual(verify.compiler_input_digest(path), storage_digest)
                 self.assertEqual(path.read_bytes(), original)
-                mutations = [original+b'\n# changed input\n',
+                # The current file moves a dependency, so it must not reuse this storage.
+                mutations = [(ROOT/name).read_bytes(),
+                             original+b'\n# changed input\n',
                              original.replace(b'2.6.0', b'2.6.1', 1)]
                 if name == 'Cargo.toml':
                     mutations.append(original.replace(b'version = "1.8.0"', b'version = "1.8.1"', 1))

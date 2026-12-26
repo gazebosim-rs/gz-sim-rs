@@ -36,6 +36,7 @@ fn compare(
 ) -> Option<f64> {
     let ray = Ray::new(origin.into(), dir.into());
     let mut expected: Option<f64> = None;
+    let mut owner = None;
     for (id, (handle, ..)) in &backend.bodies {
         if Some(*id) == exclude {
             continue;
@@ -49,13 +50,24 @@ fn compare(
             let collider = &backend.world.colliders[*collider];
             let p = pose * collider.position_wrt_parent().unwrap();
             if let Some(hit) = collider.shape().cast_ray(&p, &ray, limit, true) {
-                expected = Some(expected.map_or(hit, |other| other.min(hit)));
+                // IDs ascend, so the lowest keeps a tie.
+                if expected.is_none_or(|other| hit < other) {
+                    expected = Some(hit);
+                    owner = Some(*id);
+                }
             }
         }
     }
     let actual = backend.cast_ray(origin, dir, limit, exclude).unwrap();
     assert_eq!(actual, expected, "origin {origin:?}, dir {dir:?}");
     let indexed = backend.ray_caster(usize::MAX).unwrap();
+    for hit in [
+        backend.cast_ray_hit(origin, dir, limit, exclude),
+        indexed.cast_ray_hit(origin, dir, limit, exclude),
+    ] {
+        let hit = hit.unwrap().map(|hit| (hit.distance, hit.body));
+        assert_eq!(hit, expected.map(|distance| (distance, owner)));
+    }
     let indexed = indexed.cast_ray(origin, dir, limit, exclude).unwrap();
     assert_eq!(indexed, expected, "indexed origin {origin:?}, dir {dir:?}");
     actual

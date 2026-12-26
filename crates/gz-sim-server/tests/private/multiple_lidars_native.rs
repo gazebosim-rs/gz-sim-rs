@@ -249,6 +249,12 @@ fn actual_native_multiple_lidars_keep_all_30_scans_and_headers_byte_exact() {
                 epoch: 0,
                 world_pose: recorded_pose(output.world_pose),
                 ranges: output.ranges.iter().copied().map(range).collect(),
+                intensities: output
+                    .intensities
+                    .iter()
+                    .copied()
+                    .map(f64::from_bits)
+                    .collect(),
             };
             let message = packet(&metadata[index], &sample, output.sequence)
                 .expect("actual captured finite-or-positive-infinite scan is encodable");

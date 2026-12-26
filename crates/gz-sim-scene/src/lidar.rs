@@ -5,6 +5,7 @@ use super::*;
 use gz_physics::RayCaster;
 use gz_sensors::lidar::{PlanarLidar, PlanarLidarConfig};
 use gz_sensors::{GaussianNoise, GaussianParameters, InvalidNoise, NoiseStream};
+use std::collections::HashMap;
 
 /// Planar lidars a world may load: two for each of [`MAX_DIFF_DRIVES`] robots.
 pub const MAX_PLANAR_LIDARS: usize = 2 * MAX_DIFF_DRIVES;
@@ -66,20 +67,22 @@ impl LidarNoise {
         })))
     }
 
-    fn range(&mut self, hit: Option<f64>, maximum: f64) -> Result<f64, String> {
+    fn range(&mut self, hit: Option<f64>, minimum: f64, maximum: f64) -> Result<f64, String> {
         let Some(hit) = hit else {
             return Ok(f64::INFINITY);
         };
         if !hit.is_finite() || hit < 0.0 || hit > maximum {
             return Err("invalid raw CPU-lidar hit".into());
         }
+        // Rays start at the sensor, so clip a hit in front of the minimum first.
+        let hit = hit.max(minimum);
         // Native finite beams consume this one stream in index order, dt=0.
         // GaussianNoise rejects nonfinite output BEFORE any clipping can hide it.
         let noisy = self
             .channel
             .apply(hit, 0.0, &mut self.stream)
             .map_err(|error| error.to_string())?;
-        Ok(noisy.clamp(0.0, maximum))
+        Ok(noisy.clamp(minimum, maximum))
     }
 
     fn reset(&mut self) {
@@ -106,7 +109,27 @@ pub struct LidarSample {
     pub world_pose: WorldPose,
     /// Continuous metres, positive infinity for a ray with no return.
     pub ranges: Vec<f64>,
+    /// One per range: the `laser_retro` of the collision met, or zero.
+    pub intensities: Vec<f64>,
 }
+
+/// The `laser_retro` of each of a link's collisions, on links with a nonzero one.
+#[derive(Component, Debug, Clone)]
+pub(super) struct LaserRetros(Box<[f64]>);
+
+impl LaserRetros {
+    pub(super) fn of(collisions: &[sdformat::Collision]) -> Option<Self> {
+        let retros = collisions.iter().map(|c| c.laser_retro.unwrap_or(0.0));
+        let retros: Box<[f64]> = retros.collect();
+        let declared = retros.iter().any(|&retro| retro != 0.0);
+        declared.then_some(Self(retros))
+    }
+}
+
+type Retros<'a> = HashMap<BodyId, &'a [f64]>;
+
+/// Ranges and intensities, one of each per beam.
+type Scan = (Vec<f64>, Vec<f64>);
 
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct LidarPublication {
@@ -220,11 +243,6 @@ pub(super) fn spawn(
             && config.visibility_mask == u32::MAX,
         &name,
         "lidar resolution, noise or visibility mask",
-    )?;
-    require(
-        config.noise.kind == sdformat::NoiseKind::None || config.range_min == 0.0,
-        &name,
-        "Gaussian CPU lidar requires zero minimum range",
     )?;
     let ray_model = PlanarLidar::new(PlanarLidarConfig {
         samples: config.horizontal.samples as usize,
@@ -359,7 +377,7 @@ struct Due<'a> {
     pose: WorldPose,
     sensor: Mut<'a, Lidar>,
     excluded: Option<BodyId>,
-    scan: Result<Vec<f64>, String>,
+    scan: Result<Scan, String>,
 }
 
 impl Due<'_> {
@@ -367,25 +385,39 @@ impl Due<'_> {
         &mut self,
         backend: &PhysicsBackend,
         rays: Option<&dyn RayCaster>,
-    ) -> Result<Vec<f64>, String> {
+        retros: &Retros,
+    ) -> Result<Scan, String> {
         let rotation = DQuat::from_array(self.pose.rotation);
         let origin = self.pose.translation;
         let Lidar { model, noise, .. } = &mut *self.sensor;
-        let reach = model.config().range_max;
+        let (near, reach) = (model.config().range_min, model.config().range_max);
         model
             .directions()
             .iter()
             .map(|direction| {
                 let direction = (rotation * DVec3::from_array(*direction)).to_array();
-                let hit = match rays {
-                    Some(rays) => rays.cast_ray(origin, direction, reach, self.excluded),
-                    None => backend.cast_ray(origin, direction, reach, self.excluded),
-                }
-                .map_err(|error| error.to_string())?;
-                match noise.as_mut() {
-                    Some(noise) => noise.range(hit, reach),
-                    None => model.range(hit).map_err(|error| error.to_string()),
-                }
+                let (hit, intensity) = if retros.is_empty() {
+                    let hit = match rays {
+                        Some(rays) => rays.cast_ray(origin, direction, reach, self.excluded),
+                        None => backend.cast_ray(origin, direction, reach, self.excluded),
+                    };
+                    (hit.map_err(|error| error.to_string())?, 0.0)
+                } else {
+                    let hit = match rays {
+                        Some(rays) => rays.cast_ray_hit(origin, direction, reach, self.excluded),
+                        None => backend.cast_ray_hit(origin, direction, reach, self.excluded),
+                    }
+                    .map_err(|error| error.to_string())?;
+                    let retro = hit
+                        .and_then(|hit| retros.get(&hit.body?)?.get(hit.part))
+                        .copied();
+                    (hit.map(|hit| hit.distance), retro.unwrap_or(0.0))
+                };
+                let range = match noise.as_mut() {
+                    Some(noise) => noise.range(hit, near, reach)?,
+                    None => model.range(hit).map_err(|error| error.to_string())?,
+                };
+                Ok((range, intensity))
             })
             .collect()
     }
@@ -396,7 +428,7 @@ fn sample(
     backend: Res<PhysicsBackend>,
     fault: Res<StepFault>,
     identities: EntityLookup,
-    bodies: Query<&BodyHandle>,
+    (bodies, links): (Query<&BodyHandle>, Query<(&BodyHandle, &LaserRetros)>),
     mut sensors: Query<(Entity, &EntityId, &WorldPose, &mut Lidar)>,
     mut commands: Commands,
 ) {
@@ -429,7 +461,7 @@ fn sample(
         })();
         let (excluded, scan) = match excluded {
             Ok(None) => continue,
-            Ok(Some(excluded)) => (excluded, Ok(Vec::new())),
+            Ok(Some(excluded)) => (excluded, Ok(Scan::default())),
             Err(message) => (None, Err(message)),
         };
         let failed = scan.is_err();
@@ -454,16 +486,21 @@ fn sample(
         .sum();
     let rays = backend.ray_caster(count);
     let rays = rays.as_deref();
+    let retros: Retros = links
+        .iter()
+        .map(|(body, retros)| (body.id(), &*retros.0))
+        .collect();
+    let retros = &retros;
     if ready > 1 && count >= PARALLEL_RAYS {
         let backend = &*backend;
         bevy_tasks::ComputeTaskPool::get_or_init(bevy_tasks::TaskPool::new).scope(|scope| {
             for due in &mut due[..ready] {
-                scope.spawn(async move { due.scan = due.cast(backend, rays) });
+                scope.spawn(async move { due.scan = due.cast(backend, rays, retros) });
             }
         });
     } else {
         for due in &mut due[..ready] {
-            due.scan = due.cast(&backend, rays);
+            due.scan = due.cast(&backend, rays, retros);
         }
     }
     // Sensors stay in query order, so the reported fault does not depend on
@@ -473,12 +510,13 @@ fn sample(
     } in due
     {
         match scan {
-            Ok(ranges) => {
+            Ok((ranges, intensities)) => {
                 commands.entity(entity).insert(LidarSample {
                     time: time.sim_time,
                     epoch: time.epoch,
                     world_pose: pose,
                     ranges,
+                    intensities,
                 });
             }
             Err(message) => {

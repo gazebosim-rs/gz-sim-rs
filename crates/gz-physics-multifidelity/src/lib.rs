@@ -2384,6 +2384,18 @@ impl DynamicBackend for MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    fn cast_ray_hit(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        max_distance: f64,
+        exclude: Option<BodyId>,
+    ) -> Result<Option<gz_physics::RayHit>, PhysicsError> {
+        self.solver
+            .cast_ray_hit(origin, direction, max_distance, exclude)
+            .map_err(engine_error)
+    }
+
     fn ray_caster(&self, rays: usize) -> Option<Box<dyn gz_physics::RayCaster + '_>> {
         self.solver.ray_caster(rays)
     }

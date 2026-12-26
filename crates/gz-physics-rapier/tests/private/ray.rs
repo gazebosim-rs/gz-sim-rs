@@ -242,6 +242,7 @@ fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
     );
     let index = backend.ray_caster(usize::MAX).unwrap();
     let (mut hits, mut misses, mut own) = (0, 0, 0);
+    let (mut named, mut scenery) = (0, 0);
     for beam in 0..4000 {
         let id = ids[beam % ids.len()];
         let origin = if beam % 2 == 0 {
@@ -273,6 +274,29 @@ fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
                 expected,
                 "beam {beam} without {exclude:?}"
             );
+            let hit = backend
+                .cast_ray_hit(origin, direction, limit, exclude)
+                .unwrap();
+            let indexed = index
+                .cast_ray_hit(origin, direction, limit, exclude)
+                .unwrap();
+            assert_eq!(hit.map(|hit| hit.distance), expected.clone().unwrap());
+            assert_eq!(indexed.map(|hit| hit.distance), expected.clone().unwrap());
+            if let Some(hit) = hit.filter(|hit| hit.distance > 0.) {
+                assert_eq!(indexed, Some(hit));
+                assert_eq!(hit.part, 0);
+                // Only the named body can hold the closest hit.
+                if let Some(body) = hit.body {
+                    let past = backend
+                        .cast_ray(origin, direction, limit, Some(body))
+                        .unwrap();
+                    let behind = past.is_none_or(|past| past > hit.distance);
+                    assert!(behind || exclude.is_some(), "beam {beam}: {hit:?}");
+                    named += 1;
+                } else {
+                    scenery += 1;
+                }
+            }
             match expected.unwrap() {
                 Some(0.) => own += 1,
                 Some(_) => hits += 1,
@@ -283,6 +307,57 @@ fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
     assert!(
         hits > 1000 && misses > 100 && own > 1000,
         "{hits} {misses} {own}"
+    );
+    assert!(named > 500 && scenery > 100, "{named} {scenery}");
+}
+
+#[test]
+fn a_hit_names_the_part_of_a_turned_compound_link() {
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    let parts = [-2., 0., 2.].map(|x| gz_physics::CollisionSpec {
+        shape: Shape::Sphere { radius: 0.5 },
+        position: [x, 0., 0.],
+        orientation: [0., 0., 0., 1.],
+    });
+    // A quarter turn about Z puts the parts along world Y.
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let id = backend
+        .spawn_compound_link(
+            &parts,
+            BodySpec {
+                shape: parts[0].shape,
+                position: [5., 0., 0.],
+                velocity: [0.; 3],
+                mass: None,
+            },
+            RotationSpec {
+                orientation: [0., 0., half, half],
+                ..Default::default()
+            },
+            Inertia {
+                center: [0.; 3],
+                orientation: [0., 0., 0., 1.],
+                tensor: [1., 1., 1., 0., 0., 0.],
+            },
+            MaterialLinkMotion::Ordinary,
+            None,
+        )
+        .unwrap();
+    let index = backend.ray_caster(usize::MAX).unwrap();
+    for (y, part) in [(-2., 0), (0., 1), (2., 2)] {
+        let origin = [0., y, 0.];
+        for hit in [
+            backend.cast_ray_hit(origin, [1., 0., 0.], 10., None),
+            index.cast_ray_hit(origin, [1., 0., 0.], 10., None),
+        ] {
+            let hit = hit.unwrap().unwrap();
+            assert_eq!((hit.body, hit.part), (Some(id), part));
+            assert!((hit.distance - 4.5).abs() < 1e-12);
+        }
+    }
+    assert_eq!(
+        index.cast_ray_hit([0., 5., 0.], [1., 0., 0.], 10., None),
+        Ok(None)
     );
 }
 
@@ -416,4 +491,70 @@ fn indexed_rays_keep_the_grazing_hits_that_rounding_gives_long_beams() {
             }
         }
     }
+}
+
+#[test]
+fn equal_distances_name_the_lowest_body_and_part_on_every_path() {
+    let part = |y: f64| gz_physics::CollisionSpec {
+        shape: Shape::Box {
+            half_extents: [0.5, 1., 0.5],
+        },
+        position: [0., y, 0.],
+        orientation: [0., 0., 0., 1.],
+    };
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    let mut link = |parts: &[gz_physics::CollisionSpec], position| {
+        let body = BodySpec {
+            shape: parts[0].shape,
+            position,
+            velocity: [0.; 3],
+            mass: None,
+        };
+        let inertia = Inertia {
+            center: [0.; 3],
+            orientation: [0., 0., 0., 1.],
+            tensor: [1., 1., 1., 0., 0., 0.],
+        };
+        let motion = MaterialLinkMotion::Ordinary;
+        backend
+            .spawn_compound_link(parts, body, Default::default(), inertia, motion, None)
+            .unwrap()
+    };
+    // Twelve links share each front face, and the parts of each overlap.
+    let groups = [0., 10., 20., 30.].map(|y| {
+        let ids = [(); 12].map(|()| link(&[part(-0.25), part(0.25), part(0.)], [5., y, 0.]));
+        (y, ids)
+    });
+    let check = |backend: &RapierBackend, skip: usize| {
+        let index = backend.ray_caster(usize::MAX).unwrap();
+        for (y, ids) in &groups {
+            // From outside, and from inside every solid at once.
+            for (x, distance) in [(0., 4.5), (5., 0.)] {
+                for (exclude, body) in [(None, ids[skip]), (Some(ids[skip]), ids[skip + 1])] {
+                    let expected = Ok(Some(RayHit {
+                        distance,
+                        body: Some(body),
+                        part: 0,
+                    }));
+                    let (origin, along) = ([x, *y, 0.], [1., 0., 0.]);
+                    assert_eq!(backend.cast_ray_hit(origin, along, 9., exclude), expected);
+                    assert_eq!(index.cast_ray_hit(origin, along, 9., exclude), expected);
+                }
+            }
+        }
+    };
+    check(&backend, 0);
+    for (_, ids) in &groups {
+        assert!(backend.remove(ids[0]));
+    }
+    check(&backend, 1);
+    // A slot freed by a removal must not name a later body as the first.
+    let late = backend.spawn(BodySpec {
+        shape: part(0.).shape,
+        position: [5., 0., 0.],
+        velocity: [0.; 3],
+        mass: None,
+    });
+    assert!(late.unwrap() > groups[3].1[11]);
+    check(&backend, 1);
 }

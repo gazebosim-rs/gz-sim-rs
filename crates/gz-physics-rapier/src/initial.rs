@@ -137,6 +137,7 @@ impl RapierBackend {
         self.exchange_reactions = None;
         self.exchange_epoch = std::sync::Arc::new(());
         self.world = prepared.world;
+        self.ray_owners.take();
         self.bodies = prepared.bodies;
         if self.axial_caps.is_some() {
             self.set_axial_cap_impact(true);

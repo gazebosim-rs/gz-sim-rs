@@ -329,6 +329,7 @@ mod tests {
                 time: Duration::ZERO,
                 epoch: 0,
                 ranges: vec![f64::NAN],
+                intensities: vec![0.0],
                 world_pose: WorldPose {
                     translation: [0.0; 3],
                     rotation: [0.0, 0.0, 0.0, 1.0],

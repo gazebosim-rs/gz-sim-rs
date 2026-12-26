@@ -171,6 +171,17 @@ impl<F: FnMut(BodyId) -> Option<BodyState>> BodyStateLookup for F {
     }
 }
 
+/// The closest solid a ray met. At equal distances the lowest body ID is named,
+/// then the lowest part; standalone scenery comes before any body.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RayHit {
+    pub distance: f64,
+    /// None for standalone scenery.
+    pub body: Option<BodyId>,
+    /// Index of the collision among those the body was spawned with.
+    pub part: usize,
+}
+
 /// Ray casts against one observation of a backend's collision poses, for callers
 /// with many rays between two steps. Usable from several threads at once.
 pub trait RayCaster: Send + Sync {
@@ -182,6 +193,15 @@ pub trait RayCaster: Send + Sync {
         max_distance: f64,
         exclude: Option<BodyId>,
     ) -> Result<Option<f64>, PhysicsError>;
+
+    /// The same answer as [`DynamicBackend::cast_ray_hit`].
+    fn cast_ray_hit(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        max_distance: f64,
+        exclude: Option<BodyId>,
+    ) -> Result<Option<RayHit>, PhysicsError>;
 }
 
 /// A dynamic engine stepped by the simulator's Bevy schedule.
@@ -293,6 +313,20 @@ pub trait DynamicBackend: Send + Sync + 'static {
         Err(PhysicsError::Unsupported {
             engine: self.engine(),
             capability: "ray queries",
+        })
+    }
+
+    /// [`Self::cast_ray`], also naming the collision it met. Costs more.
+    fn cast_ray_hit(
+        &self,
+        _origin: [f64; 3],
+        _direction: [f64; 3],
+        _max_distance: f64,
+        _exclude: Option<BodyId>,
+    ) -> Result<Option<RayHit>, PhysicsError> {
+        Err(PhysicsError::Unsupported {
+            engine: self.engine(),
+            capability: "ray hit queries",
         })
     }
 

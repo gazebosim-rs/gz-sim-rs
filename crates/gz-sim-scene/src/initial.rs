@@ -99,6 +99,7 @@ struct Node {
     material: Option<VisualMaterial>,
     visual_geometry: Option<VisualGeometry>,
     link_properties: Option<LinkProperties>,
+    laser_retros: Option<crate::lidar::LaserRetros>,
     collision_density: Option<CollisionDensity>,
     rendering_sensors: bool,
     world_light: Option<WorldLight>,
@@ -396,6 +397,7 @@ pub(super) fn capture(sim: &mut Simulation) {
             material: entity.get::<VisualMaterial>().cloned(),
             visual_geometry: entity.get::<VisualGeometry>().cloned(),
             link_properties: entity.get::<LinkProperties>().copied(),
+            laser_retros: entity.get::<crate::lidar::LaserRetros>().cloned(),
             contact_collision: entity
                 .get::<crate::contact_sensor::CollisionBinding>()
                 .copied(),
@@ -1151,6 +1153,9 @@ pub fn reset_loaded_world<R>(
         }
         if let Some(geometry) = &node.visual_geometry {
             entity.insert(geometry.clone());
+        }
+        if let Some(retros) = &node.laser_retros {
+            entity.insert(retros.clone());
         }
         if let Some(properties) = node.link_properties {
             entity.insert(properties);

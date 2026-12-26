@@ -21,23 +21,14 @@ finally qualified M21/M22 parent, independent review, the full normal hook,
 strict coverage, exact hosted CI, focused native observations and independent
 retained DATA. M20 remains the installed preview; no archive is relabeled.
 
-## Deliberate minimum-range boundary
+## Minimum range
 
-Every Gaussian declaration requires **range_min=0**, including an empty,
-zero-valued or near-zero inactive declaration. The existing default `none`
-configuration still admits nonzero minimum range and preserves M7's exact ideal
-clipping behavior. Nondefault fields on `none` remain refused.
-
-This boundary follows the pinned `gz-sensors` revision
-`8ddf4c17be8a434c51b51d5be7c866fb69aaa54f`:
-`CpuLidarSensor::GenerateRays` starts rays at range_min, while
-`SetRaycastResults` maps valid fractions in [0,1] to distances in [min,max].
-It classifies out-of-range fractions as infinities before applying noise only
-to finite entries. M7's accepted origin-based query and clipping for a hit
-below a nonzero minimum is a different domain. Requiring zero minimum for the
-new Gaussian mode makes its physical ray origin agree with native, without
-changing old ideal behavior, allowing negative-infinite protocol values or
-claiming parity for out-of-range native fractions.
+A noisy range is clipped to [min,max] after the noise, as native
+`Lidar::ApplyNoise` does. Rays start at the sensor origin, while native
+`CpuLidarSensor::GenerateRays` starts them at range_min and skips anything
+nearer. A hit nearer than range_min therefore reads about range_min here, with
+noise or without, where native reports what lies behind it. From range_min
+outward both agree. M24 itself admitted noise only with a zero minimum.
 
 ## Activation, samples and failure
 
@@ -47,7 +38,7 @@ allocate no noise state. Once active, both exact configured parameters are
 preserved; the activation threshold is not separately applied to each draw.
 
 Finite raw physical hits in [0,max] receive noise in beam order, with native
-`dt=0`, before clipping to [0,max]. A missing return stays positive infinity
+`dt=0`, before clipping to [min,max]. A missing return stays positive infinity
 and consumes no draw. Nonfinite noisy output is rejected before clipping can
 turn it into an apparently finite result. Range-resolution metadata does not
 introduce quantization. All existing 2–128 beam, planar, resolution-one,
@@ -70,7 +61,7 @@ service.
 
 The old ideal/refusal tests remain. The formerly rejected positive Gaussian
 case becomes a still-unsupported quantized case, while explicit regressions
-cover Gaussian plus nonzero minimum, hidden fields and activation boundaries.
+cover a nonzero minimum, hidden fields and activation boundaries.
 Analytic Rapier walls verify signed means and lower/upper clips. A narrow wall
 gives finite/missing beams to verify beam order and skipped random draws against
 the existing deterministic scalar model. Other controls cover different seeds,

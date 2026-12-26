@@ -205,39 +205,28 @@ fn seeded_scans_replay_with_reset_and_removal_and_do_not_share_other_sensor_rng(
 }
 
 #[test]
-fn gaussian_nonzero_minimum_hidden_fields_and_quantized_noise_are_explicitly_refused() {
-    for noise in [
-        "<noise><type>gaussian</type></noise>",
-        "<noise><type>gaussian</type><mean>0.000001</mean></noise>",
-        "<noise><type>gaussian</type><stddev>0.2</stddev></noise>",
-    ] {
-        let nonzero = XML.replace("</range></lidar>", &format!("</range>{noise}</lidar>"));
-        let parsed =
-            sdformat::load_str(&nonzero, "parsed-nonzero-noisy-min", &NoResources).unwrap();
-        assert_eq!(
-            parsed.worlds[0].models[0].links[0].sensors[0]
-                .lidar()
-                .unwrap()
-                .noise
-                .kind,
-            sdformat::NoiseKind::Gaussian
-        );
-        assert!(matches!(
-            load_world_seeded(
-                &nonzero,
-                "nonzero-noisy-min",
-                "default",
-                Some(Duration::from_millis(1)),
-                &NoResources,
-                PhysicsEngine::Rapier,
-                [42; 32]
-            ),
-            Err(gz_sim_scene::LoadError::Unsupported {
-                feature: "Gaussian CPU lidar requires zero minimum range",
-                ..
-            })
-        ));
-    }
+fn noisy_ranges_clip_to_a_nonzero_minimum_and_far_hits_keep_their_draws() {
+    let noisy = |minimum: &str, mean: f64| {
+        let noise =
+            format!("<noise><type>gaussian</type><mean>{mean}</mean><stddev>0.2</stddev></noise>");
+        let configured = xml(&noise).replace("<min>0</min>", &format!("<min>{minimum}</min>"));
+        let mut sim = load(&configured, [42; 32]);
+        sim.step_exact(1).unwrap();
+        scan(&sim).1
+    };
+    // The walls are 4 m away or more, so only the clip can tell these apart.
+    assert_eq!(noisy("0.5", 0.0), noisy("0", 0.0));
+    assert_eq!(noisy("0.5", -20.0), [0.5; 3]);
+    // A hit in front of the minimum reads as one at the minimum, then takes noise.
+    let near = noisy("8", 1.0);
+    assert!(
+        near.iter().all(|range| (range - 9.0).abs() < 0.8),
+        "{near:?}"
+    );
+}
+
+#[test]
+fn hidden_fields_and_quantized_noise_are_explicitly_refused() {
     for (body, kind) in [
         (
             "<noise><type>gaussian_quantized</type></noise>",

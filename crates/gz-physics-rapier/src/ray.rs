@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Read-only solid casts against current collision poses.
 use super::*;
+use gz_physics::RayHit;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::parry::partitioning::{Bvh, BvhBuildStrategy, BvhNode};
+use std::cmp::Ordering;
 
 /// Closest solid hit on a finite world-space ray, using the solver's f64
 /// Parry primitive geometry. Both endpoints are included.
@@ -47,7 +49,7 @@ impl SolidRay {
             return Err(PhysicsError::InvalidValue);
         }
         let pose = Pose::from_parts(Vector::from(position), rotation(orientation)?);
-        self.include(
+        self.accumulate(
             &pose,
             &rapier3d_f64::parry::shape::Cuboid::new(half_extents),
         )
@@ -63,7 +65,7 @@ impl SolidRay {
         if !radius.is_finite() || radius <= 0. {
             return Err(PhysicsError::InvalidValue);
         }
-        self.include(
+        self.accumulate(
             &Pose::from_parts(Vector::from(center), rotation(orientation)?),
             &rapier3d_f64::parry::shape::Ball::new(radius),
         )
@@ -82,7 +84,7 @@ impl SolidRay {
         }
         let pose = Pose::from_parts(Vector::from(center), rotation(orientation)?)
             * super::cylinder_frame();
-        self.include(
+        self.accumulate(
             &pose,
             &rapier3d_f64::parry::shape::Cylinder::new(half_height, radius),
         )
@@ -99,7 +101,7 @@ impl SolidRay {
         if !radius.is_finite() || radius <= 0. || !half_length.is_finite() || half_length <= 0. {
             return Err(PhysicsError::InvalidValue);
         }
-        self.include(
+        self.accumulate(
             &Pose::from_parts(Vector::from(center), rotation(orientation)?),
             &rapier3d_f64::parry::shape::Capsule::new_z(half_length, radius),
         )
@@ -107,7 +109,7 @@ impl SolidRay {
 
     /// Accumulate a solid horizontal half-space below its world-space elevation.
     pub fn include_horizontal_ground(&mut self, height: f64) -> Result<(), PhysicsError> {
-        self.include(
+        self.accumulate(
             &Pose::translation(0., 0., height),
             &rapier3d_f64::parry::shape::HalfSpace::new(Vector::Z),
         )
@@ -123,7 +125,7 @@ impl SolidRay {
         if !n.is_finite() || (n.length_squared() - 1.).abs() > 1e-12 {
             return Err(PhysicsError::InvalidValue);
         }
-        self.include(
+        self.accumulate(
             &Pose::from_translation(Vector::from(point)),
             &rapier3d_f64::parry::shape::HalfSpace::new(n),
         )
@@ -155,15 +157,24 @@ impl SolidRay {
         &mut self,
         backend: &RapierBackend,
         collider: &Collider,
-    ) -> Result<(), PhysicsError> {
+    ) -> Result<Option<Ordering>, PhysicsError> {
         self.include(&collider_pose(backend, collider), collider.shape())
     }
 
-    fn include(
+    fn accumulate(
         &mut self,
         pose: &Pose,
         shape: &dyn rapier3d_f64::parry::shape::Shape,
     ) -> Result<(), PhysicsError> {
+        self.include(pose, shape).map(|_| ())
+    }
+
+    /// How a hit on this shape compares with the closest before it, if it is no farther.
+    fn include(
+        &mut self,
+        pose: &Pose,
+        shape: &dyn rapier3d_f64::parry::shape::Shape,
+    ) -> Result<Option<Ordering>, PhysicsError> {
         if !pose.translation.is_finite() || !pose.rotation.is_finite() {
             return Err(PhysicsError::InvalidValue);
         }
@@ -185,12 +196,30 @@ impl SolidRay {
             if !distance.is_finite() || !(0.0..=self.limit).contains(&distance) {
                 return Err(PhysicsError::InvalidValue);
             }
-            self.closest = Some(
-                self.closest
-                    .map_or(distance, |previous| previous.min(distance)),
-            );
+            if self.closest == Some(distance) {
+                return Ok(Some(Ordering::Equal));
+            }
+            if self.closest.is_none_or(|previous| distance < previous) {
+                self.closest = Some(distance);
+                return Ok(Some(Ordering::Less));
+            }
         }
-        Ok(())
+        Ok(None)
+    }
+
+    /// Which piece of the closest collider the ray met.
+    fn part(&self, pose: &Pose, collider: &Collider) -> usize {
+        let Some(compound) = collider.shape().as_compound() else {
+            return 0;
+        };
+        // The same cast the compound made of this part, so the distance matches.
+        let ray = self.ray.inverse_transform_by(pose);
+        let mut parts = compound.shapes().iter();
+        parts
+            .position(|(local, shape)| {
+                shape.cast_ray(local, &ray, self.limit, true) == self.closest
+            })
+            .unwrap_or(0)
     }
 }
 
@@ -446,6 +475,8 @@ impl RapierBackend {
     }
 }
 
+type Posed<'a> = (&'a Collider, Pose);
+
 /// Every collider's current pose, indexed by its world bounds. The borrow keeps
 /// the backend unchanged, so the index cannot go stale.
 pub(super) struct RayIndex<'a> {
@@ -453,9 +484,9 @@ pub(super) struct RayIndex<'a> {
     tree: Bvh,
     /// The smallest ball's radius, or infinity.
     ball: f64,
-    bounded: Vec<(&'a Collider, Pose)>,
+    bounded: Vec<Posed<'a>>,
     /// Planes, and poses whose refusal every ray must still report.
-    unbounded: Vec<(&'a Collider, Pose)>,
+    unbounded: Vec<Posed<'a>>,
 }
 
 /// Exhaustive casts that cost about as much as indexing the same colliders.
@@ -519,6 +550,97 @@ impl<'a> RayIndex<'a> {
     }
 }
 
+impl<'a> RayIndex<'a> {
+    fn closest(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        max_distance: f64,
+        exclude: Option<BodyId>,
+        named: bool,
+    ) -> Result<(SolidRay, Option<&Posed<'a>>), PhysicsError> {
+        let owner = |entry: &Posed<'a>| entry.0;
+        let mut ray = SolidRay::new(origin, direction, max_distance)?;
+        let excluded = excluded_body(self.backend, exclude)?;
+        let mut met = None;
+        for entry in &self.unbounded {
+            let (collider, pose) = entry;
+            if excluded.is_none() || collider.parent() != excluded {
+                let order = ray.include(pose, collider.shape())?;
+                if named && self.backend.takes_hit(order, collider, met.map(owner)) {
+                    met = Some(entry);
+                }
+            }
+        }
+        let beam = ray.ray;
+        let pad = self.rounding(&beam, max_distance);
+        // The search skips anything that costs as much as the best so far, but a
+        // tie still has to be seen to be named.
+        let cost = |distance: f64| if named { distance.next_up() } else { distance };
+        let nearest = ray.closest.map_or(max_distance, cost);
+        let state = std::cell::RefCell::new((ray, met, Ok(())));
+        let enter = |node: &BvhNode, nearest| {
+            node.aabb()
+                .loosened(pad)
+                .cast_local_ray(&beam, nearest, true)
+                .unwrap_or(f64::MAX)
+        };
+        self.tree.find_best(nearest, enter, |leaf, _| {
+            let entry = &self.bounded[leaf as usize];
+            let (collider, pose) = entry;
+            if excluded.is_some() && collider.parent() == excluded {
+                return None;
+            }
+            let (ray, met, result) = &mut *state.borrow_mut();
+            if result.is_ok() {
+                match ray.include(pose, collider.shape()) {
+                    Ok(order) => {
+                        if named && self.backend.takes_hit(order, collider, met.map(owner)) {
+                            *met = Some(entry);
+                        }
+                    }
+                    Err(error) => *result = Err(error),
+                }
+            }
+            ray.closest.map(cost)
+        });
+        let (ray, met, result) = state.into_inner();
+        result.map(|()| (ray, met))
+    }
+}
+
+impl RapierBackend {
+    fn owner_of(&self, collider: &Collider) -> Option<BodyId> {
+        let parent = collider.parent()?;
+        let ids = self.ray_owners.get_or_init(|| {
+            let bodies = self.bodies.iter();
+            bodies.map(|(&id, entry)| (entry.0, id)).collect()
+        });
+        let id = ids.get(&parent).copied();
+        debug_assert_eq!(
+            id.map(|id| self.bodies[&id].0),
+            Some(parent),
+            "stale ray owners"
+        );
+        id
+    }
+
+    /// Whether a hit replaces the one met so far. Ties go to the lowest owner,
+    /// so the order in which a path visits colliders cannot change the answer.
+    fn takes_hit(
+        &self,
+        order: Option<Ordering>,
+        collider: &Collider,
+        met: Option<&Collider>,
+    ) -> bool {
+        match order {
+            Some(Ordering::Less) => true,
+            Some(_) => met.is_some_and(|met| self.owner_of(collider) < self.owner_of(met)),
+            None => false,
+        }
+    }
+}
+
 impl gz_physics::RayCaster for RayIndex<'_> {
     fn cast_ray(
         &self,
@@ -527,36 +649,23 @@ impl gz_physics::RayCaster for RayIndex<'_> {
         max_distance: f64,
         exclude: Option<BodyId>,
     ) -> Result<Option<f64>, PhysicsError> {
-        let mut ray = SolidRay::new(origin, direction, max_distance)?;
-        let excluded = excluded_body(self.backend, exclude)?;
-        for (collider, pose) in &self.unbounded {
-            if excluded.is_none() || collider.parent() != excluded {
-                ray.include(pose, collider.shape())?;
-            }
-        }
-        let beam = ray.ray;
-        let pad = self.rounding(&beam, max_distance);
-        let nearest = ray.closest.unwrap_or(max_distance);
-        let state = std::cell::RefCell::new((ray, Ok(())));
-        let enter = |node: &BvhNode, nearest| {
-            node.aabb()
-                .loosened(pad)
-                .cast_local_ray(&beam, nearest, true)
-                .unwrap_or(f64::MAX)
-        };
-        self.tree.find_best(nearest, enter, |leaf, _| {
-            let (collider, pose) = &self.bounded[leaf as usize];
-            if excluded.is_some() && collider.parent() == excluded {
-                return None;
-            }
-            let (ray, result) = &mut *state.borrow_mut();
-            if result.is_ok() {
-                *result = ray.include(pose, collider.shape());
-            }
-            ray.closest
-        });
-        let (ray, result) = state.into_inner();
-        result.map(|()| ray.closest)
+        let (ray, _) = self.closest(origin, direction, max_distance, exclude, false)?;
+        Ok(ray.distance())
+    }
+
+    fn cast_ray_hit(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        max_distance: f64,
+        exclude: Option<BodyId>,
+    ) -> Result<Option<RayHit>, PhysicsError> {
+        let (ray, met) = self.closest(origin, direction, max_distance, exclude, true)?;
+        Ok(met.map(|(collider, pose)| RayHit {
+            distance: ray.closest.expect("a met collider has a distance"),
+            body: self.backend.owner_of(collider),
+            part: ray.part(pose, collider),
+        }))
     }
 }
 
@@ -582,15 +691,46 @@ pub(super) fn cast(
     max_distance: f64,
     exclude: Option<BodyId>,
 ) -> Result<Option<f64>, PhysicsError> {
+    let (ray, _) = closest(backend, origin, direction, max_distance, exclude, false)?;
+    Ok(ray.distance())
+}
+
+pub(super) fn cast_hit(
+    backend: &RapierBackend,
+    origin: [f64; 3],
+    direction: [f64; 3],
+    max_distance: f64,
+    exclude: Option<BodyId>,
+) -> Result<Option<RayHit>, PhysicsError> {
+    let (ray, collider) = closest(backend, origin, direction, max_distance, exclude, true)?;
+    Ok(collider.map(|collider| RayHit {
+        distance: ray.closest.expect("a met collider has a distance"),
+        body: backend.owner_of(collider),
+        part: ray.part(&collider_pose(backend, collider), collider),
+    }))
+}
+
+fn closest(
+    backend: &RapierBackend,
+    origin: [f64; 3],
+    direction: [f64; 3],
+    max_distance: f64,
+    exclude: Option<BodyId>,
+    named: bool,
+) -> Result<(SolidRay, Option<&Collider>), PhysicsError> {
     let mut ray = SolidRay::new(origin, direction, max_distance)?;
     let excluded = excluded_body(backend, exclude)?;
     // Candidate selection reads immutable ray geometry; the hit accumulator is independent.
     let beam = ray;
-    let mut include = |collider: &Collider| {
-        if excluded.is_some_and(|body| collider.parent() == Some(body)) {
-            return Ok(());
+    let mut met = None;
+    let mut include = |collider| {
+        if excluded.is_none_or(|body| Collider::parent(collider) != Some(body)) {
+            let order = ray.include_collider(backend, collider)?;
+            if named && backend.takes_hit(order, collider, met) {
+                met = Some(collider);
+            }
         }
-        ray.include_collider(backend, collider)
+        Ok(())
     };
     let mut visit = |handle| {
         let body: &RigidBody = &backend.world.bodies[handle];
@@ -611,7 +751,7 @@ pub(super) fn cast(
             include(collider)?;
         }
     }
-    Ok(ray.distance())
+    Ok((ray, met))
 }
 
 #[cfg(test)]
