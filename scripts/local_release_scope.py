@@ -15,7 +15,7 @@ import time
 import profile_process
 
 UPSTREAM = frozenset("""
-gz-assets gz-camera-output gz-physics gz-physics-rapier gz-physics-tpe
+gz-assets gz-camera-output gz-physics gz-physics-rapier gz-physics-tpe gz-ros-bridge
 gz-render-client gz-render-frame gz-render-protocol gz-render-scene gz-render-worker
 gz-renderer gz-sensors gz-sim-cli gz-sim-core gz-sim-proto gz-sim-scene gz-sim-server
 """.split())

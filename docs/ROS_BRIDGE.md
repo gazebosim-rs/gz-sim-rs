@@ -1,0 +1,53 @@
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# ROS 2 bridge
+
+`gz-ros-bridge` relays Gazebo topics to and from ROS 2 nodes that use
+`rmw_zenoh`. It needs no ROS installation: it speaks the Zenoh keys, discovery
+tokens and CDR messages those nodes use. It works with any simulator that
+publishes Gazebo messages over Zenoh, embedded or in another process.
+
+| `Relay` | Gazebo message | ROS 2 message |
+|---|---|---|
+| `Clock` | `gz.msgs.Clock` (simulation time) | `rosgraph_msgs/Clock` |
+| `LaserScan` | `gz.msgs.LaserScan`, one plane | `sensor_msgs/LaserScan` |
+| `Odometry` | `gz.msgs.Odometry` | `nav_msgs/Odometry` |
+| `OdometryTf` | `gz.msgs.Odometry` | `tf2_msgs/TFMessage` |
+| `Tf` | `gz.msgs.Pose_V` | `tf2_msgs/TFMessage` |
+| `Imu` | `gz.msgs.IMU` | `sensor_msgs/Imu` |
+| `CmdVel` | `gz.msgs.Twist` | from `geometry_msgs/Twist` |
+| `CmdVelStamped` | `gz.msgs.Twist` | from `geometry_msgs/TwistStamped` |
+
+- `Bridge::update` follows ROS nodes as they come and go. The bridge
+  subscribes to a Gazebo topic only while a ROS node reads it, so a sensor
+  nobody reads is not simulated.
+- Several robots share one bridge. Give each its own ROS domain to keep topic
+  and frame names the same on all of them, or its own topic names on one domain.
+- Frames come from the Gazebo message, with `::` as `/`: set `<frame_id>` and
+  `<child_frame_id>` in the world.
+- Topics are reliable and volatile, keeping the last ten messages.
+- A message that is not what its route carries is dropped and counted by
+  `Bridge::rejected`.
+
+Not covered: services, actions, parameters, `/tf_static` (run
+`robot_state_publisher`) and covariances of `gz.msgs.Odometry`, which has none.
+
+## Checks
+
+`tests/relay.rs` compares every message with the bytes ROS 2 itself serializes.
+Jazzy and Lyrical produce the same bytes and type hashes; Humble has no type
+hashes and is not supported. `tests/ros2_messages.py` regenerates them.
+
+To check against live ROS 2 nodes, with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` and
+from `crates/gz-ros-bridge`:
+
+```sh
+ros2 run rmw_zenoh_cpp rmw_zenohd
+cargo run --example two_robots -- 60
+ROS_DOMAIN_ID=1 python3 tests/ros2_client.py 1
+ROS_DOMAIN_ID=2 python3 tests/ros2_client.py 2
+```
+
+The client checks every topic, discovery, and that commands of both kinds move
+its robot. It passes on Jazzy and Lyrical. CI does not run it. Navigation with
+Nav2 (FW13's acceptance) is not yet checked.

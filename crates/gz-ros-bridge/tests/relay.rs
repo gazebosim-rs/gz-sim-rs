@@ -1,0 +1,443 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Every relay against messages ROS 2 itself serialized: see ros2_messages.py.
+use gz_ros_bridge::{Bridge, Relay, Route, ros_session_config};
+use gz_sim_proto::{
+    msgs::{
+        Clock, FloatV, Header, Imu, LaserScan, Odometry, Pose, PoseV, Quaternion, Time, Twist,
+        Vector3d, header::Map,
+    },
+    prost::{Message, Name},
+};
+use std::{
+    collections::BTreeMap,
+    sync::mpsc::{Receiver, channel},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+use zenoh::{Session, Wait, sample::Sample};
+
+const SOON: Duration = Duration::from_secs(10);
+
+/// Serialized messages by the end of their Zenoh key: type and hash.
+fn from_ros() -> BTreeMap<String, String> {
+    serde_json::from_str(include_str!("data/ros2_messages.json")).unwrap()
+}
+
+/// Type path and message of the ROS type `name`.
+fn ros(name: &str) -> (String, Vec<u8>) {
+    let (path, hex) = from_ros()
+        .into_iter()
+        .find(|(path, _)| path.contains(&format!("::{name}_/")))
+        .unwrap();
+    let bytes = (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+        .collect();
+    (path, bytes)
+}
+
+fn isolated_session() -> Session {
+    let mut config = zenoh::Config::default();
+    for (key, value) in [
+        ("listen/endpoints", "[]"),
+        ("scouting/multicast/enabled", "false"),
+        ("scouting/gossip/enabled", "false"),
+    ] {
+        config.insert_json5(key, value).unwrap();
+    }
+    zenoh::open(config).wait().unwrap()
+}
+
+fn route(relay: Relay, gz_key: &str, ros_topic: &str, ros_domain: u32) -> Route {
+    Route {
+        relay,
+        gz_key: gz_key.into(),
+        ros_topic: ros_topic.into(),
+        ros_domain,
+    }
+}
+
+fn listen(session: &Session, key: &str) -> (zenoh::pubsub::Subscriber<()>, Receiver<Sample>) {
+    let (sender, received) = channel();
+    let subscriber = session
+        .declare_subscriber(key.to_owned())
+        .callback(move |sample| drop(sender.send(sample)))
+        .wait()
+        .unwrap();
+    (subscriber, received)
+}
+
+fn publish(session: &Session, key: &str, message: &impl Message, name: String) {
+    session
+        .put(key, message.encode_to_vec())
+        .attachment(name)
+        .wait()
+        .unwrap();
+}
+
+/// Whether anything subscribes to `key`, once that has settled on `expected` or
+/// time is up.
+fn subscribed(session: &Session, bridge: &mut Bridge, key: &str, expected: bool) -> bool {
+    let probe = session.declare_publisher(key.to_owned()).wait().unwrap();
+    let end = Instant::now() + SOON;
+    let mut settled = 0;
+    loop {
+        bridge.update().unwrap();
+        let matching = probe.matching_status().wait().unwrap().matching();
+        settled = if matching == expected { settled + 1 } else { 0 };
+        if settled == 5 || Instant::now() > end {
+            return matching;
+        }
+        sleep(Duration::from_millis(5));
+    }
+}
+
+fn header(frames: &[(&str, &str)]) -> Option<Header> {
+    Some(Header {
+        stamp: Some(Time {
+            sec: 12,
+            nsec: 345_000_000,
+        }),
+        data: frames
+            .iter()
+            .map(|&(key, value)| Map {
+                key: key.into(),
+                value: vec![value.into()],
+            })
+            .collect(),
+    })
+}
+
+fn vector(x: f64, y: f64, z: f64) -> Option<Vector3d> {
+    Some(Vector3d {
+        x,
+        y,
+        z,
+        ..Default::default()
+    })
+}
+
+fn turned() -> Option<Quaternion> {
+    Some(Quaternion {
+        z: 0.6,
+        w: 0.8,
+        ..Default::default()
+    })
+}
+
+fn covariance(at: usize, value: f32) -> Option<FloatV> {
+    let mut data = vec![0.0; 9];
+    data[at] = value;
+    Some(FloatV {
+        data,
+        ..Default::default()
+    })
+}
+
+fn scan() -> LaserScan {
+    LaserScan {
+        header: header(&[("frame_id", "laser")]),
+        angle_min: -1.5,
+        angle_max: 1.5,
+        angle_step: 1.0,
+        range_min: 0.125,
+        range_max: 30.0,
+        count: 4,
+        vertical_count: 1,
+        ranges: vec![1.0, 2.5, f64::INFINITY, 4.0],
+        intensities: vec![0.0, 7.0, 0.0, 2000.0],
+        ..Default::default()
+    }
+}
+
+fn odometry() -> Odometry {
+    Odometry {
+        header: header(&[("frame_id", "odom"), ("child_frame_id", "base_link")]),
+        pose: Some(Pose {
+            position: vector(1.0, -2.0, 0.5),
+            orientation: turned(),
+            ..Default::default()
+        }),
+        twist: Some(Twist {
+            linear: vector(0.75, 0.0, 0.0),
+            angular: vector(0.0, 0.0, -0.25),
+            ..Default::default()
+        }),
+    }
+}
+
+fn transform(parent: &str, child: &str, x: f64) -> Pose {
+    Pose {
+        header: header(&[("frame_id", parent), ("child_frame_id", child)]),
+        position: vector(x, 0.0, 0.0),
+        orientation: turned(),
+        ..Default::default()
+    }
+}
+
+fn imu() -> Imu {
+    Imu {
+        header: header(&[("frame_id", "imu")]),
+        orientation: turned(),
+        orientation_covariance: covariance(0, 0.25),
+        angular_velocity: vector(0.0, 0.0, 0.5),
+        angular_velocity_covariance: covariance(4, 0.5),
+        linear_acceleration: vector(0.0, 0.0, 9.75),
+        linear_acceleration_covariance: covariance(8, 0.125),
+        ..Default::default()
+    }
+}
+
+/// What a ROS node on domain 7 gets when Gazebo publishes `message`; None when
+/// the bridge rejects it.
+fn relayed<M: Message + Name>(relay: Relay, name: &str, message: &M) -> Option<Sample> {
+    relayed_as(relay, name, message, M::full_name())
+}
+
+/// As [`relayed`], with `message` published as the Gazebo type `label`.
+fn relayed_as(relay: Relay, name: &str, message: &impl Message, label: String) -> Option<Sample> {
+    let session = isolated_session();
+    let routes = [route(relay, "@/gz@/topic", "/robot/topic", 7)];
+    let mut bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
+    let (_node, received) = listen(&session, &format!("7/robot/topic/{}", ros(name).0));
+    assert!(subscribed(&session, &mut bridge, "@/gz@/topic", true));
+    publish(&session, "@/gz@/topic", message, label);
+    let end = Instant::now() + SOON;
+    while Instant::now() < end {
+        if let Ok(sample) = received.recv_timeout(Duration::from_millis(5)) {
+            assert_eq!(bridge.rejected(), 0);
+            return Some(sample);
+        }
+        if bridge.rejected() == 1 {
+            return None;
+        }
+    }
+    panic!("neither relayed nor rejected");
+}
+
+fn assert_matches_ros<M: Message + Name>(relay: Relay, name: &str, message: &M) {
+    let sample = relayed(relay, name, message).unwrap();
+    assert_eq!(sample.payload().to_bytes().as_ref(), ros(name).1, "{name}");
+}
+
+#[test]
+fn gazebo_messages_reach_ros_as_ros_serializes_them() {
+    let clock = Clock {
+        sim: header(&[]).unwrap().stamp,
+        // Only simulation time is the ROS clock.
+        real: Some(Time { sec: 99, nsec: 0 }),
+        ..Default::default()
+    };
+    assert_matches_ros(Relay::Clock, "Clock", &clock);
+    assert_matches_ros(Relay::LaserScan, "LaserScan", &scan());
+    assert_matches_ros(Relay::Odometry, "Odometry", &odometry());
+    let poses = PoseV {
+        pose: vec![
+            transform("odom", "base_link", 1.0),
+            transform("base_link", "laser_x", 0.25),
+        ],
+        ..Default::default()
+    };
+    assert_matches_ros(Relay::Tf, "TFMessage", &poses);
+    assert_matches_ros(Relay::Imu, "Imu", &imu());
+}
+
+#[test]
+fn an_odometry_pose_is_the_transform_a_pose_message_would_give() {
+    let moved = Odometry {
+        pose: Some(transform("unused", "unused", 1.0)),
+        ..odometry()
+    };
+    let poses = PoseV {
+        pose: vec![transform("odom", "base_link", 1.0)],
+        ..Default::default()
+    };
+    let from_odometry = relayed(Relay::OdometryTf, "TFMessage", &moved).unwrap();
+    let from_poses = relayed(Relay::Tf, "TFMessage", &poses).unwrap();
+    assert_eq!(from_odometry.payload(), from_poses.payload());
+}
+
+#[test]
+fn an_imu_without_orientation_says_so() {
+    let blind = Imu {
+        orientation: None,
+        orientation_covariance: None,
+        ..imu()
+    };
+    let sample = relayed(Relay::Imu, "Imu", &blind).unwrap();
+    let bytes = sample.payload().to_bytes();
+    // Header, stamp, "imu" and four quaternion numbers precede it.
+    let unknown = f64::from_le_bytes(bytes[52..60].try_into().unwrap());
+    assert_eq!(unknown, -1.0);
+}
+
+#[test]
+fn scoped_frame_names_become_tf_names() {
+    let scoped = LaserScan {
+        header: header(&[("frame_id", "a::b")]),
+        ..scan()
+    };
+    let sample = relayed(Relay::LaserScan, "LaserScan", &scoped).unwrap();
+    assert_eq!(&sample.payload().to_bytes()[12..20], b"\x04\0\0\0a/b\0");
+}
+
+#[test]
+fn messages_ros_cannot_carry_are_rejected() {
+    let several_planes = LaserScan {
+        vertical_count: 2,
+        ..scan()
+    };
+    let unnamed_frame = LaserScan {
+        header: header(&[]),
+        ..scan()
+    };
+    for scan in [several_planes, unnamed_frame] {
+        assert!(relayed(Relay::LaserScan, "LaserScan", &scan).is_none());
+    }
+    let short_covariance = Imu {
+        angular_velocity_covariance: Some(FloatV {
+            data: vec![1.0; 3],
+            ..Default::default()
+        }),
+        ..imu()
+    };
+    assert!(relayed(Relay::Imu, "Imu", &short_covariance).is_none());
+    let mislabeled = Clock::full_name();
+    assert!(relayed_as(Relay::Odometry, "Odometry", &odometry(), mislabeled).is_none());
+}
+
+#[test]
+fn ros_commands_reach_gazebo() {
+    let session = isolated_session();
+    let routes = [
+        route(Relay::CmdVel, "@/gz@/plain", "/cmd_vel", 0),
+        route(Relay::CmdVelStamped, "@/gz@/stamped", "/cmd_vel", 0),
+    ];
+    let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
+    let expected = Twist {
+        linear: vector(0.5, 0.125, 0.0),
+        angular: vector(0.0, 0.0, -1.25),
+        ..Default::default()
+    };
+    let mut rejected = 0;
+    for (name, gz) in [("Twist", "@/gz@/plain"), ("TwistStamped", "@/gz@/stamped")] {
+        let (path, command) = ros(name);
+        let (_gazebo, received) = listen(&session, gz);
+        let key = format!("0/cmd_vel/{path}");
+        // Cut short, and with a byte order the header does not claim.
+        let mut other_endian = command.clone();
+        other_endian[1] = 0;
+        for bad in [&command[..command.len() - 1], &command[..3], &other_endian] {
+            session.put(&key, bad.to_vec()).wait().unwrap();
+            rejected += 1;
+        }
+        session.put(&key, command).wait().unwrap();
+        let sample = received.recv_timeout(SOON).unwrap();
+        assert_eq!(
+            sample.attachment().unwrap().to_bytes().as_ref(),
+            Twist::full_name().as_bytes()
+        );
+        assert_eq!(
+            Twist::decode(&*sample.payload().to_bytes()).unwrap(),
+            expected
+        );
+        assert_eq!(bridge.rejected(), rejected);
+    }
+}
+
+#[test]
+fn gazebo_topics_are_read_only_while_a_ros_node_reads_them() {
+    let session = isolated_session();
+    let routes = [
+        route(Relay::LaserScan, "@/gz@/one", "/scan", 1),
+        route(Relay::LaserScan, "@/gz@/two", "/scan", 2),
+    ];
+    let mut bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
+    assert!(!subscribed(&session, &mut bridge, "@/gz@/one", false));
+    let path = ros("LaserScan").0;
+    let (node, received) = listen(&session, &format!("1/scan/{path}"));
+    assert!(subscribed(&session, &mut bridge, "@/gz@/one", true));
+    // The same ROS topic on another robot's domain.
+    assert!(!subscribed(&session, &mut bridge, "@/gz@/two", false));
+
+    // As rmw_zenoh labels messages: number, time, length of the id, id.
+    let labels: Vec<_> = (0..2)
+        .map(|_| {
+            publish(&session, "@/gz@/one", &scan(), LaserScan::full_name());
+            let sample = received.recv_timeout(SOON).unwrap();
+            sample.attachment().unwrap().to_bytes().into_owned()
+        })
+        .collect();
+    let number = |bytes: &[u8]| i64::from_le_bytes(bytes[..8].try_into().unwrap());
+    assert_eq!([1, 2], [0, 1].map(|at: usize| number(&labels[at])));
+    let sent = number(&labels[0][8..]);
+    let age = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos() as i64 - sent;
+    assert!((0..60_000_000_000).contains(&age), "{age} ns old");
+    assert_eq!((labels[0].len(), labels[0][16]), (33, 16));
+    assert_eq!(labels[0][17..], labels[1][17..]);
+
+    drop(node);
+    assert!(!subscribed(&session, &mut bridge, "@/gz@/one", false));
+}
+
+#[test]
+fn nodes_and_topics_are_announced_per_domain_until_the_bridge_is_dropped() {
+    let session = isolated_session();
+    let routes = [
+        route(Relay::LaserScan, "@/gz@/one", "/robot/scan", 1),
+        route(Relay::CmdVel, "@/gz@/two", "/cmd_vel", 1),
+        route(Relay::LaserScan, "@/gz@/three", "/robot/scan", 2),
+    ];
+    let tokens = || {
+        let replies = session.liveliness().get("@ros2_lv/**").wait().unwrap();
+        let mut tokens: Vec<_> = replies
+            .iter()
+            .map(|reply| reply.result().unwrap().key_expr().to_string())
+            .collect();
+        tokens.sort();
+        tokens
+    };
+    let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
+    let zid = session.zid();
+    let (scan, twist) = (ros("LaserScan").0, ros("Twist").0);
+    let qos = "::,10:,:,:,,";
+    assert_eq!(
+        tokens(),
+        [
+            format!("@ros2_lv/1/{zid}/0/0/NN/%/%/bridge"),
+            format!("@ros2_lv/1/{zid}/0/1/MP/%/%/bridge/%robot%scan/{scan}/{qos}"),
+            format!("@ros2_lv/1/{zid}/0/2/MS/%/%/bridge/%cmd_vel/{twist}/{qos}"),
+            format!("@ros2_lv/2/{zid}/3/3/NN/%/%/bridge"),
+            format!("@ros2_lv/2/{zid}/3/4/MP/%/%/bridge/%robot%scan/{scan}/{qos}"),
+        ]
+    );
+    drop(bridge);
+    assert_eq!(tokens(), [""; 0]);
+}
+
+#[test]
+fn names_ros_does_not_allow_are_refused() {
+    let session = isolated_session();
+    let start = |node, topic| {
+        let routes = [route(Relay::Clock, "@/gz@/clock", topic, 0)];
+        Bridge::new(&session, &session, node, &routes).map(drop)
+    };
+    start("bridge", "/a_1/clock").unwrap();
+    for topic in ["clock", "/", "/a//clock", "/1a", "/a/", "/a-b", "/*", ""] {
+        assert!(start("bridge", topic).is_err(), "{topic}");
+    }
+    for node in ["", "a/b", "a b", "1a"] {
+        assert!(start(node, "/clock").is_err(), "{node}");
+    }
+}
+
+#[test]
+fn a_ros_session_connects_to_the_named_router_only() {
+    let config = ros_session_config("tcp/localhost:7447").unwrap();
+    let get = |key| config.get_json(key).unwrap();
+    assert_eq!(get("mode"), r#""peer""#);
+    assert!(get("connect/endpoints").contains("tcp/localhost:7447"));
+    assert_eq!(get("scouting/multicast/enabled"), "false");
+    assert!(ros_session_config("nowhere").is_err());
+}

@@ -1,0 +1,70 @@
+<?xml version="1.0"?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Two robots with the same frame names, each in front of its own wall: the
+     first 3 m from its laser, the second 5 m. -->
+<sdf version="1.12"><world name="default">
+  <gravity>0 0 -9.81</gravity>
+  <physics name="default" type="ignored"><max_step_size>0.001</max_step_size></physics>
+  <model name="ground"><static>true</static><pose>0 0 -0.1 0 0 0</pose><link name="body">
+    <collision name="ground"><geometry><box><size>30 30 0.2</size></box></geometry></collision>
+  </link></model>
+  <model name="near_wall"><static>true</static><pose>3.1 5 0.5 0 0 0</pose><link name="body">
+    <collision name="wall"><geometry><box><size>0.2 4 1</size></box></geometry></collision>
+  </link></model>
+  <model name="far_wall"><static>true</static><pose>5.1 -5 0.5 0 0 0</pose><link name="body">
+    <collision name="wall"><geometry><box><size>0.2 4 1</size></box></geometry></collision>
+  </link></model>
+  <model name="robot_1" canonical_link="base_link"><pose>0 5 0.2 0 0 0</pose>
+    <link name="base_link">
+      <inertial><mass>2</mass><inertia><ixx>0.027083333333333334</ixx><iyy>0.06666666666666667</iyy><izz>0.08041666666666666</izz></inertia></inertial>
+      <collision name="chassis"><geometry><box><size>0.6 0.35 0.2</size></box></geometry></collision>
+      <sensor name="laser" type="lidar"><pose>0 0 0.3 0 0 0</pose><update_rate>10</update_rate><topic>/model/robot_1/scan</topic><frame_id>laser</frame_id>
+        <lidar><scan><horizontal><samples>181</samples><resolution>1</resolution><min_angle>-1.5707963267948966</min_angle><max_angle>1.5707963267948966</max_angle></horizontal></scan><range><min>0.1</min><max>10</max><resolution>0.01</resolution></range></lidar>
+      </sensor>
+      <sensor name="imu" type="imu"><update_rate>100</update_rate><topic>/model/robot_1/imu</topic><frame_id>imu</frame_id></sensor>
+    </link>
+    <link name="left_wheel"><pose>0 0.25 0 0 0 0</pose>
+      <inertial><mass>0.2</mass><inertia><ixx>0.0032</ixx><iyy>0.0032</iyy><izz>0.0032</izz></inertia></inertial>
+      <collision name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry></collision>
+    </link>
+    <link name="right_wheel"><pose>0 -0.25 0 0 0 0</pose>
+      <inertial><mass>0.2</mass><inertia><ixx>0.0032</ixx><iyy>0.0032</iyy><izz>0.0032</izz></inertia></inertial>
+      <collision name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry></collision>
+    </link>
+    <joint name="left_wheel_joint" type="revolute"><parent>base_link</parent><child>left_wheel</child><pose relative_to="left_wheel">0 0 0 0 0 0</pose><axis><xyz>0 1 0</xyz><limit><effort>5</effort><velocity>10</velocity></limit></axis></joint>
+    <joint name="right_wheel_joint" type="revolute"><parent>base_link</parent><child>right_wheel</child><pose relative_to="right_wheel">0 0 0 0 0 0</pose><axis><xyz>0 1 0</xyz><limit><effort>5</effort><velocity>10</velocity></limit></axis></joint>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint><right_joint>right_wheel_joint</right_joint>
+      <wheel_radius>0.2</wheel_radius><wheel_separation>0.5</wheel_separation><odom_publish_frequency>50</odom_publish_frequency>
+      <topic>/model/robot_1/cmd_vel</topic><odom_topic>/model/robot_1/odometry</odom_topic>
+      <frame_id>odom</frame_id><child_frame_id>base_link</child_frame_id>
+    </plugin>
+  </model>
+  <model name="robot_2" canonical_link="base_link"><pose>0 -5 0.2 0 0 0</pose>
+    <link name="base_link">
+      <inertial><mass>2</mass><inertia><ixx>0.027083333333333334</ixx><iyy>0.06666666666666667</iyy><izz>0.08041666666666666</izz></inertia></inertial>
+      <collision name="chassis"><geometry><box><size>0.6 0.35 0.2</size></box></geometry></collision>
+      <sensor name="laser" type="lidar"><pose>0 0 0.3 0 0 0</pose><update_rate>10</update_rate><topic>/model/robot_2/scan</topic><frame_id>laser</frame_id>
+        <lidar><scan><horizontal><samples>181</samples><resolution>1</resolution><min_angle>-1.5707963267948966</min_angle><max_angle>1.5707963267948966</max_angle></horizontal></scan><range><min>0.1</min><max>10</max><resolution>0.01</resolution></range></lidar>
+      </sensor>
+      <sensor name="imu" type="imu"><update_rate>100</update_rate><topic>/model/robot_2/imu</topic><frame_id>imu</frame_id></sensor>
+    </link>
+    <link name="left_wheel"><pose>0 0.25 0 0 0 0</pose>
+      <inertial><mass>0.2</mass><inertia><ixx>0.0032</ixx><iyy>0.0032</iyy><izz>0.0032</izz></inertia></inertial>
+      <collision name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry></collision>
+    </link>
+    <link name="right_wheel"><pose>0 -0.25 0 0 0 0</pose>
+      <inertial><mass>0.2</mass><inertia><ixx>0.0032</ixx><iyy>0.0032</iyy><izz>0.0032</izz></inertia></inertial>
+      <collision name="wheel"><geometry><sphere><radius>0.2</radius></sphere></geometry></collision>
+    </link>
+    <joint name="left_wheel_joint" type="revolute"><parent>base_link</parent><child>left_wheel</child><pose relative_to="left_wheel">0 0 0 0 0 0</pose><axis><xyz>0 1 0</xyz><limit><effort>5</effort><velocity>10</velocity></limit></axis></joint>
+    <joint name="right_wheel_joint" type="revolute"><parent>base_link</parent><child>right_wheel</child><pose relative_to="right_wheel">0 0 0 0 0 0</pose><axis><xyz>0 1 0</xyz><limit><effort>5</effort><velocity>10</velocity></limit></axis></joint>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint><right_joint>right_wheel_joint</right_joint>
+      <wheel_radius>0.2</wheel_radius><wheel_separation>0.5</wheel_separation><odom_publish_frequency>50</odom_publish_frequency>
+      <topic>/model/robot_2/cmd_vel</topic><odom_topic>/model/robot_2/odometry</odom_topic>
+      <frame_id>odom</frame_id><child_frame_id>base_link</child_frame_id>
+    </plugin>
+  </model>
+</world></sdf>
