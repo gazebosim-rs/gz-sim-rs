@@ -4,9 +4,9 @@ use bevy_ecs::entity::Entity;
 use glam::{DQuat, DVec3};
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    LidarPublication, LidarSample, LoadError, Name, PhysicsEngine, WorldPose, clear_lidar_interest,
-    initial_lidar_publications, load_world_seeded, queue_link_world_wrench, remove_model,
-    reset_loaded_world, set_lidar_interest,
+    LidarPublication, LidarSample, LoadError, MAX_PLANAR_BEAMS, MAX_PLANAR_LIDARS, Name,
+    PhysicsEngine, WorldPose, clear_lidar_interest, initial_lidar_publications, load_world_seeded,
+    queue_link_world_wrench, remove_model, reset_loaded_world, set_lidar_interest,
 };
 use sdformat::NoResources;
 use std::time::Duration;
@@ -212,7 +212,7 @@ fn absent_single_eight_and_maximum_1024_beams_preserve_one_callback_pair_and_ref
         scan(&eight, owner(&eight, 0))
     );
     assert!(matches!(
-        try_load(&xml(9, 2, ""), [54; 32]),
+        try_load(&xml(MAX_PLANAR_LIDARS + 1, 2, ""), [54; 32]),
         Err(LoadError::Unsupported {
             feature: "multiple CPU lidars",
             ..
@@ -427,4 +427,93 @@ fn each_ray_excludes_only_its_own_body_and_peer_colliders_remain_visible() {
     assert!((first.4[1] - 1.9).abs() < 1e-10);
     assert!((second.4[1] - 2.0).abs() < 1e-10);
     assert!(first.4[1] > 0.0 && second.4[1] > 0.0);
+}
+
+#[test]
+fn a_fleet_of_full_size_scanners_scans_as_each_one_does_alone() {
+    let noise = "<noise><type>gaussian</type><mean>0</mean><stddev>0.05</stddev></noise>";
+    let clean = xml(32, 1080, "");
+    let noisy = xml(32, 1080, noise);
+    for source in [clean, noisy] {
+        let mut fleet = load(&source);
+        let mut alone = load(&source);
+        let owners = |sim: &Simulation| (0..32).map(|i| owner(sim, i)).collect::<Vec<_>>();
+        let (together, single) = (owners(&fleet), owners(&alone));
+        fleet.step_exact(1).unwrap();
+        assert_eq!(scan(&fleet, together[0]).4.len(), 1080);
+        // The first scan of each sensor, taken on a step where no other is due.
+        for (step, (&a, &b)) in together.iter().zip(&single).enumerate() {
+            set_lidar_interest(&mut alone, [b]);
+            alone.step_exact(1).unwrap();
+            let (time, _, position, rotation, ranges) = scan(&alone, b);
+            assert_eq!(time, Duration::from_millis(step as u64 + 1));
+            let shared = scan(&fleet, a);
+            assert_eq!(shared.0, Duration::from_millis(1));
+            assert_eq!((position, rotation, ranges), (shared.2, shared.3, shared.4));
+        }
+    }
+    let mut fleet = load(&xml(32, 1080, ""));
+    fleet.step_exact(1).unwrap();
+    for i in 0..32 {
+        wall_geometry(&fleet, owner(&fleet, i));
+    }
+}
+
+#[test]
+fn the_largest_admitted_lidar_population_and_beam_count_load_and_scan() {
+    let mut full = load(&xml(MAX_PLANAR_LIDARS, 2, ""));
+    full.step_exact(1).unwrap();
+    let scans = full
+        .world()
+        .iter_entities()
+        .filter_map(|entity| entity.get::<LidarSample>())
+        .filter(|sample| sample.ranges.len() == 2)
+        .count();
+    assert_eq!(scans, MAX_PLANAR_LIDARS);
+    let mut dense = load(&xml(1, MAX_PLANAR_BEAMS, ""));
+    dense.step_exact(1).unwrap();
+    wall_geometry(&dense, owner(&dense, 0));
+    assert_eq!(scan(&dense, owner(&dense, 0)).4.len(), MAX_PLANAR_BEAMS);
+    assert!(try_load(&xml(1, MAX_PLANAR_BEAMS + 1, ""), [54; 32]).is_err());
+}
+
+#[test]
+fn full_size_scanners_inside_their_own_bodies_see_past_them_to_the_wall() {
+    let rigs: String = (0..4)
+        .map(|i| rig(i, 0.0, 3.0 * i as f64, &sensor(i, 1080, 100, "", 0.0)))
+        .collect();
+    let mut sim = load(&envelope(&rigs));
+    sim.step_exact(1).unwrap();
+    for i in 0..4 {
+        wall_geometry(&sim, owner(&sim, i));
+    }
+}
+
+#[test]
+fn a_failed_cast_among_full_size_scans_faults_as_the_first_failing_sensor() {
+    // The far ends of these beams overflow, which the ray query refuses.
+    let broken = |i| {
+        sensor(i, 1080, 100, "", 0.0)
+            .replace("<pose>0 0 0 0 0 0</pose>", "<pose>1e308 0 0 0 0 0</pose>")
+            .replace("<max>20</max>", "<max>1.7e308</max>")
+    };
+    let rigs: String = (0..6)
+        .map(|i| {
+            let laser = if i < 2 {
+                sensor(i, 1080, 100, "", 0.5)
+            } else {
+                broken(i)
+            };
+            rig(i, 0.0, 3.0 * i as f64, &laser)
+        })
+        .collect();
+    let mut sim = load(&envelope(&rigs));
+    assert!(sim.step_exact(1).is_err());
+    let fault = sim.fault().unwrap().to_string();
+    let expected = format!("lidar {:?}:", owner(&sim, 2));
+    assert!(fault.contains(&expected), "{fault} is not from {expected}");
+    for i in 0..6 {
+        let scanned = sim.world().get::<LidarSample>(owner(&sim, i)).is_some();
+        assert_eq!(scanned, i < 2, "laser{i}");
+    }
 }

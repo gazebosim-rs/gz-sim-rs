@@ -171,6 +171,19 @@ impl<F: FnMut(BodyId) -> Option<BodyState>> BodyStateLookup for F {
     }
 }
 
+/// Ray casts against one observation of a backend's collision poses, for callers
+/// with many rays between two steps. Usable from several threads at once.
+pub trait RayCaster: Send + Sync {
+    /// The same answer as [`DynamicBackend::cast_ray`].
+    fn cast_ray(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        max_distance: f64,
+        exclude: Option<BodyId>,
+    ) -> Result<Option<f64>, PhysicsError>;
+}
+
 /// A dynamic engine stepped by the simulator's Bevy schedule.
 ///
 /// Positions and velocities use world axes, SI units and Gazebo's Z-up convention;
@@ -281,6 +294,12 @@ pub trait DynamicBackend: Send + Sync + 'static {
             engine: self.engine(),
             capability: "ray queries",
         })
+    }
+
+    /// Prepares the current collision poses for about `rays` casts. None means
+    /// [`Self::cast_ray`] answers that many sooner than preparing would.
+    fn ray_caster(&self, _rays: usize) -> Option<Box<dyn RayCaster + '_>> {
+        None
     }
 
     /// IDs whose collision shapes' world-axis-aligned bounds intersect the closed box,

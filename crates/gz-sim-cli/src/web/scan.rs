@@ -27,6 +27,9 @@ struct Scan {
     range_max: f64,
     ranges: Vec<Option<f64>>,
 }
+/// Most beams the viewer accepts in one frame.
+const VIEWER_BEAMS: usize = 128;
+
 fn invalid() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
@@ -80,7 +83,7 @@ pub(super) fn encode(sim: &Simulation) -> io::Result<String> {
                 .sum();
             let metadata = &config.config;
             if acquired_ns > now
-                || !(2..=128).contains(&sample.ranges.len())
+                || !(2..=gz_sim_scene::MAX_PLANAR_BEAMS).contains(&sample.ranges.len())
                 || sample.ranges.len() != metadata.samples
                 || !sample
                     .world_pose
@@ -148,6 +151,21 @@ pub(super) fn encode(sim: &Simulation) -> io::Result<String> {
                     }
                 })
                 .collect::<io::Result<Vec<_>>>()?;
+            // A denser scan is thinned to evenly spaced measured beams.
+            let stride = (metadata.samples - 1).div_ceil(VIEWER_BEAMS - 1);
+            let ranges: Vec<_> = ranges.into_iter().step_by(stride).collect();
+            let (angle_max, angle_step) = if stride == 1 {
+                (metadata.angle_max, config.angle_step)
+            } else {
+                let steps = ranges.len() - 1;
+                let last = steps * stride;
+                let angle_max = if last + 1 == metadata.samples {
+                    metadata.angle_max
+                } else {
+                    metadata.angle_min + last as f64 * config.angle_step
+                };
+                (angle_max, (angle_max - metadata.angle_min) / steps as f64)
+            };
             scan = Some(Scan {
                 sensor_id: id(entity
                     .get::<EntityId>()
@@ -158,8 +176,8 @@ pub(super) fn encode(sim: &Simulation) -> io::Result<String> {
                 sensor_position: sample.world_pose.translation,
                 sensor_orientation: sample.world_pose.rotation,
                 angle_min: metadata.angle_min,
-                angle_max: metadata.angle_max,
-                angle_step: config.angle_step,
+                angle_max,
+                angle_step,
                 range_min: metadata.range_min,
                 range_max: metadata.range_max,
                 ranges,

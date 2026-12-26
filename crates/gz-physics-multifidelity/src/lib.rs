@@ -2384,6 +2384,10 @@ impl DynamicBackend for MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    fn ray_caster(&self, rays: usize) -> Option<Box<dyn gz_physics::RayCaster + '_>> {
+        self.solver.ray_caster(rays)
+    }
+
     fn remove(&mut self, id: BodyId) -> bool {
         let removed = self.solver.remove(id);
         if removed && self.feet.as_deref().is_some_and(|f| f.includes(id)) {

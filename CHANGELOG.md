@@ -60,6 +60,8 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `DynamicBackend::ray_caster` prepares the current collision poses for many
+  rays, answered from several threads exactly as `cast_ray` answers them.
 
 Changed:
 
@@ -71,6 +73,11 @@ Changed:
   scene for each drive, so a 200-robot step costs 1.9 ms instead of 4.2 ms.
   `cargo run --release -p gz-sim-scene --example diff_drive_fleet COUNT`
   measures it.
+- A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
+  with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
+  step share an index of the collision poses and run in parallel, with the same
+  ranges as before. The web viewer draws at most 128 evenly spaced beams of a
+  denser scan. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
 
 ## 2.2.0
 

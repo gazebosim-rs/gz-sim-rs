@@ -7,9 +7,9 @@ The first full normal run found two regressions; fixture and error-precedence
 corrections are being batched. Full qualification and release remain pending. M1–M42 remain accepted and M40 stays the installed
 preview. See [the delivery contract](M54_DELIVERY.md) for gates.
 
-The Rapier scene supports up to eight otherwise-supported loaded planar CPU
-lidars, each with 2–128 beams. At most 1,024 rays are due in one tick. This is a
-resource bound, not a throughput measurement. GPU, multilayer and interpolated
+M54 admitted eight planar CPU lidars of 2–128 beams. A scene now loads up to
+`MAX_PLANAR_LIDARS` of them, each with up to `MAX_PLANAR_BEAMS` beams; FW5 in
+[FLEET_WORKLOADS.md](FLEET_WORKLOADS.md) has the measured cost. GPU, multilayer and interpolated
 scans, intensity output and point clouds are outside this increment.
 
 Each sensor owns its demand, acquisition cadence, cached sample and seeded noise

@@ -3,7 +3,7 @@
 //! Read-only solid casts against current collision poses.
 use super::*;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
-use rapier3d_f64::parry::partitioning::{Bvh, BvhBuildStrategy};
+use rapier3d_f64::parry::partitioning::{Bvh, BvhBuildStrategy, BvhNode};
 
 /// Closest solid hit on a finite world-space ray, using the solver's f64
 /// Parry primitive geometry. Both endpoints are included.
@@ -156,16 +156,7 @@ impl SolidRay {
         backend: &RapierBackend,
         collider: &Collider,
     ) -> Result<(), PhysicsError> {
-        // Collider world poses can lag a body edit until the next pipeline run.
-        // Compose the current body and collider frames for read-only sensor queries.
-        let pose = if let Some(parent) = collider.parent() {
-            let body = &backend.world.bodies[parent];
-            Pose::from_parts(backend.current_translation(parent, body), *body.rotation())
-                * collider.position_wrt_parent().expect("parented collider")
-        } else {
-            *collider.position()
-        };
-        self.include(&pose, collider.shape())
+        self.include(&collider_pose(backend, collider), collider.shape())
     }
 
     fn include(
@@ -200,6 +191,18 @@ impl SolidRay {
             );
         }
         Ok(())
+    }
+}
+
+// Collider world poses can lag a body edit until the next pipeline run.
+// Compose the current body and collider frames for read-only sensor queries.
+fn collider_pose(backend: &RapierBackend, collider: &Collider) -> Pose {
+    if let Some(parent) = collider.parent() {
+        let body = &backend.world.bodies[parent];
+        Pose::from_parts(backend.current_translation(parent, body), *body.rotation())
+            * collider.position_wrt_parent().expect("parented collider")
+    } else {
+        *collider.position()
     }
 }
 
@@ -443,6 +446,135 @@ impl RapierBackend {
     }
 }
 
+/// Every collider's current pose, indexed by its world bounds. The borrow keeps
+/// the backend unchanged, so the index cannot go stale.
+pub(super) struct RayIndex<'a> {
+    backend: &'a RapierBackend,
+    tree: Bvh,
+    /// The smallest ball's radius, or infinity.
+    ball: f64,
+    bounded: Vec<(&'a Collider, Pose)>,
+    /// Planes, and poses whose refusal every ray must still report.
+    unbounded: Vec<(&'a Collider, Pose)>,
+}
+
+/// Exhaustive casts that cost about as much as indexing the same colliders.
+const EXHAUSTIVE_RAYS: usize = 64;
+
+impl<'a> RayIndex<'a> {
+    /// Whether indexing the scene costs less than casting `rays` without it.
+    pub(super) fn worthwhile(backend: &RapierBackend, rays: usize) -> bool {
+        // A fleet that keeps its own index between steps answers a ray at a cost
+        // that does not grow with its size, while indexing it again does.
+        let indexed = matches!(backend.fleet_dispatch, fleet_isolation::Dispatch::Active(_))
+            || backend.translating_index().is_some();
+        rays >= EXHAUSTIVE_RAYS && (!indexed || rays >= backend.world.colliders.len())
+    }
+
+    pub(super) fn new(backend: &'a RapierBackend) -> Self {
+        let count = backend.world.colliders.len();
+        let mut leaves = Vec::with_capacity(count);
+        let mut bounded = Vec::with_capacity(count);
+        let mut unbounded = Vec::new();
+        let mut ball = f64::INFINITY;
+        for (_, collider) in backend.world.colliders.iter() {
+            let pose = collider_pose(backend, collider);
+            let bounds = collider.shape().compute_aabb(&pose);
+            if let Some(shape) = collider.shape().as_ball() {
+                ball = ball.min(shape.radius);
+            }
+            let reach = bounds
+                .mins
+                .abs()
+                .max_element()
+                .max(bounds.maxs.abs().max_element());
+            let finite =
+                pose.rotation.is_finite() && bounds.mins.is_finite() && bounds.maxs.is_finite();
+            if finite && reach <= fleet_isolation::MAX_COORDINATE {
+                // The bounds and the shape cast round differently. A beam that grazes
+                // a face, or ends on one, must still reach the exact shape test.
+                leaves.push((bounded.len(), bounds.loosened(1e-9 * (1. + reach))));
+                bounded.push((collider, pose));
+            } else {
+                unbounded.push((collider, pose));
+            }
+        }
+        Self {
+            backend,
+            tree: Bvh::from_iter(BvhBuildStrategy::Binned, leaves),
+            ball,
+            bounded,
+            unbounded,
+        }
+    }
+
+    /// How far outside a shape's bounds rounding can still place a hit.
+    fn rounding(&self, beam: &Ray, limit: f64) -> f64 {
+        const UNITS: f64 = 32. * f64::EPSILON;
+        let linear = UNITS * (beam.origin.abs().max_element() + limit);
+        // A ball's hit test subtracts squared distances, so a long beam that
+        // passes just outside a small ball can still report a hit.
+        let squared = UNITS * limit * limit;
+        linear + squared / (self.ball + (self.ball * self.ball + squared).sqrt())
+    }
+}
+
+impl gz_physics::RayCaster for RayIndex<'_> {
+    fn cast_ray(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        max_distance: f64,
+        exclude: Option<BodyId>,
+    ) -> Result<Option<f64>, PhysicsError> {
+        let mut ray = SolidRay::new(origin, direction, max_distance)?;
+        let excluded = excluded_body(self.backend, exclude)?;
+        for (collider, pose) in &self.unbounded {
+            if excluded.is_none() || collider.parent() != excluded {
+                ray.include(pose, collider.shape())?;
+            }
+        }
+        let beam = ray.ray;
+        let pad = self.rounding(&beam, max_distance);
+        let nearest = ray.closest.unwrap_or(max_distance);
+        let state = std::cell::RefCell::new((ray, Ok(())));
+        let enter = |node: &BvhNode, nearest| {
+            node.aabb()
+                .loosened(pad)
+                .cast_local_ray(&beam, nearest, true)
+                .unwrap_or(f64::MAX)
+        };
+        self.tree.find_best(nearest, enter, |leaf, _| {
+            let (collider, pose) = &self.bounded[leaf as usize];
+            if excluded.is_some() && collider.parent() == excluded {
+                return None;
+            }
+            let (ray, result) = &mut *state.borrow_mut();
+            if result.is_ok() {
+                *result = ray.include(pose, collider.shape());
+            }
+            ray.closest
+        });
+        let (ray, result) = state.into_inner();
+        result.map(|()| ray.closest)
+    }
+}
+
+fn excluded_body(
+    backend: &RapierBackend,
+    exclude: Option<BodyId>,
+) -> Result<Option<RigidBodyHandle>, PhysicsError> {
+    exclude
+        .map(|id| {
+            backend
+                .bodies
+                .get(&id)
+                .map(|entry| entry.0)
+                .ok_or(PhysicsError::MissingBody)
+        })
+        .transpose()
+}
+
 pub(super) fn cast(
     backend: &RapierBackend,
     origin: [f64; 3],
@@ -451,15 +583,7 @@ pub(super) fn cast(
     exclude: Option<BodyId>,
 ) -> Result<Option<f64>, PhysicsError> {
     let mut ray = SolidRay::new(origin, direction, max_distance)?;
-    let excluded = exclude
-        .map(|id| {
-            backend
-                .bodies
-                .get(&id)
-                .map(|entry| entry.0)
-                .ok_or(PhysicsError::MissingBody)
-        })
-        .transpose()?;
+    let excluded = excluded_body(backend, exclude)?;
     // Candidate selection reads immutable ray geometry; the hit accumulator is independent.
     let beam = ray;
     let mut include = |collider: &Collider| {

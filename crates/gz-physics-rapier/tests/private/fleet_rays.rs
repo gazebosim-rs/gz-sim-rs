@@ -55,6 +55,9 @@ fn compare(
     }
     let actual = backend.cast_ray(origin, dir, limit, exclude).unwrap();
     assert_eq!(actual, expected, "origin {origin:?}, dir {dir:?}");
+    let indexed = backend.ray_caster(usize::MAX).unwrap();
+    let indexed = indexed.cast_ray(origin, dir, limit, exclude).unwrap();
+    assert_eq!(indexed, expected, "indexed origin {origin:?}, dir {dir:?}");
     actual
 }
 
@@ -442,4 +445,32 @@ fn swept_gates_test_the_continuous_path_and_reject_invalid_endpoints() {
             Err(PhysicsError::InvalidValue)
         );
     }
+}
+
+#[test]
+fn a_fleet_with_its_own_index_is_reindexed_only_for_as_many_rays_as_colliders() {
+    let prepares = |backend: &RapierBackend, rays| backend.ray_caster(rays).is_some();
+    let ordinary = RapierBackend::new([0.; 3]).unwrap();
+    assert!(!prepares(&ordinary, 63));
+    assert!(prepares(&ordinary, 64));
+    let (mut backend, _) = lane();
+    backend.step(Duration::from_secs(1)).unwrap();
+    assert!(!prepares(&backend, 255));
+    assert!(prepares(&backend, 256));
+    backend
+        .spawn(BodySpec {
+            position: [0.25, 0., 0.201],
+            velocity: [0.; 3],
+            shape: Shape::Box {
+                half_extents: [0.1; 3],
+            },
+            ..spec(0.)
+        })
+        .unwrap();
+    for _ in 0..80 {
+        backend.step(Duration::from_millis(10)).unwrap();
+    }
+    assert!(backend.fleet_isolation_stats().is_some());
+    assert!(!prepares(&backend, 256));
+    assert!(prepares(&backend, 257));
 }

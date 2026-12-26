@@ -361,3 +361,54 @@ fn sampled_lidar_rejects_ambiguous_ownership_and_unrepresentable_rays() {
         assert!(scan::encode(&sim).is_err());
     }
 }
+
+#[test]
+fn a_dense_scan_reaches_the_viewer_as_evenly_spaced_measured_beams() {
+    for beams in [128, 129, 255, 256, 1080, gz_sim_scene::MAX_PLANAR_BEAMS] {
+        let mut sim = gz_sim_scene::load_world(
+            &XML.replace("<samples>3<", &format!("<samples>{beams}<")),
+            "scan.sdf",
+            "default",
+            Duration::from_millis(1),
+            &sdformat::NoResources,
+        )
+        .unwrap();
+        sim.step_exact(1).unwrap();
+        let (measured, publication) = sim
+            .world()
+            .iter_entities()
+            .find_map(|entity| {
+                Some((
+                    entity.get::<LidarSample>()?,
+                    entity.get::<LidarPublication>()?,
+                ))
+            })
+            .unwrap();
+        let sent = &frame(&sim)["scan"];
+        let ranges = sent["ranges"].as_array().unwrap();
+        assert!(
+            (64..=128).contains(&ranges.len()),
+            "{beams}: {}",
+            ranges.len()
+        );
+        let number = |key: &str| sent[key].as_f64().unwrap();
+        let steps = (ranges.len() - 1) as f64;
+        assert_eq!(
+            number("angle_step"),
+            (number("angle_max") - number("angle_min")) / steps
+        );
+        for (index, range) in ranges.iter().enumerate() {
+            // Each sent beam is the measured one at the angle the viewer draws it.
+            let angle = number("angle_min") + index as f64 * number("angle_step");
+            let source = (angle - publication.config.angle_min) / publication.angle_step;
+            assert!(
+                (source - source.round()).abs() < 1e-6,
+                "{beams}: beam {index}"
+            );
+            assert_eq!(
+                range.as_f64().unwrap(),
+                measured.ranges[source.round() as usize]
+            );
+        }
+    }
+}

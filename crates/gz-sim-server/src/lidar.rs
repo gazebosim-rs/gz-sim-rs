@@ -21,7 +21,7 @@ pub(super) struct Stream {
 fn valid_metadata(metadata: &LidarPublication) -> bool {
     let c = metadata.config;
     let span = c.angle_max - c.angle_min;
-    let valid = (2..=128).contains(&c.samples)
+    let valid = (2..=gz_sim_scene::MAX_PLANAR_BEAMS).contains(&c.samples)
         && !metadata.entity_name.is_empty()
         && !metadata.frame_id.is_empty()
         && [
@@ -114,7 +114,7 @@ fn packet(metadata: &LidarPublication, sample: &LidarSample, sequence: u64) -> O
 
 // Keep the metadata/output prefix used by existing reset controls.
 type Prepared = BTreeMap<String, (LidarPublication, Arc<world_io::LidarOutput>, u64, String)>;
-const MAX_LIDARS: usize = 8;
+const MAX_LIDARS: usize = gz_sim_scene::MAX_PLANAR_LIDARS;
 type Original = (u64, String, LidarPublication, String);
 
 fn world_name(simulation: &Simulation) -> Result<&str, Error> {
