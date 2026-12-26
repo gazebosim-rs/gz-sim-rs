@@ -962,8 +962,9 @@ impl DynamicBackend for RapierBackend {
         ray::cast(self, origin, direction, max_distance, exclude)
     }
 
-    fn ray_caster(&self) -> Option<Box<dyn gz_physics::RayCaster + '_>> {
-        Some(Box::new(ray::RayIndex::new(self)))
+    fn ray_caster(&self, rays: usize) -> Option<Box<dyn gz_physics::RayCaster + '_>> {
+        ray::RayIndex::worthwhile(self, rays)
+            .then(|| Box::new(ray::RayIndex::new(self)) as Box<dyn gz_physics::RayCaster + '_>)
     }
 
     fn remove(&mut self, id: BodyId) -> bool {

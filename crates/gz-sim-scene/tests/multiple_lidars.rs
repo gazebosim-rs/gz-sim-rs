@@ -476,3 +476,44 @@ fn the_largest_admitted_lidar_population_and_beam_count_load_and_scan() {
     assert_eq!(scan(&dense, owner(&dense, 0)).4.len(), MAX_PLANAR_BEAMS);
     assert!(try_load(&xml(1, MAX_PLANAR_BEAMS + 1, ""), [54; 32]).is_err());
 }
+
+#[test]
+fn full_size_scanners_inside_their_own_bodies_see_past_them_to_the_wall() {
+    let rigs: String = (0..4)
+        .map(|i| rig(i, 0.0, 3.0 * i as f64, &sensor(i, 1080, 100, "", 0.0)))
+        .collect();
+    let mut sim = load(&envelope(&rigs));
+    sim.step_exact(1).unwrap();
+    for i in 0..4 {
+        wall_geometry(&sim, owner(&sim, i));
+    }
+}
+
+#[test]
+fn a_failed_cast_among_full_size_scans_faults_as_the_first_failing_sensor() {
+    // The far ends of these beams overflow, which the ray query refuses.
+    let broken = |i| {
+        sensor(i, 1080, 100, "", 0.0)
+            .replace("<pose>0 0 0 0 0 0</pose>", "<pose>1e308 0 0 0 0 0</pose>")
+            .replace("<max>20</max>", "<max>1.7e308</max>")
+    };
+    let rigs: String = (0..6)
+        .map(|i| {
+            let laser = if i < 2 {
+                sensor(i, 1080, 100, "", 0.5)
+            } else {
+                broken(i)
+            };
+            rig(i, 0.0, 3.0 * i as f64, &laser)
+        })
+        .collect();
+    let mut sim = load(&envelope(&rigs));
+    assert!(sim.step_exact(1).is_err());
+    let fault = sim.fault().unwrap().to_string();
+    let expected = format!("lidar {:?}:", owner(&sim, 2));
+    assert!(fault.contains(&expected), "{fault} is not from {expected}");
+    for i in 0..6 {
+        let scanned = sim.world().get::<LidarSample>(owner(&sim, i)).is_some();
+        assert_eq!(scanned, i < 2, "laser{i}");
+    }
+}

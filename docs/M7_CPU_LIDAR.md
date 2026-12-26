@@ -37,7 +37,8 @@ the complete Source batch; see `LIDAR_SERVER_OUTPUT.md` for bounded IO ownership
 `scan=1`, atomically captures each committed Scene with its bounded scan envelope,
 sends that Scene before its scan, and
 coalesces latest measured data at viewer cadence. Default clients receive no
-scan messages and allocate no measured scan payload. Disconnect clears viewer
+scan messages and allocate no measured scan payload. The viewer accepts 128 beams,
+so a denser scan is thinned to evenly spaced measured beams. Disconnect clears viewer
 demand; canonical Zenoh demand remains independent. Acquisition timestamps and
 poses remain those of the sample, never interpolated to the later Scene time.
 World geometry and public IDs remain unchanged.

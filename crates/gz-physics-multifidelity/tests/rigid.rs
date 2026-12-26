@@ -195,7 +195,7 @@ fn triangle_mesh_contact_and_collision_groups_share_the_rigid_world() {
             .unwrap();
         assert_eq!(distance, Some(1.75));
         assert_eq!(
-            world.ray_caster().unwrap().cast_ray(
+            world.ray_caster(usize::MAX).unwrap().cast_ray(
                 [0.0, 0.0, 2.0],
                 [0.0, 0.0, -1.0],
                 3.0,

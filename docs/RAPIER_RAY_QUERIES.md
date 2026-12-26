@@ -21,10 +21,17 @@ implementation on each admitted primitive or mesh. It uses current rigid-body
 position/orientation multiplied by collider-local pose for attached shapes;
 standalone colliders use their world pose. It does not rely on the collider world
 pose cache or the broad-phase tree, both of which can lag construction or body
-edits until a pipeline update. No physics step, collision detection, BVH rebuild,
-contact mutation, body allocation or pending-command consumption is introduced.
-This bounded implementation has linear cost in collider count per ray and makes
-no performance claim. M7 separately caps its planar scan at 128 rays.
+edits until a pipeline update. No physics step, collision detection, broad-phase
+rebuild, contact mutation, body allocation or pending-command consumption is
+introduced. Outside a fleet that keeps its own index, each ray costs time linear
+in the collider count.
+
+`DynamicBackend::ray_caster(rays)` serves callers with many rays between two
+steps. It builds a separate BVH over the same fresh composed poses, borrows the
+backend so that no edit can make it stale, and answers from several threads
+exactly as `cast_ray` does. It returns `None` when `cast_ray` would answer that
+many rays sooner: for fewer than 64 rays, or for fewer rays than colliders in a
+fleet that keeps its own index.
 
 New regression source covers all admitted primitive families, rotated frames,
 inclusive maximum/inside/nearest/miss semantics, parent-only exclusion, collision

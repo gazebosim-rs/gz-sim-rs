@@ -9,9 +9,6 @@ use gz_sensors::{GaussianNoise, GaussianParameters, InvalidNoise, NoiseStream};
 /// Planar lidars a world may load: two for each of [`MAX_DIFF_DRIVES`] robots.
 pub const MAX_PLANAR_LIDARS: usize = 2 * MAX_DIFF_DRIVES;
 
-/// Rays due on one step below which indexing the scene costs more than it saves.
-const INDEXED_RAYS: usize = 64;
-
 /// Rays due on one step below which starting tasks costs more than it saves.
 const PARALLEL_RAYS: usize = 1024;
 
@@ -455,11 +452,7 @@ fn sample(
         .iter()
         .map(|due| due.sensor.model.config().samples)
         .sum();
-    let rays = if count >= INDEXED_RAYS {
-        backend.ray_caster()
-    } else {
-        None
-    };
+    let rays = backend.ray_caster(count);
     let rays = rays.as_deref();
     if ready > 1 && count >= PARALLEL_RAYS {
         let backend = &*backend;

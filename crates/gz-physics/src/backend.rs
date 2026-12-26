@@ -296,9 +296,9 @@ pub trait DynamicBackend: Send + Sync + 'static {
         })
     }
 
-    /// Prepares the current collision poses for many rays. Preparing costs about
-    /// one pass over the colliders. None means [`Self::cast_ray`] is the only path.
-    fn ray_caster(&self) -> Option<Box<dyn RayCaster + '_>> {
+    /// Prepares the current collision poses for about `rays` casts. None means
+    /// [`Self::cast_ray`] answers that many sooner than preparing would.
+    fn ray_caster(&self, _rays: usize) -> Option<Box<dyn RayCaster + '_>> {
         None
     }
 

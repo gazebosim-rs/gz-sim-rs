@@ -240,7 +240,7 @@ fn indexed_rays_answer_exactly_as_the_exhaustive_cast_does() {
         .translation(-Vector::Z),
         None,
     );
-    let index = backend.ray_caster().unwrap();
+    let index = backend.ray_caster(usize::MAX).unwrap();
     let (mut hits, mut misses, mut own) = (0, 0, 0);
     for beam in 0..4000 {
         let id = ids[beam % ids.len()];
@@ -292,7 +292,7 @@ fn indexed_rays_keep_the_inclusive_limit_far_origins_and_every_refusal() {
     let empty = RapierBackend::new([0.; 3]).unwrap();
     assert_eq!(
         empty
-            .ray_caster()
+            .ray_caster(usize::MAX)
             .unwrap()
             .cast_ray([0.; 3], down, 5., None),
         Ok(None)
@@ -310,7 +310,7 @@ fn indexed_rays_keep_the_inclusive_limit_far_origins_and_every_refusal() {
     let far = backend.spawn(cube([2e6, 0., 0.])).unwrap();
     let gone = backend.spawn(cube([9., 0., 0.])).unwrap();
     assert!(backend.remove(gone));
-    let index = backend.ray_caster().unwrap();
+    let index = backend.ray_caster(usize::MAX).unwrap();
     let cast = |origin, limit, exclude| index.cast_ray(origin, down, limit, exclude);
     assert_eq!(cast([0., 0., 2.5], 2., None), Ok(Some(2.)));
     assert_eq!(cast([0., 0., 2.5], 1.999, None), Ok(None));
@@ -337,9 +337,83 @@ fn indexed_rays_keep_the_inclusive_limit_far_origins_and_every_refusal() {
     ));
     assert_eq!(
         backend
-            .ray_caster()
+            .ray_caster(usize::MAX)
             .unwrap()
             .cast_ray([5., 5., 5.], down, 1., None),
         Err(PhysicsError::InvalidValue)
     );
+}
+
+#[test]
+fn indexed_rays_keep_the_grazing_hits_that_rounding_gives_long_beams() {
+    let ball = |radius, position| BodySpec {
+        shape: Shape::Sphere { radius },
+        position,
+        velocity: [0.; 3],
+        mass: None,
+    };
+    // The beam passes just outside this ball, and the exhaustive cast reports a hit.
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    backend
+        .spawn(ball(
+            0.007330351111116294,
+            [-0.4991888238784228, -0.306241361190428, -0.5460054202370623],
+        ))
+        .unwrap();
+    let origin = [-76.88878461115061, -290.24211661374665, -0.5386750672220154];
+    let direction = [0.2547761421348625, 0.9670000607026229, 0.];
+    let hit = backend.cast_ray(origin, direction, 330., None).unwrap();
+    assert!(hit.is_some());
+    let index = backend.ray_caster(usize::MAX).unwrap();
+    assert_eq!(index.cast_ray(origin, direction, 330., None), Ok(hit));
+
+    // Level beams along the top of every shape, out to past the index's own bounds.
+    let mut seed = 11;
+    for radius in [0.005, 0.05, 0.5] {
+        for shape in [
+            Shape::Sphere { radius },
+            Shape::Box {
+                half_extents: [radius; 3],
+            },
+            Shape::Cylinder {
+                radius,
+                half_height: radius,
+            },
+            Shape::Capsule {
+                radius,
+                half_length: radius,
+            },
+        ] {
+            let mut backend = RapierBackend::new([0.; 3]).unwrap();
+            let center = [unit(&mut seed), unit(&mut seed), unit(&mut seed)];
+            backend
+                .spawn(BodySpec {
+                    shape,
+                    ..ball(radius, center)
+                })
+                .unwrap();
+            let top = match shape {
+                Shape::Capsule { .. } => 2. * radius,
+                _ => radius,
+            };
+            let index = backend.ray_caster(usize::MAX).unwrap();
+            for beam in 0..4000 {
+                let distance = 10_f64.powi(1 + beam % 7);
+                let angle = std::f64::consts::PI * unit(&mut seed);
+                let direction = [angle.cos(), angle.sin(), 0.];
+                let rise = top * (1. + 1e-6 * unit(&mut seed).powi(9));
+                let origin = [
+                    center[0] - distance * direction[0],
+                    center[1] - distance * direction[1],
+                    center[2] + rise,
+                ];
+                let limit = 1.1 * distance;
+                assert_eq!(
+                    index.cast_ray(origin, direction, limit, None),
+                    backend.cast_ray(origin, direction, limit, None),
+                    "{shape:?} at {distance} m, beam {beam}"
+                );
+            }
+        }
+    }
 }

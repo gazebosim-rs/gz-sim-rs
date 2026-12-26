@@ -3,7 +3,7 @@
 //! Read-only solid casts against current collision poses.
 use super::*;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
-use rapier3d_f64::parry::partitioning::{Bvh, BvhBuildStrategy};
+use rapier3d_f64::parry::partitioning::{Bvh, BvhBuildStrategy, BvhNode};
 
 /// Closest solid hit on a finite world-space ray, using the solver's f64
 /// Parry primitive geometry. Both endpoints are included.
@@ -451,20 +451,38 @@ impl RapierBackend {
 pub(super) struct RayIndex<'a> {
     backend: &'a RapierBackend,
     tree: Bvh,
+    /// The smallest ball's radius, or infinity.
+    ball: f64,
     bounded: Vec<(&'a Collider, Pose)>,
     /// Planes, and poses whose refusal every ray must still report.
     unbounded: Vec<(&'a Collider, Pose)>,
 }
 
+/// Exhaustive casts that cost about as much as indexing the same colliders.
+const EXHAUSTIVE_RAYS: usize = 64;
+
 impl<'a> RayIndex<'a> {
+    /// Whether indexing the scene costs less than casting `rays` without it.
+    pub(super) fn worthwhile(backend: &RapierBackend, rays: usize) -> bool {
+        // A fleet that keeps its own index between steps answers a ray at a cost
+        // that does not grow with its size, while indexing it again does.
+        let indexed = matches!(backend.fleet_dispatch, fleet_isolation::Dispatch::Active(_))
+            || backend.translating_index().is_some();
+        rays >= EXHAUSTIVE_RAYS && (!indexed || rays >= backend.world.colliders.len())
+    }
+
     pub(super) fn new(backend: &'a RapierBackend) -> Self {
         let count = backend.world.colliders.len();
         let mut leaves = Vec::with_capacity(count);
         let mut bounded = Vec::with_capacity(count);
         let mut unbounded = Vec::new();
+        let mut ball = f64::INFINITY;
         for (_, collider) in backend.world.colliders.iter() {
             let pose = collider_pose(backend, collider);
             let bounds = collider.shape().compute_aabb(&pose);
+            if let Some(shape) = collider.shape().as_ball() {
+                ball = ball.min(shape.radius);
+            }
             let reach = bounds
                 .mins
                 .abs()
@@ -484,9 +502,20 @@ impl<'a> RayIndex<'a> {
         Self {
             backend,
             tree: Bvh::from_iter(BvhBuildStrategy::Binned, leaves),
+            ball,
             bounded,
             unbounded,
         }
+    }
+
+    /// How far outside a shape's bounds rounding can still place a hit.
+    fn rounding(&self, beam: &Ray, limit: f64) -> f64 {
+        const UNITS: f64 = 32. * f64::EPSILON;
+        let linear = UNITS * (beam.origin.abs().max_element() + limit);
+        // A ball's hit test subtracts squared distances, so a long beam that
+        // passes just outside a small ball can still report a hit.
+        let squared = UNITS * limit * limit;
+        linear + squared / (self.ball + (self.ball * self.ball + squared).sqrt())
     }
 }
 
@@ -499,11 +528,6 @@ impl gz_physics::RayCaster for RayIndex<'_> {
         exclude: Option<BodyId>,
     ) -> Result<Option<f64>, PhysicsError> {
         let mut ray = SolidRay::new(origin, direction, max_distance)?;
-        // The slab test's rounding grows with these; the leaf padding does not.
-        let bound = fleet_isolation::MAX_COORDINATE;
-        if ray.ray.origin.abs().max_element() > bound || max_distance > bound {
-            return cast(self.backend, origin, direction, max_distance, exclude);
-        }
         let excluded = excluded_body(self.backend, exclude)?;
         for (collider, pose) in &self.unbounded {
             if excluded.is_none() || collider.parent() != excluded {
@@ -511,9 +535,16 @@ impl gz_physics::RayCaster for RayIndex<'_> {
             }
         }
         let beam = ray.ray;
+        let pad = self.rounding(&beam, max_distance);
         let nearest = ray.closest.unwrap_or(max_distance);
         let state = std::cell::RefCell::new((ray, Ok(())));
-        self.tree.cast_ray(&beam, nearest, |leaf, _| {
+        let enter = |node: &BvhNode, nearest| {
+            node.aabb()
+                .loosened(pad)
+                .cast_local_ray(&beam, nearest, true)
+                .unwrap_or(f64::MAX)
+        };
+        self.tree.find_best(nearest, enter, |leaf, _| {
             let (collider, pose) = &self.bounded[leaf as usize];
             if excluded.is_some() && collider.parent() == excluded {
                 return None;

@@ -76,7 +76,8 @@ Changed:
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same
-  ranges as before. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
+  ranges as before. The web viewer draws at most 128 evenly spaced beams of a
+  denser scan. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
 
 ## 2.2.0
 
