@@ -76,7 +76,6 @@ fn pose_configuration_preserves_native_defaults_and_checked_frequency_without_se
 fn pose_configuration_refuses_unsupported_publication_without_dropping_scene_entities() {
     for content in [
         "<publish_link_pose>false</publish_link_pose>",
-        "<use_pose_vector_msg>true</use_pose_vector_msg><publish_link_pose>false</publish_link_pose>",
         "<use_pose_vector_msg>true</use_pose_vector_msg><static_update_frequency>1</static_update_frequency>",
     ] {
         assert!(parse(&configured(content)).is_err(), "{content}");

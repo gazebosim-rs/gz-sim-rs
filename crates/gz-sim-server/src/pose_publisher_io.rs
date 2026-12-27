@@ -15,20 +15,46 @@ use std::{
 };
 use zenoh::{Wait, liveliness::LivelinessToken, pubsub::Publisher, qos::CongestionControl};
 
+/// How an endpoint sends a sample.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PoseMessage {
+    /// One `Pose_V`.
+    Vector,
+    /// A `Pose` for each frame.
+    Single,
+}
+impl PoseMessage {
+    pub(super) fn of(metadata: &gz_sim_scene::PosePublication) -> Self {
+        if metadata.vector {
+            Self::Vector
+        } else {
+            Self::Single
+        }
+    }
+
+    fn schema(self) -> String {
+        match self {
+            Self::Vector => PoseV::full_name(),
+            Self::Single => Pose::full_name(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(super) struct PosePublisherId(uuid::Uuid);
 
 /// Contains no Session, publisher, listener or liveliness declaration.
 pub(super) struct PosePublisherOutput {
     id: PosePublisherId,
+    message: PoseMessage,
     endpoint: String,
     retired: mpsc::SyncSender<PosePublisherId>,
     dirty: Arc<AtomicBool>,
 }
 impl PosePublisherOutput {
     /// Validate the immutable setup binding without touching publication IO.
-    pub(super) fn matches_endpoint(&self, endpoint: &str) -> bool {
-        self.endpoint == endpoint
+    pub(super) fn matches(&self, message: PoseMessage, endpoint: &str) -> bool {
+        self.message == message && self.endpoint == endpoint
     }
 }
 impl Drop for PosePublisherOutput {
@@ -40,25 +66,25 @@ impl Drop for PosePublisherOutput {
     }
 }
 
-/// Queueing a frame cannot extend the CPU lease's lifetime.
+/// The messages of one sample. Queueing it cannot extend the CPU lease's lifetime.
 pub(super) struct PosePublisherJob {
     id: PosePublisherId,
     lease: Weak<PosePublisherOutput>,
-    bytes: Vec<u8>,
+    messages: Vec<Vec<u8>>,
 }
 impl PosePublisherJob {
-    pub(super) fn new(output: &Arc<PosePublisherOutput>, bytes: Vec<u8>) -> Self {
+    pub(super) fn new(output: &Arc<PosePublisherOutput>, messages: Vec<Vec<u8>>) -> Self {
         Self {
             id: output.id,
             lease: Arc::downgrade(output),
-            bytes,
+            messages,
         }
     }
 }
 
 struct Declaration {
     key: String,
-    message: String,
+    schema: String,
     lease: Weak<PosePublisherOutput>,
     publisher: Publisher<'static>,
     _presence: LivelinessToken,
@@ -80,7 +106,7 @@ impl PosePublisherDeclarations {
         &mut self,
         session: &zenoh::Session,
         key: String,
-        vector: bool,
+        message: PoseMessage,
         process: &str,
         node: &str,
         retired: mpsc::SyncSender<PosePublisherId>,
@@ -89,15 +115,10 @@ impl PosePublisherDeclarations {
         if session.is_closed() {
             return Err("world session is closed".into());
         }
-        let message = if vector {
-            PoseV::full_name()
-        } else {
-            Pose::full_name()
-        };
         // Topic sharing is resolved at setup, not by retaining a second CPU registry.
         if let Some((&id, entry)) = self.entries.iter().find(|(_, entry)| entry.key == key) {
             if let Some(output) = entry.lease.upgrade() {
-                if entry.message != message {
+                if output.message != message {
                     return Err("a pose-publisher key has one message type".into());
                 }
                 return Ok(output);
@@ -108,7 +129,8 @@ impl PosePublisherDeclarations {
                 self.dirty = None;
             }
         }
-        let token = crate::world_io::presence(&key, process, node, "MP", &message)?;
+        let schema = message.schema();
+        let token = crate::world_io::presence(&key, process, node, "MP", &schema)?;
         let publisher = session
             .declare_publisher(key.clone())
             .congestion_control(CongestionControl::Drop)
@@ -122,6 +144,7 @@ impl PosePublisherDeclarations {
             .get_or_insert_with(|| Arc::new(AtomicBool::new(false)));
         let output = Arc::new(PosePublisherOutput {
             id: PosePublisherId(uuid::Uuid::new_v4()),
+            message,
             endpoint: key.clone(),
             retired,
             dirty: Arc::clone(dirty),
@@ -130,7 +153,7 @@ impl PosePublisherDeclarations {
             output.id,
             Declaration {
                 key,
-                message,
+                schema,
                 lease: Arc::downgrade(&output),
                 publisher,
                 _presence: presence,
@@ -170,11 +193,13 @@ impl PosePublisherDeclarations {
         if !Weak::ptr_eq(&entry.lease, &job.lease) || job.lease.strong_count() == 0 {
             return Ok(false);
         }
-        entry
-            .publisher
-            .put(job.bytes)
-            .attachment(entry.message.as_str())
-            .wait()?;
+        for message in job.messages {
+            entry
+                .publisher
+                .put(message)
+                .attachment(entry.schema.as_str())
+                .wait()?;
+        }
         Ok(true)
     }
 }

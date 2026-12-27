@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Canonical model-local PosePublisher, independent of viewer/world pose streaming.
 use super::*;
+use crate::world_io::PoseMessage;
 use gz_sim_proto::msgs::{Header, Pose, PoseV, header::Map};
 use gz_sim_scene::{
     EntityKind, Name, PendingResetRemoval, PosePublication, PoseSample, StaticPoseSample,
@@ -349,7 +350,9 @@ pub(super) fn prepare_reset(
         };
         if !owner_binding_valid
             || stream.metadata != owner.metadata
-            || !stream.publisher.matches_endpoint(&stream.endpoint)
+            || !stream
+                .publisher
+                .matches(PoseMessage::of(&stream.metadata), &stream.endpoint)
             || !owner
                 .endpoints
                 .iter()
@@ -365,16 +368,17 @@ pub(super) fn prepare_reset(
     }
     let mut prepared = BTreeMap::new();
     for owner in original {
+        let message = PoseMessage::of(&owner.metadata);
         for (_, key) in owner.endpoints {
             let publisher = match server
                 .pose_publishers
                 .iter()
-                .find(|stream| stream.endpoint == key)
+                .find(|stream| stream.publisher.matches(message, &key))
             {
                 Some(stream) => Arc::clone(&stream.publisher),
                 None => server
                     .world_io
-                    .pose_publisher_output(key.clone(), owner.metadata.vector)
+                    .pose_publisher_output(key.clone(), message)
                     .map_err(|error| Error::WorldNetwork(error.to_string()))?,
             };
             prepared.insert(
@@ -519,7 +523,7 @@ pub(super) fn streams(
                 if *original != identity
                     || config != metadata
                     || original_name != name
-                    || !publisher.matches_endpoint(&endpoint)
+                    || !publisher.matches(PoseMessage::of(metadata), &endpoint)
                 {
                     return Err(Error::ResetPosePublishers);
                 }
@@ -547,7 +551,7 @@ pub(super) fn streams(
                     .2,
             ),
             None => io
-                .pose_publisher_output(endpoint.clone(), metadata.vector)
+                .pose_publisher_output(endpoint.clone(), PoseMessage::of(&metadata))
                 .map_err(|error| Error::WorldNetwork(error.to_string()))?,
         };
         result.push(Stream {
@@ -608,16 +612,15 @@ impl Server {
                 self.counters.invalid_pose_publication_samples += 1;
                 continue;
             };
-            for message in messages {
-                if self
-                    .world_io
-                    .publish_pose_publisher(&stream.publisher, message)
-                    .is_ok()
-                {
-                    self.counters.pose_publications_queued += 1;
-                } else {
-                    self.counters.pose_publisher_failures += 1;
-                }
+            let count = messages.len() as u64;
+            if self
+                .world_io
+                .publish_pose_publisher(&stream.publisher, messages)
+                .is_ok()
+            {
+                self.counters.pose_publications_queued += count;
+            } else {
+                self.counters.pose_publisher_failures += 1;
             }
         }
     }

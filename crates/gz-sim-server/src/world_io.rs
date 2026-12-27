@@ -38,7 +38,7 @@ pub(super) use crate::magnetometer_io::MagnetometerOutput;
 pub(super) use crate::odometry_publisher_io::{
     GroundTruthOdometryChannel, GroundTruthOdometryOutput,
 };
-pub(super) use crate::pose_publisher_io::PosePublisherOutput;
+pub(super) use crate::pose_publisher_io::{PoseMessage, PosePublisherOutput};
 
 const TCP_PROFILE: [(&str, u64); 5] = [
     ("transport/link/tx/lease", 1000),
@@ -245,7 +245,7 @@ enum WorldWork {
     ),
     InstallPosePublisher(
         String,
-        bool,
+        PoseMessage,
         mpsc::SyncSender<std::result::Result<Arc<PosePublisherOutput>, String>>,
     ),
     InstallMagnetometer(
@@ -1295,7 +1295,7 @@ impl WorldIo {
                                     .fetch_add(1, Ordering::Relaxed);
                             }
                         }
-                        Ok(WorldWork::InstallPosePublisher(key, vector, receipt)) => {
+                        Ok(WorldWork::InstallPosePublisher(key, message, receipt)) => {
                             let declarations = pose_publishers.get_or_insert_with(
                                 crate::pose_publisher_io::PosePublisherDeclarations::new,
                             );
@@ -1305,7 +1305,7 @@ impl WorldIo {
                                 .get_or_create(
                                     &publication_session,
                                     key,
-                                    vector,
+                                    message,
                                     &publication_process,
                                     &publication_node,
                                     retired.clone(),
@@ -1816,11 +1816,10 @@ impl WorldIo {
             .map_err(Into::into)
     }
 
-    /// An output of `Pose_V` messages, or else of `Pose` ones.
     pub(super) fn pose_publisher_output(
         &self,
         key: String,
-        vector: bool,
+        message: PoseMessage,
     ) -> Result<Arc<PosePublisherOutput>> {
         if self.reserved_keys().contains(&key) {
             return Err("pose-publisher key collides with world publication or service".into());
@@ -1832,7 +1831,7 @@ impl WorldIo {
         let (receipt, ready) = mpsc::sync_channel(1);
         self.incoming
             .send_deadline(
-                WorldWork::InstallPosePublisher(key, vector, receipt),
+                WorldWork::InstallPosePublisher(key, message, receipt),
                 deadline,
             )
             .map_err(|error| format!("pose-publisher setup admission failed: {error}"))?;
@@ -2236,15 +2235,16 @@ impl WorldIo {
     pub(super) fn publish_pose_publisher(
         &self,
         output: &Arc<PosePublisherOutput>,
-        bytes: Vec<u8>,
+        messages: Vec<Vec<u8>>,
     ) -> Result<()> {
-        if bytes.len() > self.max_message_bytes || self.session.is_closed() {
+        let too_long = |message: &Vec<u8>| message.len() > self.max_message_bytes;
+        if messages.iter().any(too_long) || self.session.is_closed() {
             return Err("invalid pose-publisher publication".into());
         }
         self.incoming
             .try_send(WorldWork::PosePublisher(
                 self.epoch.load(Ordering::Acquire),
-                crate::pose_publisher_io::PosePublisherJob::new(output, bytes),
+                crate::pose_publisher_io::PosePublisherJob::new(output, messages),
             ))
             .map_err(|_| "world publication queue unavailable".into())
     }

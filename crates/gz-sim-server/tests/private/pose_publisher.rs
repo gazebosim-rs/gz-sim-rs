@@ -159,20 +159,18 @@ fn server_on(engine: PhysicsEngine, xml: &str) -> Server {
     )
     .unwrap()
 }
-fn receive(
+fn receive<M: Message + gz_sim_proto::prost::Name + Default>(
     subscriber: &zenoh::pubsub::Subscriber<
         zenoh::handlers::FifoChannelHandler<zenoh::sample::Sample>,
     >,
-) -> PoseV {
+) -> M {
     let sample = subscriber
         .recv_timeout(Duration::from_secs(5))
         .unwrap()
-        .expect("actualPoseV");
-    assert_eq!(
-        sample.attachment().unwrap().to_bytes().as_ref(),
-        b"gz.msgs.Pose_V"
-    );
-    PoseV::decode(sample.payload().to_bytes().as_ref()).unwrap()
+        .expect("a message");
+    let kind = sample.attachment().unwrap().to_bytes();
+    assert_eq!(kind.as_ref(), M::full_name().as_bytes());
+    M::decode(sample.payload().to_bytes().as_ref()).unwrap()
 }
 fn boundary(server: &Server) -> impl PartialEq + std::fmt::Debug + use<> {
     let bodies: Vec<_> = server
@@ -255,7 +253,7 @@ fn pose_publisher_real_wire_tracks_motion_skips_pause_and_restores_fresh_reset_h
     for _ in 0..10 {
         server.update().unwrap();
     }
-    let moving = receive(&subscriber);
+    let moving = receive::<PoseV>(&subscriber);
     assert_eq!(moving.pose.len(), 3);
     assert_eq!(
         moving.pose[0]
@@ -311,7 +309,7 @@ fn pose_publisher_real_wire_tracks_motion_skips_pause_and_restores_fresh_reset_h
     for _ in 0..10 {
         server.update().unwrap();
     }
-    let reset = receive(&subscriber);
+    let reset = receive::<PoseV>(&subscriber);
     assert_eq!(
         reset.pose[0]
             .header
@@ -632,7 +630,7 @@ fn split_pose_real_topics_have_independent_credit_free_revisions_reset_and_weak_
     for tick in 1..=100 {
         server.update().unwrap();
         if tick % 10 == 0 {
-            let packet = receive(&dynamic);
+            let packet = receive::<PoseV>(&dynamic);
             assert!(packet.header.is_none());
             assert_eq!(packet.pose.len(), 1);
             assert_eq!(packet.pose[0].name, "rig::tip");
@@ -650,7 +648,7 @@ fn split_pose_real_topics_have_independent_credit_free_revisions_reset_and_weak_
             );
         }
         if tick % 40 == 0 {
-            let packet = receive(&fixed);
+            let packet = receive::<PoseV>(&fixed);
             assert_eq!(
                 packet
                     .pose
@@ -695,7 +693,7 @@ fn split_pose_real_topics_have_independent_credit_free_revisions_reset_and_weak_
     }
     for expected in [10, 20, 30, 40] {
         assert_eq!(
-            receive(&dynamic).pose[0]
+            receive::<PoseV>(&dynamic).pose[0]
                 .header
                 .as_ref()
                 .unwrap()
@@ -707,7 +705,7 @@ fn split_pose_real_topics_have_independent_credit_free_revisions_reset_and_weak_
         );
     }
     assert_eq!(
-        receive(&fixed).pose[0]
+        receive::<PoseV>(&fixed).pose[0]
             .header
             .as_ref()
             .unwrap()
@@ -871,15 +869,8 @@ fn a_publisher_without_vectors_sends_each_pose_on_its_own_on_both_engines() {
         for _ in 0..5 {
             server.update().unwrap();
         }
-        let one = |subscriber: &zenoh::pubsub::Subscriber<
-            zenoh::handlers::FifoChannelHandler<zenoh::sample::Sample>,
-        >| {
-            let sample: Option<zenoh::sample::Sample> =
-                subscriber.recv_timeout(Duration::from_secs(5)).unwrap();
-            let sample = sample.unwrap();
-            let kind = sample.attachment().unwrap().to_bytes();
-            assert_eq!(kind.as_ref(), b"gz.msgs.Pose");
-            let pose = Pose::decode(sample.payload().to_bytes().as_ref()).unwrap();
+        let one = |subscriber| {
+            let pose: Pose = receive(subscriber);
             assert_eq!(pose.header.as_ref().unwrap().data.len(), 2);
             (pose.name.clone(), pose.position.unwrap())
         };

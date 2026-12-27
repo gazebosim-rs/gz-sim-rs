@@ -31,7 +31,7 @@ fn pose_publisher_io_owner_cancels_old_epoch_and_retired_lease_without_relabelin
         io.clock.key_expr().as_str().to_owned(),
         io.poses.key_expr().as_str().to_owned(),
     ] {
-        assert!(io.pose_publisher_output(key, true).is_err());
+        assert!(io.pose_publisher_output(key, PoseMessage::Vector).is_err());
     }
     let key = "@/test@/pose_publisher".to_owned();
     let observer = io
@@ -40,7 +40,7 @@ fn pose_publisher_io_owner_cancels_old_epoch_and_retired_lease_without_relabelin
         .wait()
         .expect("observer");
     let output = io
-        .pose_publisher_output(key.clone(), true)
+        .pose_publisher_output(key.clone(), PoseMessage::Vector)
         .expect("pose_publisher lease");
     let bytes = PoseV {
         header: None,
@@ -54,14 +54,14 @@ fn pose_publisher_io_owner_cancels_old_epoch_and_retired_lease_without_relabelin
     io.incoming
         .send(WorldWork::PosePublisher(
             0,
-            crate::pose_publisher_io::PosePublisherJob::new(&output, bytes.clone()),
+            crate::pose_publisher_io::PosePublisherJob::new(&output, vec![bytes.clone()]),
         ))
         .expect("old queued epoch");
     let fence = io
-        .pose_publisher_output("@/test@/fence".into(), true)
+        .pose_publisher_output("@/test@/fence".into(), PoseMessage::Vector)
         .expect("same-owner fence");
     assert!(observer.try_recv().expect("empty old epoch").is_none());
-    let stale = crate::pose_publisher_io::PosePublisherJob::new(&output, bytes.clone());
+    let stale = crate::pose_publisher_io::PosePublisherJob::new(&output, vec![bytes.clone()]);
     let weak = Arc::downgrade(&output);
     drop(output);
     assert!(weak.upgrade().is_none());
@@ -69,10 +69,10 @@ fn pose_publisher_io_owner_cancels_old_epoch_and_retired_lease_without_relabelin
         .send(WorldWork::PosePublisher(1, stale))
         .expect("retired queued lease");
     let replacement = io
-        .pose_publisher_output(key, true)
+        .pose_publisher_output(key, PoseMessage::Vector)
         .expect("new endpoint generation");
     assert!(observer.try_recv().expect("no retired sample").is_none());
-    io.publish_pose_publisher(&replacement, bytes.clone())
+    io.publish_pose_publisher(&replacement, vec![bytes.clone()])
         .expect("current queued sample");
     let received = observer
         .recv_timeout(Duration::from_secs(3))
@@ -88,7 +88,7 @@ fn pose_publisher_io_owner_cancels_old_epoch_and_retired_lease_without_relabelin
         b"gz.msgs.Pose_V"
     );
     assert!(
-        io.publish_pose_publisher(&replacement, vec![0; 1025])
+        io.publish_pose_publisher(&replacement, vec![vec![0; 1025]])
             .is_err()
     );
     assert!(POSE_PUBLISHER_FAILURE_INDEX < io.publication_failures.len());
@@ -102,22 +102,25 @@ fn pose_publisher_io_owner_cancels_old_epoch_and_retired_lease_without_relabelin
     // disconnected real channel, without waiting on a network consumer.
     let (bounded, receiver) = crossbeam_channel::bounded(1);
     let incoming = std::mem::replace(&mut io.incoming, bounded);
-    io.publish_pose_publisher(&replacement, bytes.clone())
+    io.publish_pose_publisher(&replacement, vec![bytes.clone()])
         .expect("one available slot");
     assert!(
-        io.publish_pose_publisher(&replacement, bytes.clone())
+        io.publish_pose_publisher(&replacement, vec![bytes.clone()])
             .is_err()
     );
     drop(receiver);
     assert!(
-        io.publish_pose_publisher(&replacement, bytes.clone())
+        io.publish_pose_publisher(&replacement, vec![bytes.clone()])
             .is_err()
     );
     io.incoming = incoming;
     io.session.close().wait().expect("close owned session");
-    assert!(io.publish_pose_publisher(&replacement, bytes).is_err());
     assert!(
-        io.pose_publisher_output("@/test@/closed".into(), true)
+        io.publish_pose_publisher(&replacement, vec![bytes])
+            .is_err()
+    );
+    assert!(
+        io.pose_publisher_output("@/test@/closed".into(), PoseMessage::Vector)
             .is_err()
     );
     io.shutdown();
@@ -138,8 +141,12 @@ fn split_pose_world_epoch_cancels_both_channels_and_retiring_one_does_not_retire
         .declare_subscriber(fixed_key.clone())
         .wait()
         .unwrap();
-    let dynamic = io.pose_publisher_output(dynamic_key, true).unwrap();
-    let fixed = io.pose_publisher_output(fixed_key, true).unwrap();
+    let dynamic = io
+        .pose_publisher_output(dynamic_key, PoseMessage::Vector)
+        .unwrap();
+    let fixed = io
+        .pose_publisher_output(fixed_key, PoseMessage::Vector)
+        .unwrap();
     let frame = PoseV {
         header: None,
         pose: vec![Pose {
@@ -153,19 +160,20 @@ fn split_pose_world_epoch_cancels_both_channels_and_retiring_one_does_not_retire
         io.incoming
             .send(WorldWork::PosePublisher(
                 1,
-                crate::pose_publisher_io::PosePublisherJob::new(lease, frame.clone()),
+                crate::pose_publisher_io::PosePublisherJob::new(lease, vec![frame.clone()]),
             ))
             .unwrap();
     }
     let fence = io
-        .pose_publisher_output("@/test@/split_fence".into(), true)
+        .pose_publisher_output("@/test@/split_fence".into(), PoseMessage::Vector)
         .unwrap();
     assert!(dynamic_samples.try_recv().unwrap().is_none());
     assert!(fixed_samples.try_recv().unwrap().is_none());
     let weak = Arc::downgrade(&dynamic);
     drop(dynamic);
     assert!(weak.upgrade().is_none());
-    io.publish_pose_publisher(&fixed, frame.clone()).unwrap();
+    io.publish_pose_publisher(&fixed, vec![frame.clone()])
+        .unwrap();
     assert_eq!(
         fixed_samples
             .recv_timeout(Duration::from_secs(3))
@@ -179,7 +187,7 @@ fn split_pose_world_epoch_cancels_both_channels_and_retiring_one_does_not_retire
     drop(fence);
     io.session.close().wait().unwrap();
     assert!(
-        io.pose_publisher_output("@/test@/split_closed".into(), true)
+        io.pose_publisher_output("@/test@/split_closed".into(), PoseMessage::Vector)
             .is_err()
     );
 }
