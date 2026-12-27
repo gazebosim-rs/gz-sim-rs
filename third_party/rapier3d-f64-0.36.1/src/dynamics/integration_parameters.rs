@@ -45,19 +45,6 @@ pub struct SpringCoefficients<N> {
     pub damping_ratio: N,
 }
 
-impl SpringCoefficients<Real> {
-    /// The same damping ratio around a spring `factor` times as stiff.
-    pub(crate) fn stiffened<N: SimdRealField<Element = Real> + Copy>(
-        &self,
-        factor: N,
-    ) -> SpringCoefficients<N> {
-        SpringCoefficients {
-            natural_frequency: N::splat(self.natural_frequency) * factor.simd_sqrt(),
-            damping_ratio: N::splat(self.damping_ratio),
-        }
-    }
-}
-
 impl<N: SimdRealField<Element = Real> + Copy> SpringCoefficients<N> {
     /// Initializes spring coefficients from the spring natural frequency and damping ratio.
     pub fn new(natural_frequency: N, damping_ratio: N) -> Self {
@@ -359,21 +346,30 @@ impl IntegrationParameters {
         is_static: SimdReal,
         stiffness: SimdReal,
     ) -> (SimdReal, SimdReal) {
-        let dynamic = [
-            self.contact_softness.cfm_factor(self.dt),
-            self.contact_softness.erp_inv_dt(self.dt),
-        ]
-        .map(SimdReal::splat);
-        let fixed = if stiffness.simd_ne(SimdReal::splat(1.0)).any() {
-            let softness = self.static_contact_softness.stiffened(stiffness);
-            let dt = SimdReal::splat(self.dt);
-            [softness.cfm_factor(dt), softness.erp_inv_dt(dt)]
-        } else {
-            let softness = &self.static_contact_softness;
-            [softness.cfm_factor(self.dt), softness.erp_inv_dt(self.dt)].map(SimdReal::splat)
+        let dynamic = &self.contact_softness;
+        let fixed = &self.static_contact_softness;
+        let mut fixed_cfm = SimdReal::splat(fixed.cfm_factor(self.dt));
+        if stiffness.simd_ne(SimdReal::splat(1.0)).any() {
+            // Less compliance than this lets a heavy assembly on light bodies pump
+            // energy into its contacts. The ERP stays, or overlaps would eject them.
+            const LEAST_CFM: Real = 0.05;
+            let cfm = fixed.cfm_coeff(self.dt);
+            let stiffened = (SimdReal::splat(cfm) / stiffness)
+                .simd_max(SimdReal::splat(LEAST_CFM.min(cfm)));
+            let one = SimdReal::splat(1.0);
+            fixed_cfm = one / (one + stiffened);
+        }
+        let blend = |dynamic: Real, fixed: SimdReal| {
+            let dynamic = SimdReal::splat(dynamic);
+            dynamic + is_static * (fixed - dynamic)
         };
-        let blend = |i: usize| dynamic[i] + is_static * (fixed[i] - dynamic[i]);
-        (blend(0), blend(1))
+        (
+            blend(dynamic.cfm_factor(self.dt), fixed_cfm),
+            blend(
+                dynamic.erp_inv_dt(self.dt),
+                SimdReal::splat(fixed.erp_inv_dt(self.dt)),
+            ),
+        )
     }
 
     /// The inverse of the time-stepping length, i.e. the steps per seconds (Hz).

@@ -150,8 +150,13 @@ impl RapierBackend {
     /// Make the contacts of a dynamic body with fixed ones as stiff as if it also had
     /// the mass it carries, as a wheel does under a chassis. A contact is otherwise as
     /// stiff as its own body's mass warrants, so light wheels yield and leave the
-    /// weight to castors that belong to the chassis.
+    /// weight to castors that belong to the chassis. The stiffness is bounded for the
+    /// step, so a body that carries far more than about 100 times its mass still yields.
+    /// Set it before the first step. Contacts with kinematic bodies are not affected.
     pub fn set_carried_mass(&mut self, id: BodyId, carried: f64) -> Result<(), PhysicsError> {
+        if !self.joints.construction_open() {
+            return Err(PhysicsError::JointConstructionClosed);
+        }
         if !carried.is_finite() || carried < 0. {
             return Err(PhysicsError::InvalidValue);
         }
