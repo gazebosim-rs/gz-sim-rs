@@ -19,7 +19,7 @@ use std::{
     collections::{BTreeMap, btree_map::Entry},
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
 };
 use wire::{Node, Publisher};
@@ -30,6 +30,7 @@ use zenoh::{
 
 /// What a route carries, and which way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Relay {
     /// `gz.msgs.Clock` to `rosgraph_msgs/Clock`.
     Clock,
@@ -107,7 +108,8 @@ pub struct Route {
     pub ros_domain: u32,
 }
 
-/// Relays until dropped.
+/// Relays until dropped. Its routes are fixed: give robots that come and go a
+/// bridge each. Bridges may share a session.
 pub struct Bridge {
     gz: Session,
     to_ros: Vec<ToRos>,
@@ -133,22 +135,20 @@ impl Bridge {
         let rejected = Arc::new(AtomicU64::new(0));
         let (mut to_ros, mut to_gz, mut presence) = (Vec::new(), Vec::new(), Vec::new());
         let mut nodes = BTreeMap::new();
-        // Unique in the session, across nodes and endpoints.
-        let mut ids = 0..;
         for route in routes {
             let node = match nodes.entry(route.ros_domain) {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => {
-                    let node = Node::new(ros, route.ros_domain, ids.next().unwrap(), node)?;
+                    let node = Node::new(ros, route.ros_domain, next_id(), node)?;
                     presence.push(ros.liveliness().declare_token(node.token()).wait()?);
                     entry.insert(node)
                 }
             };
             let spec = Arc::new(route.relay.spec());
-            let endpoint = node.endpoint(ids.next().unwrap(), &route.ros_topic, &spec.ros)?;
+            let endpoint = node.endpoint(next_id(), &route.ros_topic, &spec.ros)?;
             let token = endpoint.token(spec.to_ros);
             if spec.to_ros {
-                to_ros.push(ToRos::new(ros, &endpoint.key, spec, &route.gz_key)?);
+                to_ros.push(ToRos::new(ros, &endpoint.key, &token, spec, &route.gz_key)?);
             } else {
                 to_gz.push(relay_to_gz(
                     gz,
@@ -190,9 +190,21 @@ impl Bridge {
     }
 }
 
+/// Unique among the nodes and endpoints of every bridge on a session.
+fn next_id() -> usize {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 impl ToRos {
-    fn new(ros: &Session, key: &str, spec: Arc<Spec>, gz_key: &str) -> zenoh::Result<Self> {
-        let publisher = Arc::new(Publisher::new(ros, key)?);
+    fn new(
+        ros: &Session,
+        key: &str,
+        token: &str,
+        spec: Arc<Spec>,
+        gz_key: &str,
+    ) -> zenoh::Result<Self> {
+        let publisher = Arc::new(Publisher::new(ros, key, token)?);
         let wanted = Arc::new(AtomicBool::new(false));
         let observed = Arc::clone(&wanted);
         let matching = publisher.matching_listener(move |matching| {

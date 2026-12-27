@@ -15,7 +15,8 @@ use std::{
     thread::sleep,
     time::{Duration, Instant},
 };
-use zenoh::{Session, Wait, sample::Sample};
+use twox_hash::XxHash3_128;
+use zenoh::{Session, Wait, qos::CongestionControl, sample::Sample};
 
 const SOON: Duration = Duration::from_secs(10);
 
@@ -74,6 +75,17 @@ fn publish(session: &Session, key: &str, message: &impl Message, name: String) {
         .attachment(name)
         .wait()
         .unwrap();
+}
+
+/// What is announced under `key`, sorted.
+fn tokens(session: &Session, key: &str) -> Vec<String> {
+    let replies = session.liveliness().get(key).wait().unwrap();
+    let mut tokens: Vec<_> = replies
+        .iter()
+        .map(|reply| reply.result().unwrap().key_expr().to_string())
+        .collect();
+    tokens.sort();
+    tokens
 }
 
 /// Whether anything subscribes to `key`, once that has settled on `expected` or
@@ -506,6 +518,8 @@ fn gazebo_topics_are_read_only_while_a_ros_node_reads_them() {
         .map(|_| {
             publish(&session, "@/gz@/one", &scan(), LaserScan::full_name());
             let sample = received.recv_timeout(SOON).unwrap();
+            // A ROS node that stops reading must not hold up the simulator.
+            assert_eq!(sample.congestion_control(), CongestionControl::Drop);
             sample.attachment().unwrap().to_bytes().into_owned()
         })
         .collect();
@@ -515,7 +529,14 @@ fn gazebo_topics_are_read_only_while_a_ros_node_reads_them() {
     let age = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos() as i64 - sent;
     assert!((0..60_000_000_000).contains(&age), "{age} ns old");
     assert_eq!((labels[0].len(), labels[0][16]), (33, 16));
-    assert_eq!(labels[0][17..], labels[1][17..]);
+    // The id ROS nodes derive from the publisher's token.
+    let [token] = &tokens(&session, "@ros2_lv/1/*/*/*/MP/**")[..] else {
+        panic!("not one publisher on domain 1");
+    };
+    let id = XxHash3_128::oneshot(token.as_bytes()).to_le_bytes();
+    for label in &labels {
+        assert_eq!(label[17..], id);
+    }
 
     drop(node);
     assert!(!subscribed(&session, &mut bridge, "@/gz@/one", false));
@@ -529,31 +550,55 @@ fn nodes_and_topics_are_announced_per_domain_until_the_bridge_is_dropped() {
         route(Relay::CmdVel, "@/gz@/two", "/cmd_vel", 1),
         route(Relay::LaserScan, "@/gz@/three", "/robot/scan", 2),
     ];
-    let tokens = || {
-        let replies = session.liveliness().get("@ros2_lv/**").wait().unwrap();
-        let mut tokens: Vec<_> = replies
-            .iter()
-            .map(|reply| reply.result().unwrap().key_expr().to_string())
-            .collect();
-        tokens.sort();
-        tokens
-    };
-    let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
+    // The second, with the same names, must not be taken for the first.
+    let bridges = [(); 2].map(|()| Bridge::new(&session, &session, "bridge", &routes).unwrap());
     let zid = session.zid();
     let (scan, twist) = (ros("LaserScan").0, ros("Twist").0);
     let qos = "::,10:,:,:,,";
-    assert_eq!(
-        tokens(),
-        [
-            format!("@ros2_lv/1/{zid}/0/0/NN/%/%/bridge"),
-            format!("@ros2_lv/1/{zid}/0/1/MP/%/%/bridge/%robot%scan/{scan}/{qos}"),
-            format!("@ros2_lv/1/{zid}/0/2/MS/%/%/bridge/%cmd_vel/{twist}/{qos}"),
-            format!("@ros2_lv/2/{zid}/3/3/NN/%/%/bridge"),
-            format!("@ros2_lv/2/{zid}/3/4/MP/%/%/bridge/%robot%scan/{scan}/{qos}"),
-        ]
-    );
-    drop(bridge);
-    assert_eq!(tokens(), [""; 0]);
+    // `<node id>/<id>` of every node and endpoint, by what it announces.
+    let mut ids = BTreeMap::<_, Vec<_>>::new();
+    for token in tokens(&session, "@ros2_lv/**") {
+        let parts: Vec<_> = token.splitn(6, '/').collect();
+        let [root, domain, session, node, id, rest] = parts[..] else {
+            panic!("{token}");
+        };
+        let (node, id): (usize, usize) = (node.parse().unwrap(), id.parse().unwrap());
+        ids.entry(format!("{root}/{domain}/{session}/{rest}"))
+            .or_default()
+            .push((node, id));
+    }
+    let one = format!("@ros2_lv/1/{zid}/NN/%/%/bridge");
+    let two = format!("@ros2_lv/2/{zid}/NN/%/%/bridge");
+    let endpoints = [
+        (
+            &one,
+            format!("@ros2_lv/1/{zid}/MP/%/%/bridge/%robot%scan/{scan}/{qos}"),
+        ),
+        (
+            &one,
+            format!("@ros2_lv/1/{zid}/MS/%/%/bridge/%cmd_vel/{twist}/{qos}"),
+        ),
+        (
+            &two,
+            format!("@ros2_lv/2/{zid}/MP/%/%/bridge/%robot%scan/{scan}/{qos}"),
+        ),
+    ];
+    assert_eq!(ids.len(), 5, "{ids:?}");
+    let mut unique: Vec<_> = ids.values().flatten().map(|&(_, id)| id).collect();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), 10, "{ids:?}");
+    for (node, endpoint) in endpoints {
+        assert!(ids[node].iter().all(|(node, id)| node == id), "{ids:?}");
+        let nodes = |key: &String| {
+            let mut nodes: Vec<_> = ids[key].iter().map(|&(node, _)| node).collect();
+            nodes.sort_unstable();
+            nodes
+        };
+        assert_eq!(nodes(&endpoint), nodes(node), "{ids:?}");
+    }
+    drop(bridges);
+    assert_eq!(tokens(&session, "@ros2_lv/**"), [""; 0]);
 }
 
 #[test]
@@ -579,5 +624,7 @@ fn a_ros_session_connects_to_the_named_router_only() {
     assert_eq!(get("mode"), r#""peer""#);
     assert!(get("connect/endpoints").contains("tcp/localhost:7447"));
     assert_eq!(get("scouting/multicast/enabled"), "false");
+    assert_eq!(get("listen/endpoints"), r#"["tcp/localhost:0"]"#);
+    assert_eq!(get("scouting/gossip/target"), r#"{"peer":["router"]}"#);
     assert!(ros_session_config("nowhere").is_err());
 }

@@ -9,7 +9,7 @@ license.workspace = true
 
 [dependencies]
 gz-sim-proto.workspace = true
-uuid.workspace = true
+twox-hash = { version = "2.1.5", default-features = false, features = ["xxhash3_128"] }
 zenoh.workspace = true
 
 [dev-dependencies]

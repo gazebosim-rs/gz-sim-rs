@@ -2796,7 +2796,7 @@ dependencies = [
  "gz-sim-server",
  "sdformat",
  "serde_json",
- "uuid",
+ "twox-hash",
  "zenoh",
 ]
 

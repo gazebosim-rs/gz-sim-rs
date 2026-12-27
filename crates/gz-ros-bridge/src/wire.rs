@@ -6,6 +6,7 @@ use std::{
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
+use twox_hash::XxHash3_128;
 use zenoh::{Session, Wait, matching::MatchingListener, qos::CongestionControl};
 
 /// A ROS message type and the hash of its definition (REP 2016). The same in
@@ -151,19 +152,20 @@ impl Endpoint<'_> {
 
 pub(crate) struct Publisher {
     publisher: zenoh::pubsub::Publisher<'static>,
-    gid: uuid::Uuid,
+    gid: [u8; 16],
     /// Held across a put, so messages leave in the order they are numbered.
     sequence: Mutex<i64>,
 }
 
 impl Publisher {
-    pub fn new(session: &Session, key: &str) -> zenoh::Result<Self> {
+    /// `token` announces the publisher. ROS nodes hash it to the id they list.
+    pub fn new(session: &Session, key: &str, token: &str) -> zenoh::Result<Self> {
         Ok(Self {
             publisher: session
                 .declare_publisher(key.to_owned())
                 .congestion_control(CongestionControl::Drop)
                 .wait()?,
-            gid: uuid::Uuid::new_v4(),
+            gid: XxHash3_128::oneshot(token.as_bytes()).to_le_bytes(),
             sequence: Mutex::new(0),
         })
     }
@@ -186,7 +188,7 @@ impl Publisher {
             .map_or(0, |time| time.as_nanos() as i64);
         self.publisher
             .put(message)
-            .attachment(attachment(*sequence, time, self.gid.into_bytes()))
+            .attachment(attachment(*sequence, time, self.gid))
             .wait()
     }
 }
