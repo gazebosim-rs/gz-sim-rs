@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Links whose collision parts each have their own friction.
 use gz_physics::{BodyId, BodySpec, CollisionSpec, DynamicBackend, Inertia, PhysicsError, Shape};
-use gz_physics_rapier::{IsotropicFriction, RapierBackend};
+use gz_physics_rapier::{IsotropicFriction, NativeFrictionModel, RapierBackend};
 use std::time::Duration;
 
 const GRAVITY: f64 = 10.;
@@ -31,8 +31,10 @@ fn foot(position: [f64; 3]) -> CollisionSpec {
 fn slide(
     parts: &[CollisionSpec],
     friction: &[Option<f64>],
+    model: NativeFrictionModel,
+    ground_first: bool,
 ) -> Result<(RapierBackend, BodyId), PhysicsError> {
-    let mut world = RapierBackend::new_multifidelity([0., 0., -GRAVITY])?;
+    let mut world = RapierBackend::new_multifidelity_with_friction([0., 0., -GRAVITY], model)?;
     let shape = Shape::Box {
         half_extents: [50., 50., 0.5],
     };
@@ -49,7 +51,12 @@ fn slide(
     };
     let rough = IsotropicFriction::new(5.)?;
     let ordinary = gz_physics_rapier::MaterialLinkMotion::Ordinary;
-    world.spawn_material_link(ground, Default::default(), None, ordinary, rough)?;
+    let floor = |world: &mut RapierBackend| {
+        world.spawn_material_link(ground, Default::default(), None, ordinary, rough)
+    };
+    if ground_first {
+        floor(&mut world)?;
+    }
     let friction: Vec<_> = friction
         .iter()
         .map(|mu| mu.map(|mu| IsotropicFriction::new(mu).unwrap()))
@@ -67,6 +74,9 @@ fn slide(
         ordinary,
         &friction,
     )?;
+    if !ground_first {
+        floor(&mut world)?;
+    }
     Ok((world, link))
 }
 
@@ -80,18 +90,31 @@ fn run(world: &mut RapierBackend, link: BodyId) -> ([f64; 3], [f64; 3]) {
 
 #[test]
 fn castors_side_by_side_brake_with_their_own_friction() -> Result<(), PhysicsError> {
-    let castors =
-        [(0.02, 0.2), (-0.02, 0.2), (0.02, -0.2), (-0.02, -0.2)].map(|(x, y)| castor(x, y));
-    for friction in [
-        [Some(0.), Some(0.4)],
-        [Some(0.4), Some(0.)],
-        [None, Some(0.1)],
+    let places = [(0.02, 0.2), (-0.02, 0.2), (0.02, -0.2), (-0.02, -0.2)];
+    let castors = places.map(|(x, y)| castor(x, y));
+    let pads = places.map(|(x, y)| CollisionSpec {
+        shape: Shape::Box {
+            half_extents: [0.01; 3],
+        },
+        position: [x, y, -0.04],
+        ..castor(x, y)
+    });
+    let (grouped, per_point) = (NativeFrictionModel::Grouped, NativeFrictionModel::PerPoint);
+    for (parts, model, ground_first, friction) in [
+        (&castors, grouped, true, [Some(0.), Some(0.4)]),
+        (&castors, grouped, true, [Some(0.4), Some(0.)]),
+        (&castors, grouped, false, [Some(0.4), Some(0.)]),
+        (&castors, grouped, true, [None, Some(0.1)]),
+        (&pads, per_point, true, [Some(0.3), Some(0.4)]),
+        (&pads, per_point, false, [Some(0.3), Some(0.4)]),
     ] {
         // A part without friction of its own has the engine's 0.5.
         let [left, right] = friction.map(|mu| mu.unwrap_or(0.5));
         let (mut world, link) = slide(
-            &castors,
+            parts,
             &[friction[0], friction[0], friction[1], friction[1]],
+            model,
+            ground_first,
         )?;
         for _ in 0..2 {
             let (velocity, turn) = run(&mut world, link);
@@ -110,7 +133,7 @@ fn castors_side_by_side_brake_with_their_own_friction() -> Result<(), PhysicsErr
 fn the_part_that_touches_sets_the_friction() -> Result<(), PhysicsError> {
     let parts = [foot([0.; 3]), foot([0., 0., 0.12])];
     for (friction, expected) in [([Some(0.), Some(0.8)], 1.), ([Some(0.8), Some(0.)], 0.68)] {
-        let (mut world, link) = slide(&parts, &friction)?;
+        let (mut world, link) = slide(&parts, &friction, NativeFrictionModel::Grouped, true)?;
         let (velocity, _) = run(&mut world, link);
         assert!((velocity[0] - expected).abs() < 0.01, "{velocity:?}");
     }
@@ -122,7 +145,7 @@ fn a_mixed_link_needs_one_friction_per_part() {
     let parts = [foot([0.; 3]), foot([0., 0.2, 0.])];
     for (parts, friction) in [(&parts[..], &[Some(1.)][..]), (&[], &[])] {
         assert!(matches!(
-            slide(parts, friction),
+            slide(parts, friction, NativeFrictionModel::Grouped, true),
             Err(PhysicsError::InvalidValue)
         ));
     }

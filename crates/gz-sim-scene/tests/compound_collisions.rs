@@ -88,6 +88,31 @@ fn collisions_of_one_link_keep_their_own_friction() {
             "{sides:?}: {yaw}"
         );
     }
+    // Neither changes of fidelity nor reduced joints take such a link.
+    let hinged = |plugin: &str, mount: &str| {
+        let arm = mast
+            .replace("prismatic", "revolute")
+            .replace("<limit><lower>0</lower><upper>0.1</upper></limit>", "");
+        let [uniform, mixed] = [[1., 1.], [0., 1.]].map(|sides| {
+            let world = world(sides);
+            let end = world.rfind("</model>").unwrap();
+            format!("{}{arm}{mount}{plugin}{}", &world[..end], &world[end..])
+        });
+        load(&uniform, PhysicsEngine::MultiFidelity).unwrap();
+        let error = load(&mixed, PhysicsEngine::MultiFidelity).err().unwrap();
+        assert!(error.to_string().contains("mixed materials"), "{error}");
+    };
+    hinged(
+        "<plugin filename='gz-sim-switchable-articulation-system' \
+         name='gz::sim::systems::SwitchableArticulation'/>",
+        "",
+    );
+    hinged(
+        "<plugin filename='gz-sim-reduced-scalar-joints-system' \
+         name='gz::sim::systems::ReducedScalarJoints'/>",
+        "<joint name='mount' type='prismatic'><parent>world</parent><child>link</child><axis>\
+         <xyz>1 0 0</xyz><limit><lower>0</lower><upper>1</upper></limit></axis></joint>",
+    );
     let refused = load(&world([0., 1.]), PhysicsEngine::Rapier);
     assert!(matches!(refused, Err(LoadError::Unsupported { .. })));
 }

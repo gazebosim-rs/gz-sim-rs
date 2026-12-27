@@ -77,6 +77,10 @@ impl RapierBackend {
 
     /// Create a link as [`Self::spawn_compound_link`] does, whose parts each have their
     /// own friction. A part without one gets the engine's default.
+    ///
+    /// The default friction model solves each contact patch as one, which overstates how
+    /// much flat faces resist turning. A link whose sides differ then turns too little;
+    /// [`crate::NativeFrictionModel::PerPoint`] does not have this error.
     pub fn spawn_mixed_friction_link(
         &mut self,
         parts: &[CollisionSpec],

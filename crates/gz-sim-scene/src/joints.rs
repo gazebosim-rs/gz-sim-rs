@@ -141,8 +141,8 @@ pub(super) struct ReducedPlan {
 }
 
 impl ReducedPlan {
-    /// Whether the engine looks at the collider and friction of every link: to change
-    /// fidelity, or to solve reduced scalar joints.
+    /// Whether every link needs one collider of one friction. Changes of fidelity and
+    /// reduced scalar joints are not validated with anything else.
     pub(super) fn needs_uniform_links(&self) -> bool {
         self.scalar_robot || self.switchable_root.is_some()
     }
