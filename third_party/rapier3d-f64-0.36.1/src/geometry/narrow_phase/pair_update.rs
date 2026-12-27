@@ -401,6 +401,7 @@ pub(super) fn process_pair(
             co1.material.friction_combine_rule,
             co2.material.friction_combine_rule,
         );
+        let support_stiffness = co1.support_stiffness.max(co2.support_stiffness);
         let restitution = CoefficientCombineRule::combine(
             co1.material.restitution,
             co2.material.restitution,
@@ -547,6 +548,7 @@ pub(super) fn process_pair(
                 manifold.data.solver_flags = solver_flags;
                 manifold.data.friction = friction;
                 manifold.data.restitution = restitution;
+                manifold.data.support_stiffness = support_stiffness;
                 manifold.data.relative_dominance =
                     dominance1.effective_group(&rb_type1) - dominance2.effective_group(&rb_type2);
                 manifold.data.normal = world_pos1.rotation * manifold.local_n1;
@@ -578,6 +580,7 @@ pub(super) fn process_pair(
             manifold.data.solver_flags = solver_flags;
             manifold.data.friction = friction;
             manifold.data.restitution = restitution;
+            manifold.data.support_stiffness = support_stiffness;
             manifold.data.relative_dominance =
                 dominance1.effective_group(&rb_type1) - dominance2.effective_group(&rb_type2);
             manifold.data.normal = world_pos1.rotation * manifold.local_n1;

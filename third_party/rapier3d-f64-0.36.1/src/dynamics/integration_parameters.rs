@@ -45,6 +45,19 @@ pub struct SpringCoefficients<N> {
     pub damping_ratio: N,
 }
 
+impl SpringCoefficients<Real> {
+    /// The same damping ratio around a spring `factor` times as stiff.
+    pub(crate) fn stiffened<N: SimdRealField<Element = Real> + Copy>(
+        &self,
+        factor: N,
+    ) -> SpringCoefficients<N> {
+        SpringCoefficients {
+            natural_frequency: N::splat(self.natural_frequency) * factor.simd_sqrt(),
+            damping_ratio: N::splat(self.damping_ratio),
+        }
+    }
+}
+
 impl<N: SimdRealField<Element = Real> + Copy> SpringCoefficients<N> {
     /// Initializes spring coefficients from the spring natural frequency and damping ratio.
     pub fn new(natural_frequency: N, damping_ratio: N) -> Self {

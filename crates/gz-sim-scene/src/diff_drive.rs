@@ -112,14 +112,52 @@ fn set_motor(
     backend.set_joint_velocity_servo(joint, motor)
 }
 
+/// Make the ground push back on the wheels as on the whole robot, so that they keep
+/// their share of its weight, and their grip, beside castors that are part of the chassis.
+fn support_on_wheels(
+    sim: &Simulation,
+    model: &Model,
+    backend: &mut PhysicsBackend,
+    plan: &Plan,
+) -> Result<(), LoadError> {
+    let mass: f64 = model.links.iter().map(|link| link.inertial.mass).sum();
+    let wheels = model
+        .joints
+        .iter()
+        .filter(|joint| plan.names().any(|name| name == joint.name));
+    for wheel in wheels {
+        let Some(link) = model.links.iter().find(|link| link.name == wheel.child) else {
+            continue;
+        };
+        let body = sim
+            .world()
+            .iter_entities()
+            .find(|node| {
+                node.get::<Name>()
+                    .is_some_and(|name| name.0 == link.scoped_name)
+            })
+            .and_then(|node| node.get::<BodyHandle>())
+            .expect("loaded wheel body")
+            .id();
+        let carried = mass - link.inertial.mass;
+        if let Some(local) = backend.downcast_mut::<MultiFidelityBackend>() {
+            local.set_carried_mass(body, carried)?;
+        } else if let Some(local) = backend.downcast_mut::<RapierBackend>() {
+            local.set_carried_mass(body, carried)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn build(
     sim: &mut Simulation,
     model: &Model,
     entity: Entity,
-    backend: &PhysicsBackend,
+    backend: &mut PhysicsBackend,
     plan: &Plan,
 ) -> Result<(), LoadError> {
     let parameters = &plan.0;
+    support_on_wheels(sim, model, backend, plan)?;
     let mut ids = Vec::new();
     for name in [&parameters.left, &parameters.right] {
         let scoped = format!("{}::{name}", model.scoped_name);

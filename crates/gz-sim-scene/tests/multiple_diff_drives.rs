@@ -286,3 +286,70 @@ fn eight_loaded_owners_keep_real_motion_pause_reset_and_retirement_independent()
         assert!(entity_by_id(sim.world(), *id).is_none());
     }
 }
+
+/// A 100 kg chassis on 1 kg wheels, with smooth castors ahead and behind.
+fn heavy_robot() -> String {
+    let wheel = |side: &str, y: f64| {
+        format!(
+            "<link name='{side}'><pose>0 {y} 0 0 0 0</pose><inertial><mass>1</mass><inertia>\
+             <ixx>0.002</ixx><iyy>0.004</iyy><izz>0.002</izz></inertia></inertial>\
+             <collision name='c'><geometry><sphere><radius>0.1</radius></sphere></geometry>\
+             <surface><friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction></surface>\
+             </collision></link>\
+             <joint name='{side}_joint' type='revolute'><parent>chassis</parent>\
+             <child>{side}</child><axis><xyz>0 1 0</xyz></axis></joint>"
+        )
+    };
+    let castor = |x: f64| {
+        format!(
+            "<collision name='c{x}'><pose>{x} 0 -0.05 0 0 0</pose><geometry><sphere>\
+             <radius>0.05</radius></sphere></geometry><surface><friction><ode><mu>0</mu>\
+             <mu2>0</mu2></ode></friction></surface></collision>"
+        )
+    };
+    format!(
+        "<sdf version='1.12'><world name='default'><gravity>0 0 -9.8</gravity>\
+         <model name='ground'><static>true</static><link name='link'><collision name='c'>\
+         <geometry><plane><normal>0 0 1</normal><size>50 50</size></plane></geometry>\
+         </collision></link></model>\
+         <model name='robot'><pose>0 0 0.1 0 0 0</pose>\
+         <link name='chassis'><inertial><mass>100</mass><inertia><ixx>4</ixx><iyy>6</iyy>\
+         <izz>8</izz></inertia></inertial>{}{}</link>{}{}\
+         <plugin filename='gz-sim-diff-drive-system' name='gz::sim::systems::DiffDrive'>\
+         <left_joint>left_joint</left_joint><right_joint>right_joint</right_joint>\
+         <wheel_separation>0.5</wheel_separation><wheel_radius>0.1</wheel_radius>\
+         <max_linear_acceleration>1</max_linear_acceleration>\
+         <min_linear_acceleration>-1</min_linear_acceleration></plugin></model></world></sdf>",
+        castor(0.4),
+        castor(-0.4),
+        wheel("left", 0.25),
+        wheel("right", -0.25),
+    )
+}
+
+#[test]
+fn light_wheels_keep_their_grip_under_a_heavy_chassis_on_castors() {
+    let mut sim = load_world_with_sdf_step(
+        &heavy_robot(),
+        "castors.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )
+    .unwrap();
+    let id = identities(&sim)["robot"];
+    for _ in 0..2 {
+        sim.step_exact(500).unwrap();
+        set_diff_drive_command(&mut sim, id, 1., 0.).unwrap();
+        sim.step_exact(2000).unwrap();
+        let entity = entity_by_id(sim.world(), id).unwrap();
+        let odometry = sim.world().get::<DiffDriveSample>(entity).unwrap().pose;
+        let traveled = sim.world().get::<WorldPose>(entity).unwrap().translation[0];
+        assert!(odometry[0] > 1.4, "{odometry:?}");
+        assert!(
+            (traveled - odometry[0]).abs() < 0.03,
+            "{traveled} {odometry:?}"
+        );
+        reset_loaded_world(&mut sim, |_| ()).unwrap();
+    }
+}

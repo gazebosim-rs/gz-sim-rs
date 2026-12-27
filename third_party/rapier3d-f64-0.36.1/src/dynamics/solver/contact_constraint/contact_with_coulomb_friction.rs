@@ -46,6 +46,7 @@ pub(crate) struct ContactWithCoulombFrictionBuilder {
     /// The pair's restitution coefficient (needed by `update` to recompute the
     /// restitution rhs seed).
     restitution: SimdReal,
+    support_stiffness: SimdReal,
 }
 
 impl ContactWithCoulombFrictionBuilder {
@@ -148,6 +149,8 @@ impl ContactWithCoulombFrictionBuilder {
         out_constraint.num_contacts = num_points as u8;
         out_builder.local_n1 = poses1.rotation.inverse() * force_dir1;
         out_builder.restitution = restitution;
+        out_builder.support_stiffness =
+            SimdReal::from(array![|ii| manifolds[ii].data.support_stiffness]);
         #[cfg(feature = "dim3")]
         {
             out_constraint.tangent1 = tangents1[0];
@@ -373,14 +376,18 @@ impl ContactWithCoulombFrictionBuilder {
         };
         let is_static = SimdReal::from(array![lane_static]);
         let dyn_cfm = params.contact_softness.cfm_factor(params.dt);
-        let static_cfm = params.static_contact_softness.cfm_factor(params.dt);
+        let static_softness = params
+            .static_contact_softness
+            .stiffened(self.support_stiffness);
+        let dt = SimdReal::splat(params.dt);
+        let static_cfm = static_softness.cfm_factor(dt);
         let dyn_erp = params.contact_softness.erp_inv_dt(params.dt);
-        let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
+        let static_erp = static_softness.erp_inv_dt(dt);
         let cfm_factor =
-            SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
+            SimdReal::splat(dyn_cfm) + is_static * (static_cfm - SimdReal::splat(dyn_cfm));
         let inv_dt = SimdReal::splat(params.inv_dt());
         let erp_inv_dt =
-            SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
+            SimdReal::splat(dyn_erp) + is_static * (static_erp - SimdReal::splat(dyn_erp));
         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
 

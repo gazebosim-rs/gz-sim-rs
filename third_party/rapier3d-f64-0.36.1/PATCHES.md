@@ -57,3 +57,11 @@ extra synchronization or heap buffer. The simulator admits only one ideal,
 unactuated, unlimited world-mounted revolute and validates a complete interval;
 this is not a general multibody or contact wrench interface.
 [Implementation and retained Rust controls](../../crates/gz-physics-rapier/src/joints/reaction.rs)
+
+`Collider::set_support_stiffness` makes the contacts of a collider with fixed bodies
+stiffer by a factor, at the same damping ratio. Rapier derives the stiffness from the
+effective mass of the touching body alone, which is too soft for a light body that
+bears a heavy one through a joint. The default of one leaves the coefficients as they
+were. Contacts that involve a multibody ignore it, as their effective mass already
+covers the whole assembly.
+[Drive wheels](../../crates/gz-physics-rapier/src/compound.rs) use it.
