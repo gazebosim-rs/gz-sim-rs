@@ -181,8 +181,8 @@ fn visibility_mask_drift_retires_and_loaded_reset_restores_masks_flags_and_ident
             },
         );
         let mut app = app(sim, &settings);
-        let ids = app.pair_ids.unwrap();
-        let kinds = app.pair_sensor_kinds;
+        let ids = app.pair_ids.clone().unwrap();
+        let kinds = app.pair_sensor_kinds.clone();
         let world = app.server().zenoh_session();
         let subs: Vec<_> = ["/m75/rgb/camera_info", "/m75/depth/camera_info"]
             .into_iter()
@@ -194,7 +194,7 @@ fn visibility_mask_drift_retires_and_loaded_reset_restores_masks_flags_and_ident
             })
             .collect();
         let until = Instant::now() + Duration::from_secs(5);
-        for id in ids {
+        for id in ids.clone() {
             while app.camera_demand_for(id).unwrap() != Some((false, true)) {
                 assert!(Instant::now() < until);
                 std::thread::yield_now();
@@ -238,7 +238,7 @@ fn visibility_mask_drift_retires_and_loaded_reset_restores_masks_flags_and_ident
         );
         app.prepare_io(&settings).unwrap();
         assert_eq!(app.server().simulation().epoch(), 1);
-        assert_eq!(app.pair_ids, Some(ids));
+        assert_eq!(app.pair_ids.as_ref(), Some(&ids));
         assert_eq!(app.pair_sensor_kinds, kinds);
         for (i, id) in ids.iter().copied().enumerate() {
             let e = entity_by_id(app.server().simulation().world(), id).unwrap();
@@ -281,7 +281,7 @@ fn visibility_mask_drift_retires_and_loaded_reset_restores_masks_flags_and_ident
             assert!(row.result.unwrap().requested.is_none());
         }
         let until = Instant::now() + Duration::from_secs(5);
-        for id in ids {
+        for id in ids.clone() {
             while app.camera_demand_for(id).unwrap() != Some((false, true)) {
                 assert!(Instant::now() < until);
                 std::thread::yield_now();

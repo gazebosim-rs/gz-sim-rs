@@ -147,7 +147,12 @@ enum PairKind {
     Rgb,
     Depth,
     Mixed,
+    /// Any number of cameras, each of either kind.
+    Any,
 }
+
+/// Each camera with a subscriber runs its own renderer process.
+const MAX_CAMERAS: usize = 16;
 
 struct CameraPair {
     outputs: BTreeMap<u64, PairOutput>,
@@ -184,8 +189,8 @@ pub struct CameraServer {
     // Drop camera IO before the world Server even on constructor/error unwind.
     runtime: Option<CameraRuntime>,
     pair: Option<CameraPair>,
-    pair_ids: Option<[u64; 2]>,
-    pair_sensor_kinds: Option<[CameraKind; 2]>,
+    pair_ids: Option<Vec<u64>>,
+    pair_sensor_kinds: Option<Vec<CameraKind>>,
     // Intent outlives the live subset; reset must rebuild the same family.
     pair_kind: PairKind,
     server: Server,
@@ -195,7 +200,8 @@ pub struct CameraServer {
 impl CameraServer {
     /// Prepare the selected camera family on the world's existing Zenoh session.
     ///
-    /// This is the installed application's zero/single/RGB-pair/Depth-pair path.
+    /// This is the installed application's path for up to `MAX_CAMERAS`
+    /// cameras of any kind.
     /// It validates the complete family before opening world IO, then shares
     /// that actual peer instead of guessing a dialable listener or opening an
     /// isolated outgoing peer. `camera_options.zenoh` remains the separate-peer
@@ -209,61 +215,27 @@ impl CameraServer {
         camera_options: &CameraServerOptions,
     ) -> Result<Self, CameraServerError> {
         options.validate()?;
-        let paired = simulation.world().iter_entities().any(|entity| {
+        let several = simulation.world().iter_entities().any(|entity| {
             entity.get::<EntityKind>() == Some(&EntityKind::World)
                 && entity.contains::<RenderingSensorsConfiguration>()
         }) && simulation
             .world()
             .iter_entities()
             .filter(|entity| entity.contains::<CameraSensor>())
-            .take(3)
-            .count()
-            == 2;
-        let depth_pair = paired
-            && simulation
-                .world()
-                .iter_entities()
-                .filter_map(|entity| entity.get::<CameraSensor>())
-                .all(|sensor| {
-                    sensor
-                        .0
-                        .effective_type()
-                        .is_some_and(|kind| kind.as_str() == "depth_camera")
-                });
+            .nth(1)
+            .is_some();
         let epoch = simulation.epoch();
-        if paired {
-            let (kind, prepared) = if depth_pair {
-                (
-                    PairKind::Depth,
-                    prepare_depth_pair(&simulation, &options, camera_options)?,
-                )
-            } else {
-                (
-                    PairKind::Rgb,
-                    prepare_pair(&simulation, &options, camera_options)?,
-                )
-            };
-            let ids = [prepared[0].binding.id, prepared[1].binding.id];
-            let kinds = [prepared[0].kind, prepared[1].kind];
-            let server = if depth_pair {
-                Server::with_external_depth_camera_outputs(
-                    simulation,
-                    world,
-                    options,
-                    server_zenoh,
-                    command_budget,
-                    ids,
-                )
-            } else {
-                Server::with_external_camera_outputs(
-                    simulation,
-                    world,
-                    options,
-                    server_zenoh,
-                    command_budget,
-                    ids,
-                )
-            }?;
+        if several {
+            let prepared = prepare_pair_kind(&simulation, &options, camera_options, PairKind::Any)?;
+            let (ids, kinds) = identities(&prepared);
+            let server = Server::with_external_cameras(
+                simulation,
+                world,
+                options,
+                server_zenoh,
+                command_budget,
+                &ids,
+            )?;
             let pair = install_pair_with_session(
                 server.simulation(),
                 prepared,
@@ -279,7 +251,7 @@ impl CameraServer {
                 rgbd_ids: None,
                 xyz_cloud_mode: false,
                 xyz_cloud_format: CloudFormat::Xyz,
-                pair_kind: kind,
+                pair_kind: PairKind::Any,
                 server,
                 prepared_epoch: epoch,
                 shared_server_session: true,
@@ -393,8 +365,8 @@ impl CameraServer {
         Ok(Self {
             runtime: None,
             pair: Some(pair),
-            pair_ids: Some(ids),
-            pair_sensor_kinds: Some([CameraKind::Rgb; 2]),
+            pair_ids: Some(ids.to_vec()),
+            pair_sensor_kinds: Some(vec![CameraKind::Rgb; 2]),
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
@@ -432,8 +404,8 @@ impl CameraServer {
         Ok(Self {
             runtime: None,
             pair: Some(pair),
-            pair_ids: Some(ids),
-            pair_sensor_kinds: Some([CameraKind::Depth; 2]),
+            pair_ids: Some(ids.to_vec()),
+            pair_sensor_kinds: Some(vec![CameraKind::Depth; 2]),
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
@@ -472,8 +444,8 @@ impl CameraServer {
         Ok(Self {
             runtime: None,
             pair: Some(pair),
-            pair_ids: Some(ids),
-            pair_sensor_kinds: Some(kinds),
+            pair_ids: Some(ids.to_vec()),
+            pair_sensor_kinds: Some(kinds.to_vec()),
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
@@ -517,8 +489,8 @@ impl CameraServer {
         Ok(Self {
             runtime: None,
             pair: Some(pair),
-            pair_ids: Some(ids),
-            pair_sensor_kinds: Some(kinds),
+            pair_ids: Some(ids.to_vec()),
+            pair_sensor_kinds: Some(kinds.to_vec()),
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
@@ -613,7 +585,7 @@ impl CameraServer {
         self.require_not_rgbd()?;
         self.require_running()?;
         self.require_prepared()?;
-        if let Some(ids) = self.pair_ids {
+        if let Some(ids) = &self.pair_ids {
             if !ids.contains(&id) {
                 return Err(missing(id).into());
             }
@@ -649,7 +621,7 @@ impl CameraServer {
         self.require_not_rgbd()?;
         self.require_running()?;
         self.require_prepared()?;
-        if let Some(ids) = self.pair_ids {
+        if let Some(ids) = &self.pair_ids {
             if !ids.contains(&id) {
                 return Err(missing(id).into());
             }
@@ -846,24 +818,14 @@ impl CameraServer {
             // Do not advance the epoch cache until preparation really succeeds.
             // The returned error is never converted into a repeated update here.
             if self.pair_ids.is_some() {
-                let prepared = match self.pair_kind {
-                    PairKind::Rgb => {
-                        prepare_pair(self.server.simulation(), self.server.options(), options)?
-                    }
-                    PairKind::Depth => prepare_depth_pair(
-                        self.server.simulation(),
-                        self.server.options(),
-                        options,
-                    )?,
-                    PairKind::Mixed => prepare_mixed_pair(
-                        self.server.simulation(),
-                        self.server.options(),
-                        options,
-                    )?,
-                };
-                if Some([prepared[0].binding.id, prepared[1].binding.id]) != self.pair_ids
-                    || Some([prepared[0].kind, prepared[1].kind]) != self.pair_sensor_kinds
-                {
+                let prepared = prepare_pair_kind(
+                    self.server.simulation(),
+                    self.server.options(),
+                    options,
+                    self.pair_kind,
+                )?;
+                let (ids, kinds) = identities(&prepared);
+                if Some(ids) != self.pair_ids || Some(kinds) != self.pair_sensor_kinds {
                     return Err(CameraOutputError::OwnerInvalid.into());
                 }
                 self.pair = Some(if self.shared_server_session {
@@ -1287,18 +1249,24 @@ fn prepare_pair_kind(
     let cameras: Vec<_> = world
         .iter_entities()
         .filter(|node| node.contains::<CameraSensor>())
-        .take(3)
+        .take(MAX_CAMERAS + 1)
         .map(|node| node.id())
         .collect();
-    if roots.len() != 1 || cameras.len() != 2 {
-        return Err(if kind == PairKind::Mixed {
-            CameraOutputError::MixedCameraCount
-        } else {
-            CameraOutputError::PairCameraCount
+    let pair = roots.len() == 1 && cameras.len() == 2;
+    let refused = match kind {
+        PairKind::Rgb | PairKind::Depth => (!pair).then_some(CameraOutputError::PairCameraCount),
+        PairKind::Mixed => (!pair).then_some(CameraOutputError::MixedCameraCount),
+        PairKind::Any => {
+            (cameras.len() > MAX_CAMERAS).then_some(CameraOutputError::TooManyCameras(MAX_CAMERAS))
         }
-        .into());
+    };
+    if let Some(error) = refused {
+        return Err(error.into());
     }
-    // Validate the complete pair before any worker-path admission or owner preparation.
+    let &[root] = roots.as_slice() else {
+        return Err(missing(0).into());
+    };
+    // Validate the complete set before any worker-path admission or owner preparation.
     for &entity in &cameras {
         let sensor = world.get::<CameraSensor>(entity).expect("selected camera");
         if !gz_sim_scene::supports_camera_sensor(&sensor.0) {
@@ -1311,9 +1279,9 @@ fn prepare_pair_kind(
     }
     let mut keys = BTreeSet::new();
     let mut ids = BTreeSet::new();
-    let mut result = Vec::with_capacity(2);
+    let mut result = Vec::with_capacity(cameras.len());
     for entity in cameras {
-        let prepared = prepare_selected_camera(sim, options, settings, entity, roots[0])?;
+        let prepared = prepare_selected_camera(sim, options, settings, entity, root)?;
         let id = prepared.binding.id;
         gz_sim_scene::SensorSchedule::new(
             world
@@ -1329,7 +1297,7 @@ fn prepare_pair_kind(
         let admitted = match kind {
             PairKind::Rgb => prepared.kind == CameraKind::Rgb,
             PairKind::Depth => prepared.kind == CameraKind::Depth,
-            PairKind::Mixed => true,
+            PairKind::Mixed | PairKind::Any => true,
         };
         if !admitted {
             return Err(CameraOutputError::Snapshot(SnapshotError::InvalidCamera(id)).into());
@@ -1365,6 +1333,13 @@ fn prepare_pair_kind(
     Ok(result)
 }
 
+fn identities(prepared: &[PreparedCamera]) -> (Vec<u64>, Vec<CameraKind>) {
+    prepared
+        .iter()
+        .map(|camera| (camera.binding.id, camera.kind))
+        .unzip()
+}
+
 fn install_pair(
     sim: &Simulation,
     prepared: Vec<PreparedCamera>,
@@ -1385,7 +1360,8 @@ fn install_pair_with_session(
         session,
         owns_session,
     };
-    let scope = CameraWriterScope::new(NonZeroUsize::new(2).expect("two cameras"));
+    let count = NonZeroUsize::new(prepared.len()).ok_or(CameraOutputError::OwnerInvalid)?;
+    let scope = CameraWriterScope::new(count);
     for prepared in prepared {
         let id = prepared.binding.id;
         let output = ScheduledCameraOutput::prepare_selected(

@@ -1011,9 +1011,9 @@ fn cli_primitive_depth_keeps_all_static_poses_and_worker_lazy_without_demand() {
 
 #[cfg(feature = "rgb-camera")]
 #[test]
-fn cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds() {
+fn cli_two_depth_cameras_keep_workers_lazy_and_refuse_unowned_or_too_many_cameras() {
     if isolation::child(
-        "cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds",
+        "cli_two_depth_cameras_keep_workers_lazy_and_refuse_unowned_or_too_many_cameras",
         45,
     ) {
         return;
@@ -1045,19 +1045,25 @@ fn cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds() 
     assert_ne!(mixed, source);
     let start = source.find("<model name=\"rig_b\">").unwrap();
     let end = start + source[start..].find("</model>").unwrap() + "</model>".len();
-    let third = source.replace(
-        "</world>",
-        &(source[start..end]
-            .replace("rig_b", "rig_c")
-            .replace("/m69/b/", "/m69/c/")
-            + "</world>"),
-    );
-    for refused in [&mixed, &third] {
-        let result = command(refused, Some(&worker), &args);
-        assert_eq!(result.status.code(), Some(1), "{result:?}");
-        assert!(result.stdout.is_empty());
+    let with_more = |count: usize| {
+        let more: String = (0..count)
+            .map(|index| {
+                source[start..end]
+                    .replace("rig_b", &format!("rig_more_{index}"))
+                    .replace("/m69/b/", &format!("/m69/more_{index}/"))
+            })
+            .collect();
+        source.replace("</world>", &(more + "</world>"))
+    };
+    for accepted in [&mixed, &with_more(1)] {
+        let result = command(accepted, Some(&worker), &args);
+        assert!(result.status.success(), "{result:?}");
         assert!(!worker.exists());
     }
+    let refused = command(&with_more(15), Some(&worker), &args);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(refused.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("at most 16 rendered cameras"));
     let metadata = source.replace(SENSORS, "");
     assert_ne!(metadata, source);
     for configured in [None, Some(worker.as_path())] {

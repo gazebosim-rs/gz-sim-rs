@@ -175,8 +175,8 @@ fn explicit_k_live_metadata_drift_retires_instead_of_silently_recalibrating() {
             },
         );
         let mut app = explicit_app(sim, &settings);
-        let ids = app.pair_ids.unwrap();
-        let kinds = app.pair_sensor_kinds;
+        let ids = app.pair_ids.clone().unwrap();
+        let kinds = app.pair_sensor_kinds.clone();
         let world = app.server().zenoh_session();
         let subs: Vec<_> = ["/m72/rgb/camera_info", "/m72/depth/camera_info"]
             .into_iter()
@@ -188,7 +188,7 @@ fn explicit_k_live_metadata_drift_retires_instead_of_silently_recalibrating() {
             })
             .collect();
         let until = Instant::now() + Duration::from_secs(5);
-        for id in ids {
+        for id in ids.clone() {
             while app.camera_demand_for(id).unwrap() != Some((false, true)) {
                 assert!(Instant::now() < until);
                 std::thread::yield_now();
@@ -213,7 +213,7 @@ fn explicit_k_live_metadata_drift_retires_instead_of_silently_recalibrating() {
             Err(CameraServerError::Camera(CameraOutputError::OwnerInvalid))
         ));
         assert!(!app.has_camera_output());
-        assert_eq!(app.pair_ids, Some(ids));
+        assert_eq!(app.pair_ids.as_ref(), Some(&ids));
         assert_eq!(app.pair_sensor_kinds, kinds);
         assert_eq!(app.server().simulation().elapsed(), before);
         for sub in &subs {
@@ -235,14 +235,14 @@ fn explicit_k_live_metadata_drift_retires_instead_of_silently_recalibrating() {
         );
         app.prepare_io(&settings).unwrap();
         assert_eq!(app.server().simulation().epoch(), 1);
-        assert_eq!(app.pair_ids, Some(ids));
+        assert_eq!(app.pair_ids.as_ref(), Some(&ids));
         assert_eq!(app.pair_sensor_kinds, kinds);
         let paused = app.tick(&settings).unwrap();
         assert!(paused.paused && paused.sim_time.is_zero() && paused.dt.is_zero());
         for row in app.capture_all().unwrap() {
             assert!(row.result.unwrap().requested.is_none());
         }
-        for id in ids {
+        for id in ids.clone() {
             while app.camera_demand_for(id).unwrap() != Some((false, true)) {
                 assert!(Instant::now() < until + Duration::from_secs(5));
                 std::thread::yield_now();

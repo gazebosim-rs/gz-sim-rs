@@ -233,7 +233,7 @@ fn mixed_info_only_keeps_independent_rates_and_no_renderer_even_when_paused() {
     let mut sim = load(&mixed_xml());
     sim.set_paused(true);
     let mut app = mixed_application(sim, &settings, true);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let world = app.server().zenoh_session();
     assert_eq!(app.pair.as_ref().unwrap().session.zid(), world.zid());
     assert!(!app.pair.as_ref().unwrap().owns_session);
@@ -251,7 +251,7 @@ fn mixed_info_only_keeps_independent_rates_and_no_renderer_even_when_paused() {
                 .unwrap()
         })
         .collect();
-    for id in ids {
+    for id in ids.clone() {
         demand(&mut app, id, (false, true));
     }
     for refusal in [
@@ -337,7 +337,7 @@ fn either_mixed_image_owner_busy_or_failed_cannot_starve_its_peer() {
         let mut sim = load(&mixed_xml());
         sim.set_paused(false);
         let mut app = mixed_application(sim, &settings, false);
-        let ids = app.pair_ids.unwrap();
+        let ids = app.pair_ids.clone().unwrap();
         let session = app.pair.as_ref().unwrap().session.clone();
         let image_topic = if selected == 0 {
             "/m71/rgb/image"
@@ -447,8 +447,8 @@ fn shared_mixed_removal_and_loaded_reset_preserve_exact_id_type_intent() {
         },
     );
     let mut app = mixed_application(sim, &settings, true);
-    let ids = app.pair_ids.unwrap();
-    let kinds = app.pair_sensor_kinds;
+    let ids = app.pair_ids.clone().unwrap();
+    let kinds = app.pair_sensor_kinds.clone();
     let world = app.server().zenoh_session();
     removal.store(ids[0], Ordering::Release);
     app.tick(&settings).unwrap();
@@ -481,12 +481,12 @@ fn shared_mixed_removal_and_loaded_reset_preserve_exact_id_type_intent() {
         ),
         (1, Duration::ZERO)
     );
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(app.pair_sensor_kinds, kinds);
     assert_eq!(app.pair_kind, PairKind::Mixed);
     assert!(!world.is_closed());
     assert!(!app.pair.as_ref().unwrap().owns_session);
-    for id in ids {
+    for id in ids.clone() {
         assert!(app.camera_worker_diagnostics(id).is_none());
     }
     let subscribers: Vec<_> = ["/m71/rgb/camera_info", "/m71/depth/camera_info"]
@@ -498,7 +498,7 @@ fn shared_mixed_removal_and_loaded_reset_preserve_exact_id_type_intent() {
                 .unwrap()
         })
         .collect();
-    for id in ids {
+    for id in ids.clone() {
         demand(&mut app, id, (false, true));
     }
     let reset = app.tick(&settings).unwrap();
@@ -589,8 +589,8 @@ fn mixed_drift_closed_session_and_failed_reset_never_enroll_a_different_family()
             );
         }
         let mut app = mixed_application(sim, &settings, true);
-        let ids = app.pair_ids;
-        let kinds = app.pair_sensor_kinds;
+        let ids = app.pair_ids.clone();
+        let kinds = app.pair_sensor_kinds.clone();
         let world = app.server().zenoh_session();
         if fault == 2 {
             world.close().wait().unwrap();
@@ -612,8 +612,8 @@ fn mixed_drift_closed_session_and_failed_reset_never_enroll_a_different_family()
         app.shutdown();
     }
     let mut app = mixed_application(load(&mixed_xml()), &settings, true);
-    let ids = app.pair_ids;
-    let kinds = app.pair_sensor_kinds;
+    let ids = app.pair_ids.clone();
+    let kinds = app.pair_sensor_kinds.clone();
     let world = app.server().zenoh_session();
     assert!(app.server_mut().apply_local_control(WorldControl {
         pause: true,

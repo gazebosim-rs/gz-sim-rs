@@ -46,6 +46,8 @@ use zenoh::{Session, Wait, liveliness::LivelinessToken, pubsub::Publisher};
 pub enum CameraOutputError {
     #[error("scheduled output supports exactly one loaded camera")]
     MultipleCameras,
+    #[error("a world can have at most {0} rendered cameras")]
+    TooManyCameras(usize),
     #[error("pair output requires exactly two loaded RGB cameras")]
     PairCameraCount,
     #[error("mixed pair requires one configured world with exactly two loaded cameras")]

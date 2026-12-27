@@ -1,0 +1,228 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Several cameras of both kinds and of different sizes, each with its renderer.
+use gz_camera_output::{
+    CameraOutputError, CameraServer, CameraServerError, CameraServerOptions, Progress,
+};
+use gz_sim_core::EntityId;
+use gz_sim_proto::{
+    msgs::{Image, PixelFormatType, WorldControl, WorldReset},
+    prost::Message,
+};
+use gz_sim_scene::{CameraSensor, PhysicsEngine, load_world_with_sdf_step};
+use gz_sim_server::ServerOptions;
+use std::{
+    num::NonZeroUsize,
+    time::{Duration, Instant},
+};
+use zenoh::Wait;
+
+fn zenoh_config(endpoint: Option<&str>) -> zenoh::Config {
+    let listen = if endpoint.is_none() {
+        vec!["tcp/127.0.0.1:0"]
+    } else {
+        vec![]
+    };
+    zenoh::Config::from_json5(
+        &serde_json::json!({
+            "mode": "peer",
+            "listen": {"endpoints": listen},
+            "connect": {"endpoints": endpoint.into_iter().collect::<Vec<_>>(), "timeout_ms": 2000},
+            "scouting": {"multicast": {"enabled": false}, "gossip": {"enabled": false}},
+            "transport": {"shared_memory": {"enabled": false}},
+        })
+        .to_string(),
+    )
+    .unwrap()
+}
+
+/// A world of cameras, each two metres before a wall of its own color.
+fn world(cameras: &[(&str, [u32; 2])]) -> String {
+    let mut models = String::new();
+    for (index, (kind, [width, height])) in cameras.iter().enumerate() {
+        let y = index as f64 * 100.0;
+        let mut color = [0; 3];
+        color[index % 3] = 1;
+        let [r, g, b] = color;
+        models.push_str(&format!(
+            r#"<model name="rig_{index}"><static>true</static><pose>0 {y} 1 0 0 0</pose>
+            <link name="body">
+            <collision name="shape"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>
+            <sensor name="camera" type="{kind}"><update_rate>10</update_rate>
+            <topic>/rig_{index}/image</topic>
+            <camera><camera_info_topic>/rig_{index}/info</camera_info_topic>
+            <horizontal_fov>1.5</horizontal_fov>
+            <image><width>{width}</width><height>{height}</height><format>R8G8B8</format><anti_aliasing>4</anti_aliasing></image>
+            <clip><near>0.1</near><far>10</far></clip></camera></sensor></link></model>
+            <model name="wall_{index}"><static>true</static><pose>2.5 {y} 1 0 0 0</pose>
+            <link name="body">
+            <collision name="shape"><geometry><box><size>1 20 20</size></box></geometry></collision>
+            <visual name="surface"><geometry><box><size>1 20 20</size></box></geometry>
+            <material><diffuse>{r} {g} {b} 1</diffuse></material></visual></link></model>"#
+        ));
+    }
+    format!(
+        r#"<sdf version="1.12"><world name="default"><gravity>0 0 0</gravity>
+        <physics name="step" type="ode"><max_step_size>0.001</max_step_size></physics>
+        <plugin name="gz::sim::systems::Sensors" filename="gz-sim-sensors-system"/>
+        {models}</world></sdf>"#
+    )
+}
+
+fn application(
+    source: &str,
+    endpoint: &str,
+) -> Result<(CameraServer, CameraServerOptions), CameraServerError> {
+    let mut sim = load_world_with_sdf_step(
+        source,
+        "several.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::Rapier,
+    )
+    .unwrap();
+    sim.set_paused(false);
+    let settings = CameraServerOptions {
+        worker_path: env!("CARGO_BIN_EXE_gz-render-worker").into(),
+        origin: [0.0; 3],
+        zenoh: zenoh_config(Some(endpoint)),
+    };
+    let options = ServerOptions {
+        partition: format!("several-cameras-{}", std::process::id()),
+        ..Default::default()
+    };
+    CameraServer::new_with_server_session(
+        sim,
+        "default",
+        options,
+        zenoh_config(Some(endpoint)),
+        NonZeroUsize::new(8).unwrap(),
+        &settings,
+    )
+    .map(|app| (app, settings))
+}
+
+fn observer() -> (zenoh::Session, String) {
+    let session = zenoh::open(zenoh_config(None)).wait().unwrap();
+    let endpoint = session.info().locators().wait().remove(0).to_string();
+    (session, endpoint)
+}
+
+const CAMERAS: [(&str, [u32; 2]); 3] = [
+    ("camera", [101, 67]),
+    ("depth_camera", [320, 200]),
+    ("camera", [64, 64]),
+];
+
+#[test]
+fn every_camera_publishes_its_own_view_also_after_a_reset() {
+    let (session, endpoint) = observer();
+    let (mut app, settings) = application(&world(&CAMERAS), &endpoint).unwrap();
+    let images: Vec<_> = (0..CAMERAS.len())
+        .map(|index| {
+            let key = app
+                .server()
+                .options()
+                .topic_key(&format!("/rig_{index}/image"));
+            session.declare_subscriber(key.unwrap()).wait().unwrap()
+        })
+        .collect();
+    let mut cameras = app
+        .server()
+        .simulation()
+        .world()
+        .iter_entities()
+        .filter(|entity| entity.contains::<CameraSensor>())
+        .map(|entity| entity.get::<EntityId>().unwrap().get())
+        .collect::<Vec<_>>();
+    cameras.sort_unstable();
+    assert_eq!(cameras.len(), CAMERAS.len());
+
+    for epoch in 0..2 {
+        let until = Instant::now() + Duration::from_secs(10);
+        while cameras
+            .iter()
+            .any(|&id| app.camera_demand_for(id).unwrap() != Some((true, false)))
+        {
+            assert!(Instant::now() < until, "a subscriber was not matched");
+            std::thread::yield_now();
+        }
+        app.tick(&settings).unwrap();
+        let rows = app.capture_all().unwrap();
+        assert_eq!(
+            rows.iter().map(|row| row.sensor_id).collect::<Vec<_>>(),
+            cameras
+        );
+        for row in rows {
+            assert_eq!(row.result.unwrap().requested, Some(Progress::Pending));
+        }
+        let until = Instant::now() + Duration::from_secs(40);
+        for &id in &cameras {
+            while app.pump_camera(id).unwrap() != Some(Progress::ImagePublished) {
+                assert!(Instant::now() < until, "camera {id} published no image");
+                std::thread::yield_now();
+            }
+        }
+        for (index, (images, (kind, size))) in images.iter().zip(CAMERAS).enumerate() {
+            let sample = images
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap()
+                .unwrap_or_else(|| panic!("epoch {epoch} camera {index}: no image"));
+            let image = Image::decode(sample.payload().to_bytes().as_ref()).unwrap();
+            assert_eq!(
+                [image.width, image.height],
+                size,
+                "epoch {epoch} camera {index}"
+            );
+            let center = (size[1] / 2 * size[0] + size[0] / 2) as usize;
+            if kind == "camera" {
+                assert_eq!(image.pixel_format_type, PixelFormatType::RgbInt8 as i32);
+                let pixel = &image.data[center * 3..][..3];
+                let brightest = (0..3).max_by_key(|&channel| pixel[channel]).unwrap();
+                assert_eq!(brightest, index % 3, "{pixel:?}");
+            } else {
+                assert_eq!(image.pixel_format_type, PixelFormatType::RFloat32 as i32);
+                let depth = f32::from_le_bytes(image.data[center * 4..][..4].try_into().unwrap());
+                assert!((depth - 2.0).abs() < 1e-4, "{depth}");
+            }
+        }
+        if epoch == 0 {
+            assert!(app.server_mut().apply_local_control(WorldControl {
+                reset: Some(WorldReset {
+                    all: true,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }));
+            app.prepare_io(&settings).unwrap();
+            assert!(app.tick(&settings).unwrap().sim_time.is_zero());
+        }
+    }
+}
+
+#[test]
+fn sixteen_cameras_load_and_one_more_is_refused() {
+    let (_session, endpoint) = observer();
+    let cameras = |count| world(&vec![("camera", [64, 64]); count]);
+    let (mut app, _) = application(&cameras(16), &endpoint).unwrap();
+    assert_eq!(app.capture_all().unwrap().len(), 16);
+    drop(app);
+    assert!(matches!(
+        application(&cameras(17), &endpoint),
+        Err(CameraServerError::Camera(
+            CameraOutputError::TooManyCameras(16)
+        ))
+    ));
+}
+
+#[test]
+fn two_cameras_cannot_share_a_topic() {
+    let (_session, endpoint) = observer();
+    let source = world(&CAMERAS).replace("/rig_2/image", "/rig_0/info");
+    assert!(matches!(
+        application(&source, &endpoint),
+        Err(CameraServerError::Camera(
+            CameraOutputError::DuplicateTopics
+        ))
+    ));
+}

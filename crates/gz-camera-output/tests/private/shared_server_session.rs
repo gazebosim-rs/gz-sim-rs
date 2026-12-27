@@ -324,7 +324,7 @@ fn shared_absence_and_preflight_failures_do_not_open_a_camera_peer_or_world_list
     let mut world = config();
     world.insert_json5("listen/endpoints", &endpoint).unwrap();
     let invalid_pair = pair_xml().replacen("/m63/b/image", "invalid**", 1);
-    let mixed_pair = pair_xml().replacen("type=\"camera\"", "type=\"depth_camera\"", 1);
+    let shared_topic = pair_xml().replacen("/m63/b/image", "/m63/a/image", 1);
     for source in [xml(true), pair_xml(), depth_pair_xml()] {
         let result = CameraServer::new_with_server_session(
             load(&source),
@@ -339,7 +339,7 @@ fn shared_absence_and_preflight_failures_do_not_open_a_camera_peer_or_world_list
             "complete camera preflight must precede the occupied world listener"
         );
     }
-    for source in [invalid_pair, mixed_pair] {
+    for source in [invalid_pair, shared_topic] {
         let result = CameraServer::new_with_server_session(
             load(&source),
             "default",

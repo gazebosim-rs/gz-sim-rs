@@ -194,7 +194,7 @@ class DisabledBackendProof(unittest.TestCase):
             "cli_sphere_rgb_keeps_worker_lazy_and_depth_and_owner_refusals",
             "cli_ellipsoid_rgb_keeps_worker_lazy_and_depth_and_owner_refusals",
             "cli_primitive_depth_keeps_all_static_poses_and_worker_lazy_without_demand",
-            "cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds",
+            "cli_two_depth_cameras_keep_workers_lazy_and_refuse_unowned_or_too_many_cameras",
         ])
         old = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS[:14]) + "\n"
         full = old + "test " + case + " ... ok\n"
@@ -958,7 +958,7 @@ class DisabledBackendProof(unittest.TestCase):
                 self.assertFalse(MODULE.noisy_output_matches(source, stdout))
 
     def test_two_depth_registry_requires_fourteenth_actual_case_without_skips(self):
-        case = "cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds"
+        case = "cli_two_depth_cameras_keep_workers_lazy_and_refuse_unowned_or_too_many_cameras"
         self.assertEqual(MODULE.RGB_TESTS[13:14], [case])
         old = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS[:13])
         for stdout in (old + "\ntest result: ok. 13 passed; 0 failed; 0 ignored;\n",
