@@ -139,7 +139,8 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
 }
 
 /// With `shape_only`, what does not change the surface is left out: materials, and
-/// triangles of which two corners are one point, as exporters round thin ones.
+/// triangles of which two corners are one point, as exporters round thin ones. All their
+/// corners must be on other triangles, else a part far from the origin could vanish.
 fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError> {
     let admitted = envelope(bytes, shape_only)?;
     let options = tobj::LoadOptions {
@@ -163,6 +164,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
         triangles: Vec::new(),
     };
     let mut indexed = BTreeMap::new();
+    let mut left_out = Vec::new();
     for model in models {
         let parsed = model.mesh;
         if parsed.material_id.is_some()
@@ -194,6 +196,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
             }
             let [a, b, c] = points;
             if shape_only && (a == b || b == c || c == a) {
+                left_out.extend(points);
                 continue;
             }
             let mut face = [0; 3];
@@ -218,6 +221,12 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
     }
     if mesh.triangles.is_empty() {
         return Err(invalid("OBJ has no decoded triangles"));
+    }
+    let on_surface = |point: &[f32; 3]| indexed.contains_key(&point.map(f32::to_bits));
+    if !left_out.iter().all(on_surface) {
+        return Err(invalid(
+            "OBJ triangle with two equal corners is not on the surface",
+        ));
     }
     Ok(mesh)
 }

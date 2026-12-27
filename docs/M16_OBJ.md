@@ -16,7 +16,7 @@ Its exact crate checksum is
 features are disabled. It parses finite **f32** coordinates, matching existing
 STL/glTF input precision; decoded geometry is promoted to the f64 collision
 solver. Decimal f64 source precision is not preserved. A face that collapses
-after f32 rounding is refused in a visual. Positive finite SDF scale applies
+after f32 rounding is refused, but for the exception below. Positive finite SDF scale applies
 once, and nonfinite or degenerate scaled geometry is refused too.
 
 `tobj` eagerly builds vectors. Before invoking it, the admission envelope caps
@@ -49,9 +49,11 @@ mesh options, recentering and scale admission remain the same as existing local 
 There is no network or MTL loader.
 
 A collision needs only the shape, so `mesh::load` leaves out two things that a visual is
-refused for: the lines `mtllib` and `usemtl`, whose files are not looked up, and triangles
-with two equal corners after f32 rounding, which have no surface. The limits hold for
-these lines too, so a name with a backslash is still refused.
+refused for. One is the lines `mtllib` and `usemtl`, whose files are not looked up; the
+limits hold for these lines too, so a name with a backslash is still refused. The other is
+triangles of which two corners are one point after f32 rounding, if all their corners are
+on other triangles. A mesh with one elsewhere is refused, since a small part far from the
+origin could vanish. STL has no such exception.
 
 ## Existing integration boundaries
 

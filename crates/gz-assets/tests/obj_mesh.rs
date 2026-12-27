@@ -126,22 +126,30 @@ fn collisions_ignore_the_materials_that_an_obj_names() {
     assert!(error.0.contains("material"), "{error}");
 }
 
-/// A triangle with two equal corners has no surface, and neither has its third point.
+/// Exporters round thin triangles until two corners are one point.
 #[test]
-fn collisions_leave_out_triangles_that_are_lines() {
+fn collisions_leave_out_triangles_with_two_equal_corners() {
     let root = tempfile::tempdir().expect("fixture");
     let load = |text: &str| {
         fs::write(root.path().join("shape.obj"), text).expect("OBJ");
         load(&input(root.path(), "shape.obj", [1.; 3]))
     };
+    // The last two are the first one after rounding.
     let shape = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 9\nv -0 0 0\nv 1e-50 0 0\n";
-    for line in ["f 1 5 4", "f 4 1 1", "f 6 4 1"] {
-        let text = format!("{shape}{line}\nf 1 2 3\n");
-        let mesh = load(&text).expect(line);
+    for thin in ["f 1 5 2", "f 2 1 1", "f 6 2 1", "f 1 1 1"] {
+        let text = format!("{shape}{thin}\nf 1 2 3\n");
+        let mesh = load(&text).expect(thin);
         assert_eq!(mesh.vertices, [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]]);
         assert_eq!(mesh.triangles, [[0, 1, 2]]);
-        assert!(decode_obj(text.as_bytes()).is_err(), "{line} in a visual");
-        assert!(load(&format!("{shape}{line}\n")).is_err(), "only {line}");
+        assert!(decode_obj(text.as_bytes()).is_err(), "{thin} in a visual");
+        assert!(load(&format!("{shape}{thin}\n")).is_err(), "only {thin}");
+    }
+    // A line that leaves the surface, or a post that coordinates like those of a map
+    // round away, would vanish.
+    let post = "v 4500000.1 0 0\nv 4500000.2 0 0\nv 4500000.1 0 3\nf 7 8 9\n";
+    for lost in ["f 1 5 4\n", post] {
+        let error = load(&format!("{shape}{lost}f 1 2 3\n")).expect_err(lost);
+        assert!(error.0.contains("not on the surface"), "{error}");
     }
     // Three points in a row stay an error.
     assert!(load("v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 4\nf 1 2 3\n").is_err());
