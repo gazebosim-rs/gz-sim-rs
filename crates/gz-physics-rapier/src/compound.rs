@@ -82,23 +82,17 @@ impl RapierBackend {
 
     /// Create a dynamic link that nothing can touch and no ray meets, such as one that
     /// only shows something or holds others together. `articulation` readies it for
-    /// joints as [`MaterialLinkMotion::Articulation`] does.
+    /// joints as [`MaterialLinkMotion::Articulation`] does. The shape in `body` must be valid and
+    /// has no other effect.
     pub fn spawn_untouchable_link(
         &mut self,
-        position: [f64; 3],
-        velocity: [f64; 3],
-        mass: f64,
+        body: BodySpec,
         rotation: RotationSpec,
         inertia: Inertia,
         articulation: bool,
     ) -> Result<BodyId, PhysicsError> {
         self.spawn_primitive_geometry(
-            BodySpec {
-                shape: Shape::Sphere { radius: 1. },
-                position,
-                velocity,
-                mass: Some(mass),
-            },
+            body,
             rotation,
             Some(inertia),
             if articulation {
