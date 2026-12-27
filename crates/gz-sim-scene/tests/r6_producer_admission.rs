@@ -118,6 +118,10 @@ fn typed_source_less_bounce_cannot_be_accepted_as_a_clone_template() {
         let sim = load(&xml, engine).unwrap();
         let mut parsed = sdformat::load_str(&xml, "r6.sdf", &NoResources).unwrap();
         assert!(prepare_model_template(&sim, &parsed, &parsed.worlds[0].models[0]).is_ok());
+        parsed.worlds[0].models[0].links[0].collisions[0]
+            .surface
+            .bounce = Some(sdformat::Bounce::default());
+        assert!(prepare_model_template(&sim, &parsed, &parsed.worlds[0].models[0]).is_ok());
         let before = (
             body(&sim),
             sim.elapsed(),

@@ -602,14 +602,27 @@ fn zero_torsional_friction_loads_as_an_omitted_surface_on_every_engine() {
     ] {
         assert_eq!(ball(&with(zero), engine), ball(WORLD, engine), "{engine:?}");
     }
-    let nonzero = with(&zero.replace(">0<", ">0.5<"));
-    assert!(matches!(
-        load(&nonzero),
-        Err(LoadError::Unsupported {
-            feature: "collision surface parameters",
-            ..
-        })
-    ));
+    let beside = |groups: &str| with(&zero.replace("</surface>", &format!("{groups}</surface>")));
+    for engine in [
+        PhysicsEngine::Tpe,
+        PhysicsEngine::Rapier,
+        PhysicsEngine::MultiFidelity,
+    ] {
+        let defaults = beside("<contact/><bounce/>");
+        assert_eq!(ball(&defaults, engine), ball(WORLD, engine), "{engine:?}");
+    }
+    for refused in [
+        with(&zero.replace(">0<", ">0.5<")),
+        beside("<contact><category_bitmask>1</category_bitmask></contact>"),
+    ] {
+        assert!(matches!(
+            load(&refused),
+            Err(LoadError::Unsupported {
+                feature: "collision surface parameters",
+                ..
+            })
+        ));
+    }
 }
 
 #[test]
@@ -644,6 +657,29 @@ fn contact_and_bounce_groups_with_default_values_load_as_omitted_ones() {
             .map(|(_, p)| (p.translation, p.rotation))
             .unwrap()
     };
+    // A stated absence of bounce is no default for a plugin to replace.
+    let bouncy = |bounce: &str, value: f64| {
+        let plugin = format!(
+            "<plugin name='gz::sim::systems::ContactMaterial' filename='gz-sim-contact-material-system'>\
+             <restitution link='body'>{value}</restitution></plugin><link name=\"body\">"
+        );
+        let xml = world(bounce).replace("<link name=\"body\">", &plugin);
+        assert!(xml.contains(&plugin));
+        load_world_with_engine(
+            &xml,
+            "surface.sdf",
+            "default",
+            Duration::from_millis(1),
+            &NoResources,
+            PhysicsEngine::MultiFidelity,
+        )
+    };
+    assert!(bouncy("", 0.8).is_ok());
+    assert!(bouncy("<bounce/>", 0.0).is_ok());
+    assert!(matches!(
+        bouncy("<bounce/>", 0.8),
+        Err(LoadError::Unsupported { feature, .. }) if feature.contains("<bounce>")
+    ));
     let omitted = ball("");
     for groups in [
         "<contact/>",

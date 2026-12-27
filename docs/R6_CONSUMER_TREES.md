@@ -33,7 +33,8 @@ session expiry and remain running until the owner confirms stop.
 Adopting the producer changes more than its tree importer. A typed
 `Surface.bounce` group that states a restitution is refused before backend
 construction, also when combined with otherwise supported isotropic friction.
-One with a coefficient of zero, the default, loads as an omitted group.
+Beside friction that the engine accepts, one with a coefficient of zero, the
+default, loads as an omitted group.
 The recursive guard covers nested models. Clone-template preparation also
 refuses caller-supplied restitution independently of backend or source marker,
 and the friction helper cannot credit it as a supported isotropic material.
