@@ -17,7 +17,7 @@ pub(super) fn collider_for_link(
     for part in parts {
         let shape = match &part.geometry {
             PartGeometry::Primitive(shape) => collider(*shape)?,
-            PartGeometry::ConvexHull(points) => mesh::hull(points)?,
+            PartGeometry::ConvexHull(points) => hull::collider(points)?,
         }
         .build();
         let local = Pose::from_parts(Vector::from(part.position), rotation(part.orientation)?)

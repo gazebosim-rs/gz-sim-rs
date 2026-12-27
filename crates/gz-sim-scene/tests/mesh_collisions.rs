@@ -364,30 +364,82 @@ fn a_moving_mesh_is_a_hull_only_where_the_world_or_the_application_asks() {
     }
 }
 
+/// How far a box slides on a mesh floor in a second, under a gravity that leans 0.3 from
+/// the vertical. The box itself is rough.
+fn slid(temp: &TempDir, floor: &str, mu: f64) -> f64 {
+    let friction = |mu: f64| {
+        format!("<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface>")
+    };
+    let (rough, floor_friction) = (friction(1.), friction(mu));
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'><gravity>2.94 0 -9.8</gravity>\
+         <model name='ground'><static>true</static><link name='body'><collision name='mesh'>\
+         <geometry><mesh><uri>{floor}</uri></mesh></geometry>{floor_friction}</collision></link>\
+         </model><model name='box'><pose>-1 0 0.1 0 0 0</pose><link name='body'><inertial>\
+         <mass>1</mass><inertia><ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz></inertia>\
+         </inertial><collision name='c'><geometry><box><size>0.2 0.2 0.2</size></box>\
+         </geometry>{rough}</collision></link></model></world></sdf>"
+    );
+    let mut sim = load(temp, &xml, PhysicsEngine::MultiFidelity).unwrap();
+    sim.step_exact(1000).unwrap();
+    position(&sim, "default::box::body")[0] + 1.
+}
+
 #[test]
 fn a_mesh_floor_has_the_friction_of_its_surface() {
     let temp = TempDir::new().unwrap();
     surface(&temp);
-    // Gravity leans 0.3 from the vertical, so that only the rougher floor holds the box.
-    let slid = |mu: f64| {
-        let friction = format!(
-            "<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface>"
-        );
-        let xml = format!(
-            "<sdf version='1.12'><world name='default'><gravity>2.94 0 -9.8</gravity>\
-             <model name='ground'><static>true</static><link name='body'><collision name='mesh'>\
-             <geometry><mesh><uri>floor.gltf</uri></mesh></geometry>{friction}</collision></link>\
-             </model><model name='box'><pose>-1 0 0.1 0 0 0</pose><link name='body'><inertial>\
-             <mass>1</mass><inertia><ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz></inertia>\
-             </inertial><collision name='c'><geometry><box><size>0.2 0.2 0.2</size></box>\
-             </geometry>{friction}</collision></link></model></world></sdf>"
-        );
-        let mut sim = load(&temp, &xml, PhysicsEngine::MultiFidelity).unwrap();
-        sim.step_exact(1000).unwrap();
-        position(&sim, "default::box::body")[0] + 1.
-    };
-    assert!(slid(0.5).abs() < 1e-3);
+    assert!(slid(&temp, "floor.gltf", 0.5).abs() < 1e-3);
     let expected = 0.5 * (2.94 - 0.1 * 9.8);
-    let distance = slid(0.1);
+    let distance = slid(&temp, "floor.gltf", 0.1);
     assert!((distance - expected).abs() < 0.02, "{distance} {expected}");
+}
+
+#[test]
+fn a_box_slides_over_the_edges_within_a_flat_mesh() {
+    let temp = TempDir::new().unwrap();
+    let mut tiles = String::new();
+    for corner in 0..41 * 41 {
+        let [x, y] = [corner % 41, corner / 41].map(|v| 0.1 * f64::from(v) - 2.);
+        tiles += &format!("v {x} {y} 0\n");
+    }
+    for tile in 0..40 * 40 {
+        let a = tile % 40 + 41 * (tile / 40) + 1;
+        let (b, c, d) = (a + 1, a + 42, a + 41);
+        tiles += &format!("f {a} {b} {c}\nf {a} {c} {d}\n");
+    }
+    fs::write(temp.path().join("tiles.obj"), tiles).unwrap();
+    let expected = 0.5 * (2.94 - 0.1 * 9.8);
+    let distance = slid(&temp, "tiles.obj", 0.1);
+    assert!((distance - expected).abs() < 0.02, "{distance} {expected}");
+}
+
+#[test]
+fn collisions_of_one_mesh_file_keep_their_own_scale_pose_and_requests() {
+    let temp = TempDir::new().unwrap();
+    channel(&temp);
+    let more = |pose: &str, mesh: &str, inner: &str| {
+        format!(
+            "<collision name='more'><pose>{pose}</pose><geometry><mesh {mesh}>\
+             <uri>channel.obj</uri>{inner}</mesh></geometry></collision>"
+        )
+    };
+    let hull = "optimization='convex_hull'";
+    // The second hull, half as large, stands on the first, whose top is at 1 m.
+    let small = more("0 0 0.75 0 0 0", hull, "<scale>0.5 0.5 0.5</scale>");
+    let xml = ball_over_channel(false, hull, &small).replace("1 0 1.3 0", "1 0 1.71 0");
+    let mut sim = load_multifidelity(&temp, &xml, false).unwrap();
+    sim.step_exact(2000).unwrap();
+    let ball = position(&sim, "default::ball::body");
+    assert!((ball[2] - 1.7).abs() < 2e-3, "{ball:?}");
+    let part = more("0 0 0 0 0 0", "", "<submesh><name>top</name></submesh>");
+    let split = more("0 0 0 0 0 0", "optimization='convex_decomposition'", "");
+    for (more, expected) in [(part, "submesh"), (split, "decomposition is unsupported")] {
+        let xml = ball_over_channel(false, hull, &more);
+        let error = load_multifidelity(&temp, &xml, true)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+    }
 }

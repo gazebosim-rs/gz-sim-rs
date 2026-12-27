@@ -110,6 +110,7 @@ pub use joints::{
     MAX_GROUNDED_TREE_LINKS, MAX_PAYLOAD_TREE_LINKS, MOTOR_TREE_IMAGE_LIMIT, MovingReaction,
     PAYLOAD_TREE_IMAGE_LIMIT, STOPPED_TREE_IMAGE_LIMIT, WARM_GRASP_MEMBER_IMAGE_LIMIT,
 };
+mod hull;
 mod mesh;
 #[cfg(feature = "partition-checkpoint")]
 pub use checkpoint::{

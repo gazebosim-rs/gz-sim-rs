@@ -57,7 +57,7 @@ fn static_surfaces_keep_open_planar_triangles_and_dynamic_solids_remain_convex()
     let mesh = surface.shape().as_trimesh().unwrap();
     assert_eq!(mesh.indices(), &triangle);
     assert_eq!(mesh.vertices(), &vertices.map(Vector::from));
-    assert!(mesh.flags().is_empty());
+    assert_eq!(mesh.flags(), TriMeshFlags::FIX_INTERNAL_EDGES_TWO_SIDED);
     rejected(&vertices, &triangle, true, "closed");
     for (vertices, faces) in [tetrahedron(), cube()] {
         let solid = collider(&vertices, &faces, true).unwrap().build();
