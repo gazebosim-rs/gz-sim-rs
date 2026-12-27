@@ -1552,8 +1552,17 @@ fn build_model(
             name,
             "visual plugins",
         )?;
+        // Scenery such as a floor marking: it shows, and nothing can touch it.
+        let scenery = is_static
+            && link.collisions.is_empty()
+            && link.sensors.is_empty()
+            && matches!(
+                context.engine,
+                PhysicsEngine::Rapier | PhysicsEngine::MultiFidelity
+            );
         require(
             observer
+                || scenery
                 || (gpu_arm && link.collisions.is_empty())
                 || link.collisions.len() == 1
                 || (context.contact_compounds && (1..=2).contains(&link.collisions.len()))
@@ -1711,7 +1720,7 @@ fn build_model(
             DVec3::from_array(velocity.linear_at_com)
         };
         let (id, tpe_link) = match plane {
-            _ if observer => (None, None),
+            _ if observer || scenery => (None, None),
             _ if context.engine == PhysicsEngine::GpuBatch => (None, None),
             Some((normal, size)) => {
                 require(is_static, name, "dynamic plane collision geometry")?;
