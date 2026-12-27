@@ -4,6 +4,7 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 mod config;
+pub(super) use config::commands_velocity;
 mod model;
 mod pid;
 #[cfg(feature = "gpu-batch")]
