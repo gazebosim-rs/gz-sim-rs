@@ -677,3 +677,49 @@ fn an_actor_is_scripted_through_the_server() {
         Err(Error::ResetStreams)
     ));
 }
+
+#[test]
+fn faults_are_set_through_the_server() {
+    use gz_sim_scene::{FaultError, SensorFault, drive_stalled, sensor_fault};
+    let lidar = include_str!("../../../gz-sim-scene/tests/fixtures/planar_lidar.sdf");
+    let models = lidar.find("<model name=\"scanner\"").unwrap();
+    let xml = include_str!("../../../../examples/m8_diff_drive.sdf").replacen(
+        "</world></sdf>",
+        &lidar[models..],
+        1,
+    );
+    let simulation = gz_sim_scene::load_world_with_sdf_step(
+        &xml,
+        "faults.sdf",
+        "default",
+        &sdformat::NoResources,
+        gz_sim_scene::PhysicsEngine::Rapier,
+    )
+    .unwrap();
+    let first = |wanted: fn(&bevy_ecs::world::EntityRef) -> bool| {
+        let row = simulation.world().iter_entities().find(wanted).unwrap();
+        row.get::<EntityId>().unwrap().get()
+    };
+    let lidar = first(|row| row.contains::<gz_sim_scene::LidarPublication>());
+    let drive = first(|row| row.contains::<gz_sim_scene::DiffDriveConfiguration>());
+    let budget = NonZeroUsize::new(4).unwrap();
+    let mut server = isolated_server(simulation, "default", config(), budget).unwrap();
+    let fault = Some(SensorFault::Drop);
+    server.set_sensor_fault(lidar, fault).unwrap();
+    server.set_drive_stalled(drive, true).unwrap();
+    assert_eq!(sensor_fault(server.simulation(), lidar), fault);
+    assert!(drive_stalled(server.simulation(), drive));
+    assert!(matches!(
+        server.set_sensor_fault(drive, fault),
+        Err(Error::Fault(FaultError::NoSensor))
+    ));
+    server.reset_failed = true;
+    assert!(matches!(
+        server.set_sensor_fault(lidar, None),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.set_drive_stalled(drive, false),
+        Err(Error::ResetStreams)
+    ));
+}

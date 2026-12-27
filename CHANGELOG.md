@@ -50,6 +50,9 @@ Added:
   timed waypoints, with waits and repeats, on the multifidelity engine. `Server`
   exposes it. A model of one kinematic link and one primitive collision now loads
   there without a `PrescribedMotion` plugin.
+- Hardware faults (part of FW17): `set_sensor_fault` makes a lidar or an IMU fall
+  silent, repeat a reading or read with an offset, and `set_drive_stalled` holds a
+  `DiffDrive` model's wheels still. `Server` exposes both. A reset clears them.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
