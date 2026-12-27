@@ -917,3 +917,48 @@ fn a_server_with_an_unusable_partition_cannot_advertise_or_publish_a_capture() {
     );
     assert!(!capture.exists());
 }
+
+#[test]
+fn export_map_writes_what_stands_at_the_height_asked() {
+    let directory = tempfile::tempdir().unwrap();
+    let world = directory.path().join("world.sdf");
+    std::fs::write(
+        &world,
+        "<sdf version='1.12'><world name='default'><model name='a'><static>true</static>\
+         <pose>0 0 1 0 0 0</pose><link name='l'><collision name='c'><geometry><box>\
+         <size>1 2 2</size></box></geometry></collision></link></model></world></sdf>",
+    )
+    .unwrap();
+    let maps = directory.path().join("site/map");
+    let export = |height: &str| {
+        command(&[
+            world.to_str().unwrap(),
+            "--export-map",
+            maps.to_str().unwrap(),
+            "--map-height",
+            height,
+            "--map-half-thickness",
+            "0",
+            "--map-resolution",
+            "1",
+            "--map-padding",
+            "1",
+        ])
+    };
+    let refused = export("2.5");
+    assert!(!refused.status.success());
+    let error = String::from_utf8(refused.stderr).unwrap();
+    assert!(error.contains("nothing that stands still"), "{error}");
+    assert!(!maps.exists());
+
+    let written = export("1.5");
+    assert!(written.status.success(), "{written:?}");
+    let image = std::fs::read(maps.join("map.pgm")).unwrap();
+    let mut expected = b"P5\n3 4\n255\n".to_vec();
+    for row in [[254; 3], [254, 0, 254], [254, 0, 254], [254; 3]] {
+        expected.extend(row);
+    }
+    assert_eq!(image, expected);
+    let yaml = std::fs::read_to_string(maps.join("map.yaml")).unwrap();
+    assert!(yaml.contains("\norigin: [-1.5, -2.0, 0.0]\n"), "{yaml}");
+}
