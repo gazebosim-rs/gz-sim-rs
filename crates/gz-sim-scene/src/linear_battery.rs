@@ -279,7 +279,12 @@ impl Battery {
         } else {
             0.0
         };
-        let mut iraw = power / self.voltage;
+        // Without a voltage it powers nothing, though it may charge.
+        let mut iraw = if self.voltage.abs() < 1e-3 {
+            0.0
+        } else {
+            power / self.voltage
+        };
         if let Some(hours) = self.plan.charging_time
             && self.charging
             && self.soc < 0.9
@@ -287,7 +292,7 @@ impl Battery {
             iraw -= self.plan.capacity / hours;
         }
         self.ismooth += dt / self.tau * (iraw - self.ismooth);
-        self.q -= dt * self.ismooth / 3600.0;
+        self.q = (self.q - dt * self.ismooth / 3600.0).min(self.plan.capacity);
         self.voltage = self.loaded_voltage();
         if self.plan.fix_issue_225 {
             self.soc = self.q / self.plan.capacity;

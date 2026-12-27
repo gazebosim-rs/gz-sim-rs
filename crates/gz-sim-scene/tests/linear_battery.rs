@@ -293,3 +293,34 @@ fn an_empty_battery_runs_again_once_charged() {
         0.6 - 10.0 / 3600.0,
     );
 }
+
+#[test]
+fn a_battery_without_voltage_charges_and_a_full_one_takes_no_more() {
+    // No voltage when empty, and it charges at 1.2 A.
+    let steep = FLAT.replace(
+        "<capacity>",
+        "<open_circuit_voltage_linear_coef>-12</open_circuit_voltage_linear_coef><capacity>",
+    );
+    let mut sim = load(&format!(
+        "{steep}<power_load>0</power_load><start_draining>true</start_draining>\
+         <enable_recharge>true</enable_recharge><charging_time>1</charging_time>"
+    ))
+    .unwrap();
+    let robot = robot(&sim);
+    set_battery_power_load(&mut sim, robot, 7, 12.0).unwrap();
+    set_battery_charge(&mut sim, robot, 0.0).unwrap();
+    assert_eq!(battery_state(&sim, robot).unwrap().voltage, 0.0);
+    set_battery_recharging(&mut sim, robot, true).unwrap();
+    sim.step_exact(1).unwrap();
+    let state = battery_state(&sim, robot).unwrap();
+    assert!(state.current < 0.0 && state.charge > 0.0, "{state:?}");
+
+    set_battery_draining(&mut sim, robot, false).unwrap();
+    sim.step_exact(5000).unwrap();
+    let state = battery_state(&sim, robot).unwrap();
+    assert!(state.current < -1.0, "{state:?}");
+    set_battery_charge(&mut sim, robot, 1.2).unwrap();
+    sim.step_exact(100).unwrap();
+    let state = battery_state(&sim, robot).unwrap();
+    assert_eq!((state.charge, state.percentage), (1.2, 100.0));
+}
