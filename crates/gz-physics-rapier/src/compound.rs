@@ -62,16 +62,11 @@ impl RapierBackend {
         if parts.is_empty() {
             return Err(PhysicsError::InvalidValue);
         }
-        let mode = match motion {
-            MaterialLinkMotion::Ordinary => PrimitiveMode::Ordinary,
-            MaterialLinkMotion::Prescribed => PrimitiveMode::Prescribed,
-            MaterialLinkMotion::Articulation => PrimitiveMode::Articulation,
-        };
         self.spawn_primitive_geometry(
             body,
             rotation,
             Some(inertia),
-            mode,
+            motion.mode(),
             PrimitiveSurface {
                 friction,
                 ..Default::default()
@@ -80,14 +75,15 @@ impl RapierBackend {
         )
     }
 
-    /// Create a free or fixed link as [`Self::spawn_compound_link`] does, whose parts
-    /// each have their own friction. A part without one gets the engine's default.
+    /// Create a link as [`Self::spawn_compound_link`] does, whose parts each have their
+    /// own friction. A part without one gets the engine's default.
     pub fn spawn_mixed_friction_link(
         &mut self,
         parts: &[CollisionSpec],
         body: BodySpec,
         rotation: RotationSpec,
         inertia: Inertia,
+        motion: MaterialLinkMotion,
         friction: &[Option<IsotropicFriction>],
     ) -> Result<BodyId, PhysicsError> {
         if parts.is_empty() || parts.len() != friction.len() {
@@ -109,7 +105,7 @@ impl RapierBackend {
             body,
             rotation,
             Some(inertia),
-            PrimitiveMode::Ordinary,
+            motion.mode(),
             PrimitiveSurface {
                 friction: Some(IsotropicFriction::new(roughest)?),
                 part_friction: Some(friction),

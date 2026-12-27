@@ -52,8 +52,25 @@ fn collisions_of_one_link_keep_their_own_friction() {
             )
     };
     // A pull along the floor of 0.8 of the weight, more than the castors of one side hold.
-    for (sides, turns) in [([0., 1.], -1.), ([1., 0.], 1.), ([1., 1.], 0.)] {
-        let mut sim = load(&world(sides), PhysicsEngine::MultiFidelity).unwrap();
+    let mast = "<link name='mast'><pose>0 0 0.1 0 0 0</pose><inertial><mass>0.01</mass><inertia>\
+        <ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial><collision name='c'>\
+        <geometry><sphere><radius>0.02</radius></sphere></geometry></collision></link>\
+        <joint name='slide' type='prismatic'><parent>link</parent><child>mast</child><axis>\
+        <xyz>0 0 1</xyz><limit><lower>0</lower><upper>0.1</upper></limit></axis></joint>";
+    let robot = |sides| {
+        let world = world(sides);
+        let end = world.rfind("</model>").unwrap();
+        format!("{}{mast}{}", &world[..end], &world[end..])
+    };
+    for (sides, turns, robotic) in [
+        ([0., 1.], -1., false),
+        ([1., 0.], 1., false),
+        ([1., 1.], 0., false),
+        ([0., 1.], -1., true),
+        ([1., 1.], 0., true),
+    ] {
+        let source = if robotic { robot(sides) } else { world(sides) };
+        let mut sim = load(&source, PhysicsEngine::MultiFidelity).unwrap();
         sim.step_exact(300).unwrap();
         let yaw = sim
             .world()

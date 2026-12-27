@@ -1630,8 +1630,10 @@ fn build_model(
         require(
             !mixed_friction
                 || context.engine == PhysicsEngine::MultiFidelity
-                    && reduced_plan.is_none()
-                    && prescribed.is_none(),
+                    && prescribed.is_none()
+                    && reduced_plan
+                        .as_ref()
+                        .is_none_or(|plan| !plan.scalar_robot && plan.switchable_root.is_none()),
             name,
             "mixed materials on one compound collider",
         )?;
@@ -1816,7 +1818,7 @@ fn build_model(
                         };
                         if mixed_friction {
                             native.spawn_mixed_friction_link(
-                                &solids, spec, rotation, inertia, &frictions,
+                                &solids, spec, rotation, inertia, motion, &frictions,
                             )?
                         } else {
                             native.spawn_compound_link(

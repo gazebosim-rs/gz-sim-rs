@@ -64,6 +64,7 @@ fn slide(
         },
         Default::default(),
         inertia,
+        ordinary,
         &friction,
     )?;
     Ok((world, link))

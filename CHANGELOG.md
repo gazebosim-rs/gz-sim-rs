@@ -23,7 +23,8 @@ Added:
   rays, answered from several threads exactly as `cast_ray` answers them.
 - The collisions of one link may have different `<friction>` on the multifidelity
   engine, such as frictionless castors on a chassis. It used to be refused, and still is
-  on a link of a `ReducedScalarJoints` or prescribed model. `spawn_mixed_friction_link`
+  on a model with `ReducedScalarJoints` or `SwitchableArticulation`, or a prescribed
+  one. `spawn_mixed_friction_link`
   makes such a link on the engine.
 
 Changed:
