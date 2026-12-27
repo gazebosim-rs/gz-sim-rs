@@ -64,7 +64,7 @@ pub struct Collider {
     /// The friction of each part of a compound shape, in place of the material's.
     #[cfg_attr(feature = "serde-serialize", serde(skip))]
     part_friction: Option<alloc::sync::Arc<[Real]>>,
-    /// How much stiffer the contacts with fixed bodies are than the default.
+    /// Scales the stiffness of contacts with fixed bodies.
     #[cfg_attr(feature = "serde-serialize", serde(default = "unit_stiffness"))]
     pub(crate) support_stiffness: Real,
     pub(crate) flags: ColliderFlags,
@@ -303,11 +303,11 @@ impl Collider {
             .unwrap_or(self.material.friction)
     }
 
-    /// Make contacts with fixed bodies stiffer than the default by this factor.
+    /// Scale the stiffness of contacts with fixed bodies by this factor.
     ///
-    /// A contact is as stiff as the mass of its own body warrants. A light body that
-    /// carries a heavy one through a joint, such as a wheel under a chassis, would
-    /// yield far more than the heavy body's own contacts and leave them the load.
+    /// A contact is as stiff as the mass of its own body warrants. A heavy body that
+    /// also rests on light ones through joints, such as a chassis with castors beside
+    /// its wheels, needs a factor below one to leave them their load.
     pub fn set_support_stiffness(&mut self, factor: Real) {
         self.support_stiffness = factor;
     }

@@ -147,25 +147,21 @@ impl RapierBackend {
         )
     }
 
-    /// Make the contacts of a dynamic body with fixed ones as stiff as if it also had
-    /// the mass it carries, as a wheel does under a chassis. A contact is otherwise as
-    /// stiff as its own body's mass warrants, so light wheels yield and leave the
-    /// weight to castors that belong to the chassis. The stiffness is bounded for the
-    /// step, so a body that carries far more than about 100 times its mass still yields.
-    /// Set it before the first step. Contacts with kinematic bodies are not affected.
-    pub fn set_carried_mass(&mut self, id: BodyId, carried: f64) -> Result<(), PhysicsError> {
+    /// Make the contacts of a dynamic body with fixed ones as soft as if it had `mass`,
+    /// which is at most its own. A contact is otherwise as stiff as its own body's mass
+    /// warrants, so castors that belong to a heavy chassis yield less than the light
+    /// wheels beside them and take the weight off them. Set it before the first step.
+    /// Contacts with kinematic bodies are not affected.
+    pub fn set_support_mass(&mut self, id: BodyId, mass: f64) -> Result<(), PhysicsError> {
         if !self.joints.construction_open() {
             return Err(PhysicsError::JointConstructionClosed);
         }
-        if !carried.is_finite() || carried < 0. {
-            return Err(PhysicsError::InvalidValue);
-        }
         let entry = self.bodies.get_mut(&id).ok_or(PhysicsError::MissingBody)?;
         let body = &self.world.bodies[entry.0];
-        if !body.is_dynamic() {
+        if !body.is_dynamic() || !(mass > 0. && mass <= body.mass()) {
             return Err(PhysicsError::InvalidValue);
         }
-        let factor = 1. + carried / body.mass();
+        let factor = mass / body.mass();
         entry.1.collider.set_support_stiffness(factor);
         for &collider in body.colliders() {
             self.world.colliders[collider].set_support_stiffness(factor);

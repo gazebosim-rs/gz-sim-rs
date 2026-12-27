@@ -1877,12 +1877,10 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
-    /// Make the contacts of a dynamic body with fixed ones as stiff as if it also had
-    /// the mass it carries, as a wheel does under a chassis.
-    pub fn set_carried_mass(&mut self, id: BodyId, carried: f64) -> Result<(), PhysicsError> {
-        self.solver
-            .set_carried_mass(id, carried)
-            .map_err(engine_error)
+    /// Make the contacts of a dynamic body with fixed ones as soft as if it had `mass`,
+    /// which is at most its own, so that a chassis on castors leaves its wheels their load.
+    pub fn set_support_mass(&mut self, id: BodyId, mass: f64) -> Result<(), PhysicsError> {
+        self.solver.set_support_mass(id, mass).map_err(engine_error)
     }
 
     /// Use the local solver's 120 Hz fixed-body contact response.

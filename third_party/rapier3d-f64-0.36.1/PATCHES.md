@@ -69,12 +69,11 @@ The narrow phase looks it up by the manifold's subshape and does not cluster the
 contacts of such a collider. Without it, contacts are generated as before. The
 field is not serialized.
 [Links with mixed friction](../../crates/gz-physics-rapier/src/compound.rs) use it.
-`Collider::set_support_stiffness` makes the contacts of a collider with fixed bodies
-stiffer by a factor. Their ERP stays, so an overlap is resolved no faster, and their CFM
-coefficient does not fall below 0.05, where heavy assemblies on light bodies become
-unstable. Rapier derives the stiffness from the
-effective mass of the touching body alone, which is too soft for a light body that
-bears a heavy one through a joint. The default of one leaves the coefficients as they
-were. Contacts that involve a multibody ignore it, as their effective mass already
-covers the whole assembly.
-[Drive wheels](../../crates/gz-physics-rapier/src/compound.rs) use it.
+`Collider::set_support_stiffness` scales the stiffness of the contacts of a collider
+with fixed bodies, through their CFM; their ERP stays. Rapier derives that stiffness from
+the effective mass of the touching body alone, so the castors of a heavy chassis take the
+load off its light wheels. Factors below one soften the castors to match. Factors above
+one, on the wheels, would let the assembly pump energy into its contacts. The default of
+one leaves the coefficients as they were. Contacts that involve a multibody ignore it, as
+their effective mass already covers the whole assembly.
+[Drives](../../crates/gz-physics-rapier/src/compound.rs) use it.

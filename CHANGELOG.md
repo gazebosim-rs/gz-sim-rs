@@ -139,12 +139,12 @@ Changed:
   `LidarSample` gains `intensities`, and backends gain `cast_ray_hit`, which
   names the body and collision a ray meets.
 - The wheels of a `DiffDrive` carry their share of the robot's weight beside castors
-  that are part of its chassis. The ground yielded under light wheels, which left the
-  weight to the castors, so a heavy robot slipped. This holds on fixed ground, for a
-  robot of up to about 100 times the mass of a wheel at 1 ms; heavier ones and longer
-  steps still slip, though less. Drives of either local engine move differently for
-  it, except in models with `SwitchableArticulation`. `set_carried_mass` does the same
-  for other bodies on the engine.
+  that are part of its chassis. The ground yielded far more under light wheels than
+  under the heavy chassis, which left the weight to the castors, so a heavy robot
+  slipped. It now yields as much under both, so such a robot sinks deeper: by about
+  3 mm at 100 times the mass of a wheel. Drives of either local engine move
+  differently for it. Moving floors keep the old behavior. `set_support_mass` does the
+  same for other bodies on the engine.
 
 ## 2.6.0 — repeatable warehouse operations
 
