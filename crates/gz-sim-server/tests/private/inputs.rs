@@ -1,0 +1,236 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::*;
+use crate::ServerOptions;
+use crate::tests::{ask, isolated_server};
+use gz_sim_core::EntityId;
+use gz_sim_proto::{
+    msgs::{Pose, Twist, Vector3d},
+    prost::{Message, Name as _},
+};
+use gz_sim_scene::{Name, PhysicsEngine, Velocity, WorldPose};
+use std::num::NonZeroUsize;
+use zenoh::Wait;
+
+/// A robot on two wheels, and two crates on the floor.
+fn server(partition: &str) -> Server {
+    let crates: String = [("a", 2), ("b", -2)]
+        .map(|(name, y)| {
+            format!(
+                "<model name='{name}'><pose>0 {y} 0.15 0 0 0</pose><link name='body'>\
+                 <inertial><mass>1</mass><inertia><ixx>0.02</ixx><iyy>0.02</iyy><izz>0.02</izz>\
+                 </inertia></inertial><collision name='c'><geometry><box><size>0.3 0.3 0.3</size>\
+                 </box></geometry></collision><visual name='v'><geometry><box><size>0.3 0.3 0.3</size>\
+                 </box></geometry></visual></link></model>"
+            )
+        })
+        .concat();
+    let xml = include_str!("../../../../examples/m8_diff_drive.sdf").replacen(
+        "</world>",
+        &format!(
+            "{crates}<plugin name='gz::sim::systems::ApplyLinkWrench' \
+             filename='gz-sim-apply-link-wrench-system'/></world>"
+        ),
+        1,
+    );
+    let engine = PhysicsEngine::Rapier;
+    let resolver = &sdformat::NoResources;
+    let sim =
+        gz_sim_scene::load_world_with_sdf_step(&xml, "inputs.sdf", "default", resolver, engine)
+            .unwrap();
+    let options = ServerOptions {
+        partition: partition.into(),
+        ..Default::default()
+    };
+    let mut server =
+        isolated_server(sim, "default", options, NonZeroUsize::new(4).unwrap()).unwrap();
+    server.simulation.set_paused(false);
+    server
+}
+
+fn id(server: &Server, name: &str) -> u64 {
+    let mut entities = server.simulation().world().iter_entities();
+    let named = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
+    named.unwrap().get::<EntityId>().unwrap().get()
+}
+
+/// A body's id, pose and velocity.
+type Body = (u64, [f64; 3], [f64; 4], [[f64; 3]; 2]);
+
+/// Every body, in order of id.
+fn state(server: &Server) -> Vec<Body> {
+    let entities = server.simulation().world().iter_entities();
+    let mut bodies: Vec<_> = entities
+        .filter_map(|e| {
+            let velocity = e.get::<Velocity>()?;
+            let (id, pose) = (e.get::<EntityId>()?.get(), e.get::<WorldPose>()?);
+            let velocity = [velocity.linear, velocity.angular];
+            Some((id, pose.translation, pose.rotation, velocity))
+        })
+        .collect();
+    bodies.sort_by_key(|body| body.0);
+    bodies
+}
+
+fn at(epoch: u64, millis: u64, input: Input) -> TimedInput {
+    let time = Duration::from_millis(millis);
+    TimedInput { epoch, time, input }
+}
+
+#[test]
+fn a_run_given_another_runs_inputs_repeats_it() {
+    let mut first = server("inputs-first");
+    first.record_inputs();
+    let [robot, a, b, link] =
+        ["robot", "a", "b", "a::body"].map(|name| id(&first, &format!("default::{name}")));
+    let wrench = |persistent| Input::LinkWrench {
+        entity: link,
+        force: [3.0, 0.0, 1.0 / 3.0],
+        torque: [0.0, 0.0, 0.1],
+        persistent,
+    };
+    for input in [
+        at(0, 40, wrench(true)),
+        at(0, 140, Input::ClearLinkWrench { entity: link }),
+        at(0, 150, wrench(false)),
+        at(0, 200, Input::RemoveModel { model: b }),
+        at(0, 260, Input::Reset),
+        at(1, 30, Input::RemoveModel { model: a }),
+        // Not in this world any more.
+        at(1, 31, Input::RemoveModel { model: a }),
+    ] {
+        first.schedule_input(input);
+    }
+    let twist = first.options().topic_key("/model/robot/cmd_vel").unwrap();
+    let session = first.zenoh_session();
+    let mut states = Vec::new();
+    for step in 0..400 {
+        if step == 20 || step == 300 {
+            let command = Twist {
+                linear: Some(Vector3d {
+                    x: 0.7,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let publication = session.put(twist.clone(), command.encode_to_vec());
+            publication.attachment(Twist::full_name()).wait().unwrap();
+        }
+        if step == 100 {
+            let pose = Pose {
+                name: "b".into(),
+                position: Some(Vector3d {
+                    x: 1.0,
+                    y: -1.0,
+                    z: 1.0,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            assert!(ask(
+                &mut first,
+                "set_pose",
+                pose.encode_to_vec(),
+                Server::poll_set_pose
+            ));
+        }
+        first.update().unwrap();
+        states.push(state(&first));
+        // Time for what was published to arrive, on a step no test decides.
+        std::thread::sleep(Duration::from_micros(200));
+    }
+    let log = first.take_recorded_inputs();
+    assert!(first.take_recorded_inputs().is_empty());
+    assert_eq!(first.counters().scheduled_inputs_applied, 6);
+    assert_eq!(first.counters().scheduled_inputs_rejected, 1);
+    let drives = log.iter().filter(|timed| {
+        let Input::DiffDrive { model, linear, .. } = timed.input else {
+            return false;
+        };
+        (model, linear) == (robot, 0.7)
+    });
+    assert_eq!(drives.count(), 2);
+    let poses = log
+        .iter()
+        .filter(|t| matches!(t.input, Input::SetPose { model, .. } if model == b));
+    assert_eq!(poses.count(), 1);
+    assert_eq!(log.len(), 9, "{log:?}");
+
+    let mut second = server("inputs-second");
+    second.record_inputs();
+    for timed in &log {
+        second.schedule_input(timed.to_string().parse().unwrap());
+    }
+    for (step, expected) in states.iter().enumerate() {
+        // Pauses do not move an input.
+        if step % 7 == 0 {
+            second.simulation.set_paused(true);
+            second.update().unwrap();
+            second.simulation.set_paused(false);
+        }
+        second.update().unwrap();
+        assert_eq!(&state(&second), expected, "step {step}");
+    }
+    assert_eq!(second.take_recorded_inputs(), log);
+}
+
+#[test]
+fn inputs_read_back_from_text() {
+    let inputs = [
+        Input::Reset,
+        Input::RemoveModel { model: 4 },
+        Input::SetPose {
+            model: 4,
+            position: [0.1, -2.0, 1e-300],
+            orientation: [0.0, 0.0, 0.6, 0.8],
+        },
+        Input::ImuRate {
+            sensor: 5,
+            rate: 100.0,
+        },
+        Input::JointForce {
+            joint: 6,
+            force: 1.0 / 3.0,
+        },
+        Input::JointController {
+            controller: 7,
+            command: -0.75,
+        },
+        Input::DiffDrive {
+            model: 8,
+            linear: 0.5,
+            angular: -0.25,
+        },
+        Input::LinkWrench {
+            entity: 9,
+            force: [1.0, 2.0, 3.0],
+            torque: [4.0, 5.0, 6.0],
+            persistent: true,
+        },
+        Input::LinkWrench {
+            entity: 9,
+            force: [1.0, 2.0, 3.0],
+            torque: [4.0, 5.0, 6.0],
+            persistent: false,
+        },
+        Input::ClearLinkWrench { entity: 9 },
+    ];
+    for input in inputs {
+        let timed = at(3, 1021, input);
+        assert_eq!(timed.to_string().parse(), Ok(timed));
+    }
+    let drive = at(3, 1021, inputs[6]);
+    assert_eq!(drive.to_string(), "3 1021000000 diff_drive 8 0.5 -0.25");
+    for line in [
+        "",
+        "0 1",
+        "0 1 jump 2",
+        "0 -1 reset",
+        "0 1 reset 2",
+        "0 1 diff_drive 8 0.5",
+        "0 1 diff_drive 8 0.5 NaN",
+        "0 1 diff_drive 8 0.5 1 2",
+    ] {
+        assert_eq!(line.parse::<TimedInput>(), Err(InvalidInput), "{line:?}");
+    }
+}

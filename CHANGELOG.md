@@ -53,6 +53,11 @@ Added:
 - Hardware faults (part of FW17): `set_sensor_fault` makes a lidar or an IMU fall
   silent, repeat a reading or read with an offset, and `set_drive_stalled` holds a
   `DiffDrive` model's wheels still. `Server` exposes both. A reset clears them.
+- Input logs (part of FW16 and FW20): `gz-sim-rs WORLD --server --record-inputs FILE`
+  writes each input that changes a world with the step it took effect on, and
+  `--replay-inputs FILE` applies them on those steps again. An embedder uses
+  `Server::record_inputs`, `take_recorded_inputs` and `schedule_input`. See
+  [INPUT_LOG.md](docs/INPUT_LOG.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

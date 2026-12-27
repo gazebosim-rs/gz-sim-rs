@@ -21,6 +21,7 @@ mod forces;
 #[cfg(feature = "gpu-batch")]
 pub mod gpu_control;
 mod imu_io;
+mod inputs;
 mod joint_controller_io;
 mod joint_controllers;
 mod joint_state;
@@ -44,6 +45,7 @@ mod set_physics;
 mod set_pose;
 mod world_io;
 
+pub use inputs::{Input, InvalidInput, TimedInput};
 pub use set_physics::declared_real_time_factor;
 
 pub use options::{ServerOptions, SetupError, as_valid_topic};
@@ -254,6 +256,8 @@ pub struct Counters {
     pub invalid_pose_frames: u64,
     pub physics_set: u64,
     pub physics_requests_rejected: u64,
+    pub scheduled_inputs_applied: u64,
+    pub scheduled_inputs_rejected: u64,
     pub poses_set: u64,
     pub pose_requests_rejected: u64,
     pub removals_queued: u64,
@@ -1446,6 +1450,7 @@ pub struct Server {
     pose_requests: set_pose::PoseRequests,
     physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     real_time_factor: f64,
+    scheduled_inputs: inputs::Scheduled,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
@@ -2004,6 +2009,7 @@ impl Server {
             pose_requests,
             physics_requests,
             real_time_factor,
+            scheduled_inputs: inputs::Scheduled::default(),
             rates,
             forces,
             diff_drive,
@@ -2489,6 +2495,7 @@ impl Server {
         if self.reset_failed {
             return Err(Error::ResetStreams);
         }
+        self.apply_scheduled_inputs();
         if self.pending_reset {
             self.prepared_reset = Some(self.reset_scene()?);
         }
@@ -2930,6 +2937,9 @@ impl Server {
             self.pending_steps
         };
         self.pending_steps = pending;
+        if rewind {
+            inputs::record(&mut self.simulation, Input::Reset);
+        }
         self.pending_reset = rewind;
         // A time already reached asks for nothing, as upstream.
         let from = if rewind {

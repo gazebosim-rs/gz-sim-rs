@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
+use crate::Input;
 use crate::{
     Counters, Error,
     world_io::{ControlRequest, WorldIo},
@@ -106,9 +107,13 @@ impl Removals {
         let mut results = BTreeMap::new();
         for (pending, id) in self.pending.drain(..).zip(targets) {
             let removed = id.is_some_and(|id| {
-                *results
-                    .entry(id)
-                    .or_insert_with(|| remove_model(sim, id).is_ok())
+                *results.entry(id).or_insert_with(|| {
+                    let removed = remove_model(sim, id).is_ok();
+                    if removed {
+                        crate::inputs::record(sim, Input::RemoveModel { model: id });
+                    }
+                    removed
+                })
             });
             if removed {
                 counters.removals_completed += 1;
