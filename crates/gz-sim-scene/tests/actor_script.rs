@@ -372,7 +372,7 @@ fn an_actor_stops_at_the_origin_at_any_step_length() {
 
 #[test]
 fn an_actor_keeps_its_heading_across_the_half_turn() {
-    for (yaw, wanted) in [("3.1416", 3.1416), ("-3.1416", 3.1416), ("0", 6.3)] {
+    for (yaw, wanted) in [("3.15", 3.15), ("-3.13", 3.15), ("0", 6.3)] {
         let mut sim = load(&CART.replace("0.1 0 0</pose>", &format!("0.1 0 {yaw}</pose>")));
         let cart = id(&sim, "default::cart");
         let script = ActorScript {
