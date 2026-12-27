@@ -397,9 +397,8 @@ fn encoder_and_clock_failures_are_terminal_and_reset_discards_stale_samples() {
 
 #[test]
 fn a_drive_that_starts_on_a_slope_moves_as_on_level_ground() {
-    let turn = |rpy: [f64; 3]| glam::DQuat::from_euler(glam::EulerRot::ZYX, rpy[2], rpy[1], rpy[0]);
     let run = |rpy: [f64; 3], engine| {
-        let tilt = turn(rpy);
+        let tilt = glam::DQuat::from_euler(glam::EulerRot::ZYX, rpy[2], rpy[1], rpy[0]);
         let at = |z: f64| {
             let [x, y, z] = (tilt * glam::DVec3::new(0., 0., z)).to_array();
             format!("{x} {y} {z}")
