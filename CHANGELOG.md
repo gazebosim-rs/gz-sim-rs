@@ -21,8 +21,8 @@ Added:
   topics are not served yet.
 - Scripted actors (part of FW19): `set_actor_script` moves a kinematic model through
   timed waypoints, with waits and repeats, on the multifidelity engine. `Server`
-  exposes it. A model of one kinematic link and one primitive collision now loads
-  there without a `PrescribedMotion` plugin.
+  exposes it. A model of one kinematic link and one primitive collision, with
+  its mass centred, now loads there without a `PrescribedMotion` plugin.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

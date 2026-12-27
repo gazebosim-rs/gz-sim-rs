@@ -259,3 +259,76 @@ fn scripts_and_models_that_cannot_act_are_refused() {
         Err(ActorError::NoScript)
     );
 }
+
+#[test]
+fn a_script_that_is_admitted_never_faults() {
+    let degrees = std::f64::consts::PI / 180.0;
+    let mut admitted = [0; 2];
+    // Up to and over 400 m/s and 45 degrees a step.
+    for percent in 90..=102 {
+        let share = f64::from(percent) / 100.0;
+        for (kind, x, yaw) in [(0, 400.0 * share, 0.0), (1, 0.0, 4500.0 * degrees * share)] {
+            let mut sim = load(CART);
+            let cart = id(&sim, "default::cart");
+            let script = ActorScript {
+                waypoints: vec![at(1000, [1.0 + x, 0.0, 0.0], yaw)],
+                repeat: false,
+            };
+            match set_actor_script(&mut sim, cart, &script) {
+                Ok(()) => admitted[kind] += 1,
+                Err(error) => {
+                    assert_eq!(error, ActorError::TooFast(0));
+                    continue;
+                }
+            }
+            sim.step_exact(110)
+                .unwrap_or_else(|error| panic!("{percent} % of limit {kind}: {error}"));
+            assert_at(&sim, [1.0 + x, 0.0, 0.0], yaw);
+        }
+    }
+    assert_eq!(admitted, [9, 9]);
+    // Many waypoints within one step, each slow enough for a step of its own.
+    let mut sim = load(CART);
+    let cart = id(&sim, "default::cart");
+    let script = ActorScript {
+        waypoints: (1..10)
+            .map(|i| at(i, [1.0 + 0.5 * i as f64, 0.0, 0.0], 0.0))
+            .collect(),
+        repeat: false,
+    };
+    let refused = set_actor_script(&mut sim, cart, &script);
+    assert_eq!(refused, Err(ActorError::TooFast(0)));
+}
+
+#[test]
+fn a_reset_brings_back_a_removed_actor_and_its_script() {
+    let mut sim = load(CART);
+    let cart = id(&sim, "default::cart");
+    set_actor_script(&mut sim, cart, &drive()).unwrap();
+    sim.step_exact(10).unwrap();
+    remove_model(&mut sim, cart).unwrap();
+    sim.step_exact(1).unwrap();
+    assert_eq!(actor_waypoint(&sim, cart), None);
+    reset_loaded_world(&mut sim, |_| ()).unwrap();
+    sim.step_exact(100).unwrap();
+    assert_at(&sim, [3.0, 0.0, 0.0], 0.0);
+}
+
+#[test]
+fn a_deck_that_cannot_turn_refuses_to() {
+    let world = include_str!("../../../examples/worlds/local_cloth_conveyor.sdf");
+    let engine = PhysicsEngine::MultiFidelity;
+    let mut sim =
+        load_world_with_sdf_step(world, "deck.sdf", "default", &NoResources, engine).unwrap();
+    let deck = id(&sim, "default::conveyor");
+    let (position, _) = pose(&sim, "default::conveyor");
+    let mut script = ActorScript {
+        waypoints: vec![at(1000, (position + DVec3::X * 0.1).to_array(), 0.1)],
+        repeat: false,
+    };
+    let refused = set_actor_script(&mut sim, deck, &script);
+    assert_eq!(refused, Err(ActorError::CannotTurn));
+    script.waypoints[0].yaw = 0.0;
+    set_actor_script(&mut sim, deck, &script).unwrap();
+    sim.step_exact(10).unwrap();
+}
