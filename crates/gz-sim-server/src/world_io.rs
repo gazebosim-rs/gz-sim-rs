@@ -92,6 +92,17 @@ pub(super) struct ControlRequest {
 }
 
 impl ControlRequest {
+    /// The next request that waits, if any.
+    pub(super) fn next(
+        requests: &mpsc::Receiver<Self>,
+    ) -> std::result::Result<Option<Self>, crate::Error> {
+        match requests.try_recv() {
+            Ok(request) => Ok(Some(request)),
+            Err(mpsc::TryRecvError::Empty) => Ok(None),
+            Err(mpsc::TryRecvError::Disconnected) => Err(crate::Error::WorldClosed),
+        }
+    }
+
     pub(super) fn reply(self, bytes: Vec<u8>) -> Result<()> {
         match self.response.try_send(ControlResponse {
             bytes,
@@ -313,7 +324,7 @@ pub(super) struct WorldIo {
     pub(super) max_message_bytes: usize,
     capacity: usize,
     control_key: String,
-    service_keys: std::sync::OnceLock<Vec<String>>,
+    pub(super) service_keys: std::sync::OnceLock<Vec<String>>,
     #[cfg(feature = "gpu-batch")]
     gpu_keys: std::sync::OnceLock<[String; 2]>,
     pub(super) session: zenoh::Session,
