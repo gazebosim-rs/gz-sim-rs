@@ -333,12 +333,14 @@ fn retained(
             {
                 return Err(Error::DiffDriveIdentity);
             }
+        } else if stream.name.is_some() {
+            return Err(Error::DiffDriveIdentity);
         }
         if !stream.removed(sim) && !stream.attached(sim) {
             return Err(Error::DiffDriveIdentity);
         }
     }
-    // This checks every wheel binding.
+    // With a saved scene, this checks every wheel binding.
     live_owners(sim, saved, false)
 }
 
