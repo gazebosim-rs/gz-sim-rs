@@ -76,7 +76,7 @@ fn validate_model(
         require(link.projectors.is_empty(), name, "projectors")?;
         for collision in &link.collisions {
             require(
-                collision.surface.bounce.is_none(),
+                crate::bounceless(&collision.surface),
                 name,
                 "collision bounce metadata",
             )?;

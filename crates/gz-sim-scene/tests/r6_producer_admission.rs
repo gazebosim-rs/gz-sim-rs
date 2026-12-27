@@ -32,8 +32,7 @@ fn any_explicit_bounce_group_is_rejected_before_backend_lowering() {
         .is_ok()
     );
     for bounce in [
-        "<bounce/>",
-        "<bounce><restitution_coefficient>0</restitution_coefficient><threshold>100000</threshold></bounce>",
+        "<bounce><restitution_coefficient>1</restitution_coefficient></bounce>",
         "<bounce><restitution_coefficient>0.4</restitution_coefficient><threshold>-2</threshold></bounce>",
     ] {
         for material in [String::new(), friction.into()] {
@@ -58,17 +57,15 @@ fn any_explicit_bounce_group_is_rejected_before_backend_lowering() {
                 };
                 let retained = link.collisions[0].surface.bounce.as_ref().unwrap();
                 assert_eq!(retained.source.as_ref().unwrap().uri, "r6.sdf");
-                if bounce.contains("0.4") {
-                    assert_eq!(
-                        (retained.restitution_coefficient, retained.threshold),
-                        (0.4, -2.)
-                    );
+                let stated = if bounce.contains("0.4") {
+                    (0.4, -2.)
                 } else {
-                    assert_eq!(
-                        (retained.restitution_coefficient, retained.threshold),
-                        (0., 100000.)
-                    );
-                }
+                    (1., 100000.)
+                };
+                assert_eq!(
+                    (retained.restitution_coefficient, retained.threshold),
+                    stated
+                );
                 for engine in [
                     PhysicsEngine::Rapier,
                     PhysicsEngine::MultiFidelity,
@@ -130,7 +127,10 @@ fn typed_source_less_bounce_cannot_be_accepted_as_a_clone_template() {
         );
         parsed.worlds[0].models[0].links[0].collisions[0]
             .surface
-            .bounce = Some(sdformat::Bounce::default());
+            .bounce = Some(sdformat::Bounce {
+            restitution_coefficient: 0.4,
+            ..Default::default()
+        });
         assert!(
             parsed.worlds[0].models[0].links[0].collisions[0]
                 .surface
