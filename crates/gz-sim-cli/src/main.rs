@@ -179,11 +179,10 @@ fn step_logged(
     let mut left = count;
     while left > 0 {
         let steps = left.min(every.get());
-        let result = simulation.step_exact(steps);
-        if let Err(error) = result {
-            log.flush().map_err(named)?;
-            return Err(with_fault(simulation, error));
-        }
+        // What was written before a fault is flushed as the log closes.
+        simulation
+            .step_exact(steps)
+            .map_err(|error| with_fault(simulation, error))?;
         write_state(simulation, &mut log).map_err(named)?;
         left -= steps;
     }

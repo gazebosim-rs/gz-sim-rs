@@ -1015,8 +1015,32 @@ fn state_logs_compare_two_runs() {
     // A log is never written over.
     let again = run(&logs[0], &[]);
     assert_eq!(again.status.code(), Some(1), "{again:?}");
-    let missing = command(&[&logs[0], "--compare-state-log", &path("none")]);
-    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    let none = path("none");
+    for [first, second] in [[&logs[0], &none], [&none, &logs[0]]] {
+        let missing = command(&[first, "--compare-state-log", second]);
+        assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+        let message = String::from_utf8(missing.stderr).unwrap();
+        assert!(
+            message.contains(&format!("state log {none}: ")),
+            "{message}"
+        );
+    }
+
+    // One that ends early, and one that is no log at all.
+    let whole = std::fs::read_to_string(&logs[0]).unwrap();
+    let cut = whole.rfind("step 0 10000000 ").unwrap();
+    std::fs::write(path("short"), &whole[..cut]).unwrap();
+    std::fs::write(path("other"), "not a log\n").unwrap();
+    for (name, expected) in [
+        ("short", "(the log ends)"),
+        ("other", "the runs differ before any common step"),
+    ] {
+        let output = command(&[&logs[0], "--compare-state-log", &path(name)]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let message = String::from_utf8(output.stderr).unwrap();
+        assert!(message.contains(expected), "{message}");
+    }
+
     let serving = command(&[fixture(), "--server", "--state-log", &path("d")]);
     assert_eq!(serving.status.code(), Some(2), "{serving:?}");
 }
