@@ -141,15 +141,13 @@ impl LocalResources {
         let direct = Path::new(suffix)
             .is_absolute()
             .then(|| PathBuf::from(suffix));
-        let candidates = std::iter::once(append(&self.cwd, suffix))
+        std::iter::once(append(&self.cwd, suffix))
             .chain(direct)
             .chain(
                 self.roots
                     .iter()
                     .map(|root| append(&self.cwd.join(root), suffix)),
-            );
-        candidates
-            .into_iter()
+            )
             .find(|path| fs::metadata(path).is_ok())
     }
 

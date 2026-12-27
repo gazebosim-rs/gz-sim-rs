@@ -217,11 +217,11 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             runtime,
         )?;
         let lifecycle_sdf = if args.web_lifecycle {
-            Some(sdformat::load_str(
-                &resource.xml,
-                &resource.canonical_uri,
-                &resolver,
-            )?)
+            let mut sdf = sdformat::load_str(&resource.xml, &resource.canonical_uri, &resolver)?;
+            for world in &mut sdf.worlds {
+                resolver.locate_meshes(&mut world.models);
+            }
+            Some(sdf)
         } else {
             None
         };
