@@ -618,3 +618,62 @@ fn batteries_are_driven_through_the_server() {
         gz_sim_scene::BatteryStatus::Discharging
     );
 }
+
+#[test]
+fn an_actor_is_scripted_through_the_server() {
+    use gz_sim_scene::{ActorError, ActorScript, Waypoint};
+    let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+        <physics name='p' type='ignored'><max_step_size>0.01</max_step_size></physics>\
+        <model name='cart'><link name='body'><kinematic>true</kinematic><inertial><mass>1</mass>\
+        <inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial><collision name='c'>\
+        <geometry><box><size>1 1 1</size></box></geometry></collision></link></model></world></sdf>";
+    let engine = gz_sim_scene::PhysicsEngine::MultiFidelity;
+    let resolver = &sdformat::NoResources;
+    let mut simulation =
+        gz_sim_scene::load_world_with_sdf_step(xml, "actor.sdf", "default", resolver, engine)
+            .unwrap();
+    simulation.set_paused(false);
+    let id = |name: &str| {
+        let mut entities = simulation.world().iter_entities();
+        let named = entities.find(|e| e.get::<gz_sim_scene::Name>().is_some_and(|n| n.0 == name));
+        named.unwrap().get::<EntityId>().unwrap().get()
+    };
+    let cart = id("default::cart");
+    let budget = NonZeroUsize::new(4).unwrap();
+    let mut server =
+        super::isolated_server(simulation, "default", super::config(), budget).unwrap();
+    let script = ActorScript {
+        waypoints: vec![Waypoint {
+            time: Duration::from_secs(1),
+            position: [2.0, 0.0, 0.0],
+            yaw: 0.0,
+        }],
+        repeat: false,
+    };
+    server.set_actor_script(cart, &script).unwrap();
+    for _ in 0..50 {
+        server.update().unwrap();
+    }
+    server.clear_actor_script(cart).unwrap();
+    server.update().unwrap();
+    let entity = gz_sim_core::entity_by_id(server.simulation().world(), cart).unwrap();
+    let pose = server
+        .simulation()
+        .world()
+        .get::<WorldPose>(entity)
+        .unwrap();
+    assert!((pose.translation[0] - 1.0).abs() < 1e-9, "{pose:?}");
+    assert!(matches!(
+        server.clear_actor_script(cart),
+        Err(Error::Actor(ActorError::NoScript))
+    ));
+    server.reset_failed = true;
+    assert!(matches!(
+        server.set_actor_script(cart, &script),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.clear_actor_script(cart),
+        Err(Error::ResetStreams)
+    ));
+}

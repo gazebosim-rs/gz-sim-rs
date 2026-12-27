@@ -15,6 +15,16 @@ pub(super) struct PrescribedMotion {
     pub angular: [f64; 3],
 }
 
+fn is_primitive(geometry: &Geometry) -> bool {
+    matches!(
+        geometry,
+        Geometry::Box { .. }
+            | Geometry::Sphere { .. }
+            | Geometry::Cylinder { .. }
+            | Geometry::Capsule { .. }
+    )
+}
+
 pub(super) fn is_plugin(plugin: &Plugin) -> bool {
     plugin.name == "gz::sim::systems::PrescribedMotion"
         && plugin.filename == "gz-sim-prescribed-motion-system"
@@ -45,15 +55,10 @@ pub(super) fn initial_velocity(
         && model.links.len() == 1
         && motion_plugin_count == 1
         && !model.links[0].collisions.is_empty()
-        && model.links[0].collisions.iter().all(|c| {
-            matches!(
-                c.geometry,
-                Geometry::Sphere { .. }
-                    | Geometry::Box { .. }
-                    | Geometry::Cylinder { .. }
-                    | Geometry::Capsule { .. }
-            )
-        });
+        && model.links[0]
+            .collisions
+            .iter()
+            .all(|c| is_primitive(&c.geometry));
     // The Rapier constructor independently validates both the angular axis
     // and zero anchor velocity for the prescribed initial spatial twist.
     let rotor = matches!(model.links.as_slice(), [l] if matches!(l.collisions.as_slice(),[c] if matches!(c.geometry,Geometry::Sphere{..})))
@@ -98,7 +103,18 @@ pub(super) fn parse(
 ) -> Result<Option<BoundaryMotion>, LoadError> {
     let mut plugins = model.plugins.iter().filter(|plugin| is_plugin(plugin));
     let Some(plugin) = plugins.next() else {
-        return Ok(None);
+        // A kinematic link stands still until something moves it.
+        let still = engine == PhysicsEngine::MultiFidelity
+            && top_level
+            && !model.is_static
+            && model.joints.is_empty()
+            && model.models.is_empty()
+            && matches!(model.links.as_slice(), [link] if link.properties.kinematic
+                && matches!(link.collisions.as_slice(), [collision] if is_primitive(&collision.geometry)));
+        return Ok(still.then(|| BoundaryMotion {
+            twist: PrescribedMotion::default(),
+            path: None,
+        }));
     };
     require(
         engine == PhysicsEngine::MultiFidelity,
@@ -121,14 +137,7 @@ pub(super) fn parse(
     )?;
     let collisions = &model.links[0].collisions;
     require(
-        collisions.len() == 1
-            && matches!(
-                collisions[0].geometry,
-                Geometry::Box { .. }
-                    | Geometry::Sphere { .. }
-                    | Geometry::Cylinder { .. }
-                    | Geometry::Capsule { .. }
-            ),
+        collisions.len() == 1 && is_primitive(&collisions[0].geometry),
         &model.scoped_name,
         "PrescribedMotion requires one primitive collider",
     )?;

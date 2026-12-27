@@ -118,7 +118,11 @@ mod rates;
 pub use rates::{ImuRateError, ImuRateInfo, RateChange, imu_rate, set_imu_rate};
 
 mod activation;
+mod actor_script;
 pub use activation::{ImuActivationError, imu_active, set_imu_active};
+pub use actor_script::{
+    ActorError, ActorScript, Waypoint, actor_waypoint, clear_actor_script, set_actor_script,
+};
 
 mod tpe;
 pub use tpe::PhysicsEngine;

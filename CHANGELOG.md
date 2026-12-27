@@ -46,6 +46,10 @@ Added:
 - `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
   while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
   whether they were put there; upstream's says only that the request was queued.
+- Scripted actors (part of FW19): `set_actor_script` moves a kinematic model through
+  timed waypoints, with waits and repeats, on the multifidelity engine. `Server`
+  exposes it. A model of one kinematic link and one primitive collision now loads
+  there without a `PrescribedMotion` plugin.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
