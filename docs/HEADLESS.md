@@ -176,8 +176,8 @@ The body lookup is consequently an internal construction invariant. No parallel
 canonical-selection implementation remains in this workspace.
 
 SDF also retains contact/friction metadata and uses its audited Linux GNU scalar
-conversion boundary. The scene rejects every explicit surface, including an empty
-one, until backend parameter mapping exists. It never silently accepts ignored
+conversion boundary. The scene rejects a surface whose parameters the engine does
+not honour, including an empty one. It never silently accepts ignored
 friction or collision filters. Parser conversion and resolver IO happen during
 loading, outside stepping; Linux GNU qualification remains explicit. The reviewed
 1.5 subset now passes the unchanged legacy-world physics/IMU assertions alongside
