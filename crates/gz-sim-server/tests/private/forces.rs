@@ -861,19 +861,19 @@ fn raw_tick_refuses_unprepared_reset_and_consumes_prepared_snapshot_without_adva
 }
 
 // WorldIo owns the metric itself, its world-control callback and control owner,
-// and the callbacks that remove models and set poses, two each, and that set
-// physics. Empty force ingress must retain no owner besides.
+// and one callback a service. Empty force ingress must retain no owner besides.
 fn assert_only_world_ingress_owners(server: &crate::Server) {
+    let expected = 3 + server.world_io.service_keys.get().unwrap().len();
     let deadline = std::time::Instant::now() + Duration::from_secs(3);
     loop {
         let owners = Arc::strong_count(&server.world_io.ingress_drops);
-        if owners == 8 {
+        if owners == expected {
             assert!(server.forces.is_none());
             return;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "retained ingress owners: {owners}, expected eight world owners"
+            "retained ingress owners: {owners}, expected {expected} world owners"
         );
         std::thread::yield_now();
     }
