@@ -69,7 +69,8 @@ pub(super) struct Controller {
 pub(super) enum Actuation {
     ForcePid(pid::ForcePid),
     Reduced,
-    Screw,
+    /// The velocity motor of a joint of a multifidelity robot.
+    Motor,
     Universal(usize),
 }
 
@@ -188,8 +189,13 @@ pub(super) fn parse(model: &Model, engine: PhysicsEngine) -> Result<Option<Plan>
     config::parse_fields(model, domain).map(|parameters| parameters.map(Plan))
 }
 impl Plan {
-    pub(super) fn force_driven(&self) -> bool {
-        matches!(self.0[0].actuation, Actuation::ForcePid(_))
+    /// The joints with a force PID, or else those with a motor.
+    pub(super) fn joints(&self, force: bool) -> impl Iterator<Item = &str> {
+        let force_pid = |a| matches!(a, Actuation::ForcePid(_));
+        let joints = self.0.iter();
+        joints
+            .filter(move |parameters| force_pid(parameters.actuation) == force)
+            .map(|parameters| parameters.joint.as_str())
     }
     pub(super) fn names(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|parameters| parameters.joint.as_str())
@@ -423,7 +429,7 @@ pub fn set_joint_position_drives_enabled(
         if controller.publication.mode != JointControllerMode::Position
             || !matches!(
                 controller.actuation,
-                Actuation::Screw | Actuation::Universal(_)
+                Actuation::Motor | Actuation::Universal(_)
             )
         {
             return Err(JointControllerCommandError::InvalidCommand);
@@ -485,7 +491,7 @@ pub fn set_joint_position_response_period(
         if controller.publication.mode != JointControllerMode::Position
             || !matches!(
                 controller.actuation,
-                Actuation::Screw | Actuation::Universal(_)
+                Actuation::Motor | Actuation::Universal(_)
             )
         {
             return Err(JointControllerCommandError::InvalidCommand);

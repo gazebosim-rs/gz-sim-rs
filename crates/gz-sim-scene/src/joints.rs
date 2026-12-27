@@ -82,17 +82,23 @@ fn mixed_robot(model: &Model) -> bool {
 
 /// Whether hinges need what only a robot has: a rigid mount between their links,
 /// dynamics, or a limit that no motor of their own keeps.
-fn hinged_robot(model: &Model, actuated: &[&str], force_driven: bool) -> bool {
+fn hinged_robot(
+    model: &Model,
+    actuated: &[&str],
+    controllers: Option<&joint_controller::Plan>,
+) -> bool {
+    let force_driven = |name| controllers.is_some_and(|plan| plan.joints(true).any(|j| j == name));
     let has = |kind| model.joints.iter().any(|joint| joint.kind == kind);
     has(sdformat::JointKind::Revolute)
         && (has(sdformat::JointKind::Fixed)
+            || controllers.is_some_and(|plan| plan.joints(false).next().is_some())
             || model.joints.iter().any(|joint| {
                 let driven = actuated.contains(&joint.name.as_str());
                 joint.axis.as_ref().is_some_and(|axis| {
                     axis.dynamics.damping != 0.
                         || axis.dynamics.friction != 0.
                         || axis.dynamics.spring_stiffness != 0.
-                        || axis.velocity.is_finite() && (force_driven || !driven)
+                        || axis.velocity.is_finite() && (!driven || force_driven(&joint.name))
                         || axis.effort.is_finite() && !driven
                 })
             }))
@@ -177,7 +183,7 @@ pub(super) fn validate_model(
     engine: Option<&str>,
     is_static: bool,
     actuated: &[&str],
-    force_driven: bool,
+    controllers: Option<&joint_controller::Plan>,
     coated_tree: bool,
 ) -> Result<Option<ReducedPlan>, LoadError> {
     let scalar_robot = scalar_tree(model, engine)?;
@@ -215,7 +221,7 @@ pub(super) fn validate_model(
             .iter()
             .all(|j| j.kind == sdformat::JointKind::Fixed);
     let robot = engine == Some("multifidelity")
-        && (mixed_robot(model) || hinged_robot(model, actuated, force_driven));
+        && (mixed_robot(model) || hinged_robot(model, actuated, controllers));
     require(
         robot || options.is_none_or(|o| o.additional_pgs_iterations.is_none()),
         &model.scoped_name,

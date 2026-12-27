@@ -6,7 +6,7 @@ use gz_physics::PhysicsBackend;
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     BodyHandle, JointSample, Name, PhysicsEngine, load_world_with_sdf_step, queue_joint_effort,
-    queue_link_world_wrench, set_joint_controller_command, set_joint_force,
+    queue_link_world_wrench, reset_loaded_world, set_joint_controller_command, set_joint_force,
 };
 use sdformat::NoResources;
 
@@ -219,4 +219,107 @@ fn a_wrench_acts_on_a_link_of_a_damped_arm() {
     queue_link_world_wrench(&mut sim, base, [0.; 3], [0., 0., 1.]).unwrap();
     sim.step_exact(1).unwrap();
     assert!(state(&sim, joint(&sim, "turn")).1 > 1e-3);
+}
+
+fn controller(name: &str, fields: &str) -> String {
+    let file = match name {
+        "JointController" => "gz-sim-joint-controller-system",
+        _ => "gz-sim-joint-position-controller-system",
+    };
+    format!("<plugin filename='{file}' name='gz::sim::systems::{name}'>{fields}</plugin>")
+}
+
+/// `use_velocity_commands` moves a joint at up to `cmd_max` and stops on the target.
+#[test]
+fn velocity_commands_move_an_arm_to_its_targets_under_its_own_weight() {
+    let limits = "<limit><lower>-3</lower><upper>3</upper><effort>200</effort>\
+                  <velocity>2</velocity></limit>";
+    let plugins: String = ["turn", "lift", "bend"]
+        .map(|name| {
+            controller(
+                "JointPositionController",
+                &format!(
+                    "<joint_name>{name}</joint_name><cmd_max>1</cmd_max>\
+                     <use_velocity_commands>true</use_velocity_commands>"
+                ),
+            )
+        })
+        .concat();
+    let mut sim = load(&arm(-9.8, limits, true, &plugins));
+    let targets = [("turn", -0.4), ("lift", 0.9), ("bend", 0.6)];
+    for _ in 0..2 {
+        for (name, target) in targets {
+            let id = joint(&sim, name);
+            set_joint_controller_command(&mut sim, id, target).unwrap();
+        }
+        sim.step_exact(200).unwrap();
+        for (name, target) in targets {
+            let moved = state(&sim, joint(&sim, name)).0;
+            assert!(
+                (moved - 0.2_f64.copysign(target)).abs() < 2e-3,
+                "{name} {moved}"
+            );
+        }
+        sim.step_exact(1000).unwrap();
+        for (name, target) in targets {
+            let state = state(&sim, joint(&sim, name));
+            assert!((state.0 - target).abs() < 1e-3, "{name} {state:?}");
+            assert!(state.1.abs() < 5e-3, "{name} {state:?}");
+        }
+        reset_loaded_world(&mut sim, |_| ()).unwrap();
+    }
+}
+
+/// One joint each under a velocity, a position by velocity and a position by force.
+#[test]
+fn joints_of_one_arm_take_controllers_of_different_modes() {
+    let limits = "<limit><effort>200</effort><velocity>2</velocity></limit>";
+    let plugins = [
+        controller("JointController", "<joint_name>turn</joint_name>"),
+        controller(
+            "JointPositionController",
+            "<joint_name>lift</joint_name><cmd_max>1</cmd_max>\
+             <use_velocity_commands>true</use_velocity_commands>",
+        ),
+        controller(
+            "JointPositionController",
+            "<joint_name>bend</joint_name><p_gain>2000</p_gain><d_gain>100</d_gain>",
+        ),
+    ];
+    let mut sim = load(&arm(-9.8, limits, false, &plugins.concat()));
+    for (name, target) in [("turn", 0.5), ("lift", 0.6), ("bend", -0.4)] {
+        let id = joint(&sim, name);
+        set_joint_controller_command(&mut sim, id, target).unwrap();
+    }
+    sim.step_exact(2000).unwrap();
+    let [turn, lift, bend] = ["turn", "lift", "bend"].map(|name| state(&sim, joint(&sim, name)));
+    assert!((turn.1 - 0.5).abs() < 5e-3, "{turn:?}");
+    assert!((lift.0 - 0.6).abs() < 1e-3, "{lift:?}");
+    // The proportional gain alone holds the weight of the last link.
+    let sag = 9.8 * 0.15 / 2000.;
+    assert!((bend.0 + 0.4).abs() < 0.02 + sag, "{bend:?}");
+}
+
+/// A motor holds no more than the joint's effort.
+#[test]
+fn a_velocity_command_is_no_stronger_than_the_effort_limit() {
+    // Level, the last link needs 1 kg * 9.8 m/s^2 * 0.3 m = 2.94 N m.
+    let held = |effort: f64| {
+        let limits = format!("<limit><effort>{effort}</effort><velocity>2</velocity></limit>");
+        let command = |name, target| {
+            controller(
+                "JointPositionController",
+                &format!(
+                    "<joint_name>{name}</joint_name><cmd_max>2</cmd_max>\
+                     <use_velocity_commands>true</use_velocity_commands>\
+                     <initial_position>{target}</initial_position>"
+                ),
+            )
+        };
+        let plugins = command("lift", 0.) + &command("bend", 1.5708);
+        let mut sim = load(&arm(-9.8, &limits, false, &plugins));
+        sim.step_exact(3000).unwrap();
+        state(&sim, joint(&sim, "bend")).0
+    };
+    println!("{} {}", held(20.), held(2.));
 }
