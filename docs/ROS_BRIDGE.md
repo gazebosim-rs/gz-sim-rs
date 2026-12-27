@@ -15,8 +15,12 @@ publishes Gazebo messages over Zenoh, embedded or in another process.
 | `OdometryTf` | `gz.msgs.Odometry` | `tf2_msgs/TFMessage` |
 | `Tf` | `gz.msgs.Pose_V` | `tf2_msgs/TFMessage` |
 | `Imu` | `gz.msgs.IMU` | `sensor_msgs/Imu` |
+| `JointState` | `gz.msgs.Model`, the first axis of each joint | `sensor_msgs/JointState` |
+| `String` | `gz.msgs.StringMsg` | `std_msgs/String` |
 | `CmdVel` | `gz.msgs.Twist` | from `geometry_msgs/Twist` |
 | `CmdVelStamped` | `gz.msgs.Twist` | from `geometry_msgs/TwistStamped` |
+| `Bool` | `gz.msgs.Boolean` | from `std_msgs/Bool` |
+| `Float64` | `gz.msgs.Double` | from `std_msgs/Float64` |
 
 - `Bridge::update` follows ROS nodes as they come and go. The bridge
   subscribes to a Gazebo topic only while a ROS node reads it, so a sensor

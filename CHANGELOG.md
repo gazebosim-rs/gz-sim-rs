@@ -10,8 +10,8 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 Added:
 
 - ROS 2 bridge (FW13): the `gz-ros-bridge` crate relays the clock, planar scans,
-  odometry, transforms and IMU to ROS 2 nodes that use `rmw_zenoh`, and velocity
-  commands back, with no ROS installation. See [ROS_BRIDGE.md](docs/ROS_BRIDGE.md).
+  odometry, transforms, IMU, joint states and text to ROS 2 nodes that use
+  `rmw_zenoh`, and velocity, boolean and number commands back, with no ROS installation. See [ROS_BRIDGE.md](docs/ROS_BRIDGE.md).
 - Batteries (FW10): `LinearBatteryPlugin` loads with upstream's linear
   voltage model, power loads, recharge and `fix_issue_225`. A battery must state
   `<start_draining>`, since draining on the first joint command is not modelled,
