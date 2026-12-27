@@ -15,6 +15,15 @@ fn joint_setup(
     }
 }
 
+impl WorldIo {
+    pub(crate) fn removal_inputs(
+        &self,
+        keys: [String; 2],
+    ) -> std::result::Result<[mpsc::Receiver<ControlRequest>; 2], crate::Error> {
+        self.service_inputs(keys.map(|key| (key, "gz.msgs.Entity")))
+    }
+}
+
 #[test]
 fn joint_input_install_refuses_actual_world_service_keys_and_closed_or_invalid_setup() {
     let mut io = isolated_world(1024);

@@ -40,6 +40,7 @@ mod poses;
 mod rates;
 mod removals;
 mod reset;
+mod set_pose;
 mod world_io;
 
 pub use options::{ServerOptions, SetupError, as_valid_topic};
@@ -244,6 +245,8 @@ pub struct Counters {
     pub interest_failures: u64,
     pub pose_failures: u64,
     pub invalid_pose_frames: u64,
+    pub poses_set: u64,
+    pub pose_requests_rejected: u64,
     pub removals_queued: u64,
     pub removals_rejected: u64,
     pub removals_completed: u64,
@@ -1431,6 +1434,7 @@ pub struct Server {
     pose_rate: poses::PublicationRate,
     interest_policy: InterestPolicy,
     removals: removals::Removals,
+    pose_requests: set_pose::PoseRequests,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
@@ -1750,10 +1754,15 @@ impl Server {
             ),
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
-        let removals = removals::Removals::new(world_io.removal_inputs([
-            world_key(&format!("/world/{world_name}/remove"))?,
-            world_key(&format!("/world/{world_name}/remove/blocking"))?,
-        ])?);
+        let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
+        let [remove, remove_blocking, set_pose, set_poses] = world_io.service_inputs([
+            (service("remove")?, "gz.msgs.Entity"),
+            (service("remove/blocking")?, "gz.msgs.Entity"),
+            (service("set_pose")?, "gz.msgs.Pose"),
+            (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+        ])?;
+        let removals = removals::Removals::new([remove, remove_blocking]);
+        let pose_requests = set_pose::PoseRequests::new([set_pose, set_poses]);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()
@@ -1973,6 +1982,7 @@ impl Server {
             pose_rate: poses::PublicationRate::default(),
             interest_policy: InterestPolicy::default(),
             removals,
+            pose_requests,
             rates,
             forces,
             diff_drive,
@@ -2643,6 +2653,7 @@ impl Server {
         }
         self.removals
             .poll(&self.world_io, self.command_budget, &mut self.counters)?;
+        self.poll_set_pose()?;
         if let Some(forces) = &mut self.forces {
             forces.poll(
                 &mut self.simulation,

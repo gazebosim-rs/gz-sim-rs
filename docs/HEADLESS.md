@@ -20,6 +20,8 @@ independent Rust message and transport libraries. It owns these endpoints:
 | `/pose/info` | gz.msgs.Pose_V with stable IDs and parent-relative poses |
 | `/remove` | gz.msgs.Entity to gz.msgs.Boolean; deferred command acceptance |
 | `/remove/blocking` | Same request; reply reports execution result |
+| `/set_pose` | gz.msgs.Pose to gz.msgs.Boolean; reply reports whether the model was put there |
+| `/set_pose_vector` | gz.msgs.Pose_V, set in order up to the first that cannot be |
 
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source

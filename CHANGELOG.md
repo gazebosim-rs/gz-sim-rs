@@ -40,6 +40,9 @@ Added:
   [STATE_LOG.md](docs/STATE_LOG.md).
 - `run_to_sim_time` in `/world/<name>/control` runs to a simulation time and pauses
   there, as upstream (part of FW8).
+- `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
+  while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
+  whether they were put there; upstream's says only that the request was queued.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
