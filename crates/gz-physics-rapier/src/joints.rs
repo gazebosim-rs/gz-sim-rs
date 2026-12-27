@@ -617,6 +617,7 @@ impl Joints {
                 cap.remove(world);
             }
         }
+        self.driven.retain(|id| self.records.contains_key(id));
         self.projected_universal
             .retain(|id, _| self.records.contains_key(id));
         self.universal_motors
