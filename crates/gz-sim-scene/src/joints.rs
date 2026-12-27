@@ -70,32 +70,36 @@ pub struct UniversalJointSample {
 /// Drop what converted URDF joints state without effect: `<physics>` with only SDF's
 /// defaults, and the axis of a fixed joint.
 pub(super) fn forget_inert_metadata(models: &mut [Model]) {
-    for model in models {
-        for joint in &mut model.joints {
-            joint.physics_xml.take_if(|xml| states_only_defaults(xml));
-            if joint.kind == sdformat::JointKind::Fixed {
-                joint.axis = None;
-            }
+    for joint in models.iter_mut().flat_map(|model| &mut model.joints) {
+        joint.physics_xml.take_if(|xml| states_only_defaults(xml));
+        if joint.kind == sdformat::JointKind::Fixed {
+            joint.axis.take_if(|axis| axis.mimic.is_none());
         }
-        forget_inert_metadata(&mut model.models);
     }
 }
 
 fn states_only_defaults(physics: &str) -> bool {
     fn default(node: roxmltree::Node) -> bool {
-        let value = node.text().unwrap_or_default().trim();
-        let is = |default: f64| value.parse() == Ok(default);
+        let is = |default: f64| {
+            let value = node.text().unwrap_or_default().trim().parse();
+            node.children().count() == 1 && value == Ok(default)
+        };
+        let is_false =
+            || node.children().count() == 1 && matches!(node.text(), Some("false" | "0"));
+        let group = || world_systems::content(node).all(default);
+        let parent = node.parent_element().map(|parent| parent.tag_name().name());
         node.attributes().len() == 0
-            && match node.tag_name().name() {
-                "physics" | "simbody" | "ode" | "limit" | "suspension" => {
-                    world_systems::content(node).all(default)
-                }
-                "cfm" | "fudge_factor" | "bounce" | "max_force" | "velocity" => is(0.),
-                "erp" => is(0.2),
-                "must_be_loop_joint"
-                | "cfm_damping"
-                | "implicit_spring_damper"
-                | "provide_feedback" => matches!(value, "false" | "0"),
+            && node.tag_name().namespace().is_none()
+            && match (parent.unwrap_or_default(), node.tag_name().name()) {
+                ("", "physics")
+                | ("physics", "simbody" | "ode")
+                | ("ode", "limit" | "suspension") => group(),
+                ("ode" | "limit" | "suspension", "cfm")
+                | ("ode", "fudge_factor" | "bounce" | "max_force" | "velocity") => is(0.),
+                ("ode" | "limit" | "suspension", "erp") => is(0.2),
+                ("simbody", "must_be_loop_joint")
+                | ("ode", "cfm_damping" | "implicit_spring_damper")
+                | ("physics", "provide_feedback") => is_false(),
                 _ => false,
             }
     }
