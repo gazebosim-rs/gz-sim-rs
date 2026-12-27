@@ -19,7 +19,7 @@ use parry::transformation::voxelization::FillMode;
 use parry::utils::Array2;
 
 #[cfg(feature = "serde-serialize")]
-fn unit_stiffness() -> Real {
+pub(super) fn unit_stiffness() -> Real {
     1.0
 }
 

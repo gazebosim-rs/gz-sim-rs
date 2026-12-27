@@ -747,13 +747,8 @@ pub struct ContactManifoldData {
     #[cfg_attr(feature = "serde-serialize", serde(default))]
     pub restitution: Real,
     /// The larger of both colliders' stiffness against fixed bodies.
-    #[cfg_attr(feature = "serde-serialize", serde(skip, default = "unit_stiffness"))]
+    #[cfg_attr(feature = "serde-serialize", serde(skip, default = "super::collider::unit_stiffness"))]
     pub(crate) support_stiffness: Real,
-}
-
-#[cfg(feature = "serde-serialize")]
-fn unit_stiffness() -> Real {
-    1.0
 }
 
 /// A single solver contact.

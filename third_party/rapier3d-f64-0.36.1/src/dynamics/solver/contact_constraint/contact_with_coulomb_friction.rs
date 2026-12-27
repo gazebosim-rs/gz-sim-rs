@@ -375,19 +375,9 @@ impl ContactWithCoulombFrictionBuilder {
                 as u32 as Real
         };
         let is_static = SimdReal::from(array![lane_static]);
-        let dyn_cfm = params.contact_softness.cfm_factor(params.dt);
-        let static_softness = params
-            .static_contact_softness
-            .stiffened(self.support_stiffness);
-        let dt = SimdReal::splat(params.dt);
-        let static_cfm = static_softness.cfm_factor(dt);
-        let dyn_erp = params.contact_softness.erp_inv_dt(params.dt);
-        let static_erp = static_softness.erp_inv_dt(dt);
-        let cfm_factor =
-            SimdReal::splat(dyn_cfm) + is_static * (static_cfm - SimdReal::splat(dyn_cfm));
+        let (cfm_factor, erp_inv_dt) =
+            params.contact_coefficients(is_static, self.support_stiffness);
         let inv_dt = SimdReal::splat(params.inv_dt());
-        let erp_inv_dt =
-            SimdReal::splat(dyn_erp) + is_static * (static_erp - SimdReal::splat(dyn_erp));
         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
 

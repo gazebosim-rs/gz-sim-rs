@@ -115,31 +115,21 @@ fn set_motor(
 /// Make the ground push back on the wheels as on the whole robot, so that they keep
 /// their share of its weight, and their grip, beside castors that are part of the chassis.
 fn support_on_wheels(
-    sim: &Simulation,
     model: &Model,
     backend: &mut PhysicsBackend,
     plan: &Plan,
-) -> Result<(), LoadError> {
+    joints: [JointId; 2],
+) -> Result<(), PhysicsError> {
     let mass: f64 = model.links.iter().map(|link| link.inertial.mass).sum();
-    let wheels = model
-        .joints
-        .iter()
-        .filter(|joint| plan.names().any(|name| name == joint.name));
-    for wheel in wheels {
-        let Some(link) = model.links.iter().find(|link| link.name == wheel.child) else {
-            continue;
-        };
-        let body = sim
-            .world()
-            .iter_entities()
-            .find(|node| {
-                node.get::<Name>()
-                    .is_some_and(|name| name.0 == link.scoped_name)
-            })
-            .and_then(|node| node.get::<BodyHandle>())
-            .expect("loaded wheel body")
-            .id();
-        let carried = mass - link.inertial.mass;
+    for (name, joint) in plan.names().zip(joints) {
+        let wheel = model
+            .joints
+            .iter()
+            .find(|joint| joint.name == name)
+            .and_then(|joint| model.links.iter().find(|link| link.name == joint.child))
+            .expect("validated wheel");
+        let body = backend.joint_child(joint).expect("loaded wheel joint");
+        let carried = mass - wheel.inertial.mass;
         if let Some(local) = backend.downcast_mut::<MultiFidelityBackend>() {
             local.set_carried_mass(body, carried)?;
         } else if let Some(local) = backend.downcast_mut::<RapierBackend>() {
@@ -157,7 +147,6 @@ pub(super) fn build(
     plan: &Plan,
 ) -> Result<(), LoadError> {
     let parameters = &plan.0;
-    support_on_wheels(sim, model, backend, plan)?;
     let mut ids = Vec::new();
     for name in [&parameters.left, &parameters.right] {
         let scoped = format!("{}::{name}", model.scoped_name);
@@ -173,6 +162,7 @@ pub(super) fn build(
         ids.push(handle.id());
     }
     let joints = [ids[0], ids[1]];
+    support_on_wheels(model, backend, plan, joints)?;
     for (joint, force) in joints.into_iter().zip(parameters.wheel_force) {
         validate_motor(
             backend,
