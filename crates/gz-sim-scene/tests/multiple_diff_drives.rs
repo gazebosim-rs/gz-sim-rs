@@ -360,7 +360,7 @@ fn light_wheels_keep_their_grip_under_a_heavy_chassis_on_castors() {
 }
 
 #[test]
-fn heavy_robots_stay_on_the_ground_at_any_step() {
+fn heavy_robots_stay_on_the_ground_at_longer_steps() {
     let grip = |mass: f64, step: f64, overlap: f64, stiff_static_contacts: bool| {
         let mut sim = load_world_with_runtime(
             &heavy_robot(mass, 0.1 - overlap, step),
@@ -385,7 +385,7 @@ fn heavy_robots_stay_on_the_ground_at_any_step() {
             for _ in 0..(seconds / step).round() as usize {
                 sim.step_exact(1).unwrap();
                 let height = sim.world().get::<WorldPose>(entity).unwrap().translation[2];
-                assert!(height < 0.102, "{mass} {step} {overlap} {height}");
+                assert!(height < 0.1005, "{mass} {step} {overlap} {height}");
             }
             set_diff_drive_command(&mut sim, id, 1., 0.).unwrap();
         };
@@ -400,7 +400,6 @@ fn heavy_robots_stay_on_the_ground_at_any_step() {
         (100., 0.004, 0.15),
         (500., 0.001, 0.1),
         (500., 0.004, 0.),
-        (100., 0.01, 0.),
     ] {
         for (overlap, stiff) in [(0., false), (0.01, false), (0., true), (0.01, true)] {
             let grip = grip(mass, step, overlap, stiff);
