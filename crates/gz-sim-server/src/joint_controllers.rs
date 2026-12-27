@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Sixteen bounded Double inputs on at most eight admitted loaded controller chains.
+//! Bounded Double inputs on at most eight admitted loaded controller chains.
 use super::*;
 use crate::joint_controller_io::{Endpoint, Lease, Setup};
 use bevy_ecs::prelude::ChildOf;
@@ -12,8 +12,7 @@ use std::{collections::BTreeSet, sync::mpsc};
 
 type Metadata = BTreeMap<u64, JointControllerConfiguration>;
 const MAX_OWNERS: usize = gz_sim_scene::MAX_CONTROLLER_OWNERS;
-const MAX_MODEL_INPUTS: usize = gz_sim_scene::MAX_MODEL_CONTROLLERS;
-pub(super) const MAX_INPUTS: usize = MAX_OWNERS * MAX_MODEL_INPUTS;
+pub(super) const MAX_INPUTS: usize = gz_sim_scene::MAX_CONTROLLER_INPUTS;
 
 fn valid(metadata: &JointControllerConfiguration) -> bool {
     !metadata.model_name.is_empty()
@@ -82,7 +81,7 @@ fn group(
     let owner = owners
         .entry(parent)
         .or_insert_with(|| (metadata.model_name.clone(), 0));
-    if owner.0 != metadata.model_name || owner.1 == MAX_MODEL_INPUTS {
+    if owner.0 != metadata.model_name || owner.1 == gz_sim_scene::MAX_MODEL_CONTROLLERS {
         return Err(Error::JointControllerIdentity);
     }
     owner.1 += 1;

@@ -97,6 +97,12 @@ fn fields(
     Ok(fields)
 }
 
+/// Whether a flag is false, or omitted, which means the same.
+fn unset(fields: &BTreeMap<&str, String>, name: &str) -> bool {
+    let value = fields.get(name);
+    value.is_none_or(|value| matches!(value.as_str(), "false" | "0"))
+}
+
 fn number(fields: &BTreeMap<&str, String>, name: &str, default: Option<f64>) -> Result<f64, ()> {
     let Some(text) = fields.get(name) else {
         return default.ok_or(());
@@ -209,7 +215,7 @@ fn chain(model: &Model) -> Result<(), LoadError> {
 
 #[cfg(test)]
 fn parse(model: &Model) -> Result<Option<Vec<Parameters>>, LoadError> {
-    parse_fields(model, false, false)
+    parse_fields(model, Domain::Chain)
 }
 
 /// Whether a controller commands a force, upstream's default for a position. One
@@ -217,35 +223,62 @@ fn parse(model: &Model) -> Result<Option<Vec<Parameters>>, LoadError> {
 fn commands_force(plugin: &Plugin) -> bool {
     let mode = JointControllerMode::Position;
     plugin.name == "gz::sim::systems::JointPositionController"
-        && fields(plugin, mode, true).map_or(true, |fields| {
-            let velocity = fields.get("use_velocity_commands");
-            velocity.is_none_or(|value| matches!(value.as_str(), "false" | "0"))
-        })
+        && fields(plugin, mode, true).map_or(true, |fields| unset(&fields, "use_velocity_commands"))
 }
 
-/// `local` is whether the engine is the multifidelity one.
+/// Where a model runs, which decides the joint trees and commands it may have.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Domain {
+    /// A planar tool on the GPU, whose joints its own parser validates.
+    PlanarTool,
+    Chain,
+    MultiFidelity,
+}
+
+/// The gains of a controller that commands a force, on a joint that admits it.
+fn force_pid(
+    model: &Model,
+    axis: &sdformat::Axis,
+    fields: &BTreeMap<&str, String>,
+) -> Result<Actuation, LoadError> {
+    require(
+        axis.velocity == f64::INFINITY && axis.effort > 0.,
+        &model.scoped_name,
+        "force position-controller axis limits",
+    )?;
+    let get = |key, default| {
+        number(fields, key, Some(default))
+            .map_err(|()| error(model, "force position-controller parameters"))
+    };
+    Ok(Actuation::ForcePid(super::pid::ForcePid {
+        gains: [
+            get("p_gain", 1.)?,
+            get("i_gain", 0.1)?,
+            get("d_gain", 0.01)?,
+        ],
+        integral_limits: [get("i_min", -1.)?, get("i_max", 1.)?],
+        output_limits: [get("cmd_min", -1000.)?, get("cmd_max", 1000.)?],
+        offset: get("cmd_offset", 0.)?,
+        history: [0.; 2],
+    }))
+}
+
 pub(super) fn parse_fields(
     model: &Model,
-    validated_planar_chain: bool,
-    local: bool,
+    domain: Domain,
 ) -> Result<Option<Vec<Parameters>>, LoadError> {
     let plugins: Vec<_> = model.plugins.iter().filter(|p| is_plugin(p)).collect();
-    let Some(first) = plugins.first() else {
+    if plugins.is_empty() {
         return Ok(None);
-    };
+    }
     let robot = model.joints.iter().any(|j| {
         matches!(
             j.kind,
             JointKind::Universal | JointKind::Revolute2 | JointKind::Screw
         )
     });
-    // The unanchored stock rotor uses one force controller on its scalar hinge.
-    let single_hinge = !validated_planar_chain
-        && plugins.len() == 1
-        && model.joints.len() == 1
-        && model.joints[0].kind == JointKind::Revolute
-        && first.name == "gz::sim::systems::JointPositionController";
-    let force = single_hinge || local && plugins.iter().all(|plugin| commands_force(plugin));
+    let force =
+        domain == Domain::MultiFidelity && plugins.iter().all(|plugin| commands_force(plugin));
     require(
         plugins.len()
             <= if force {
@@ -262,7 +295,7 @@ pub(super) fn parse_fields(
             &model.scoped_name,
             "joint controller model domain",
         )?;
-    } else if !validated_planar_chain {
+    } else if domain != Domain::PlanarTool {
         chain(model)?;
     }
     let mut names = BTreeSet::new();
@@ -293,52 +326,24 @@ pub(super) fn parse_fields(
             .get("joint_index")
             .map_or(Ok(0), |v| v.parse::<usize>())
             .map_err(|_| error(model, "joint controller mode"))?;
-        let mut actuation = match (&joint.kind, index) {
-            // Replaced below by the controller's own gains.
-            (JointKind::Revolute | JointKind::Prismatic, 0) if force => Actuation::Reduced,
+        let frames = || error(model, "joint controller frames");
+        let axis = if index == 0 {
+            &joint.axis
+        } else {
+            &joint.axis2
+        };
+        let actuation = match (&joint.kind, index) {
+            (JointKind::Revolute | JointKind::Prismatic, 0) if force => {
+                force_pid(model, axis.as_ref().ok_or_else(frames)?, &fields)?
+            }
             _ if force => return Err(error(model, "joint controller mode")),
             (JointKind::Screw, 0) => Actuation::Screw,
             (JointKind::Universal | JointKind::Revolute2, 0 | 1) => Actuation::Universal(index),
             (JointKind::Revolute, 0) if !robot => Actuation::Reduced,
             _ => return Err(error(model, "joint controller mode")),
         };
-        let axis = (if index == 0 {
-            &joint.axis
-        } else {
-            &joint.axis2
-        })
-        .as_ref()
-        .ok_or_else(|| error(model, "joint controller frames"))?;
-        if force {
-            require(
-                index == 0
-                    && fields
-                        .get("use_velocity_commands")
-                        .is_none_or(|v| matches!(v.as_str(), "false" | "0")),
-                &model.scoped_name,
-                "force position-controller mode",
-            )?;
-            require(
-                axis.velocity == f64::INFINITY && axis.effort > 0.,
-                &model.scoped_name,
-                "force position-controller axis limits",
-            )?;
-            let get = |key, default| {
-                number(&fields, key, Some(default))
-                    .map_err(|()| error(model, "force position-controller parameters"))
-            };
-            actuation = Actuation::ForcePid(super::pid::ForcePid {
-                gains: [
-                    get("p_gain", 1.)?,
-                    get("i_gain", 0.1)?,
-                    get("d_gain", 0.01)?,
-                ],
-                integral_limits: [get("i_min", -1.)?, get("i_max", 1.)?],
-                output_limits: [get("cmd_min", -1000.)?, get("cmd_max", 1000.)?],
-                offset: get("cmd_offset", 0.)?,
-                history: [0.; 2],
-            });
-        } else {
+        let axis = axis.as_ref().ok_or_else(frames)?;
+        if !force {
             require(
                 [axis.effort, axis.velocity]
                     .into_iter()
@@ -350,9 +355,7 @@ pub(super) fn parse_fields(
         let (initial_target, max_velocity, suffix) = match mode {
             JointControllerMode::Velocity => {
                 require(
-                    fields
-                        .get("use_force_commands")
-                        .is_none_or(|value| matches!(value.as_str(), "false" | "0")),
+                    unset(&fields, "use_force_commands"),
                     &model.scoped_name,
                     "joint controller mode",
                 )?;

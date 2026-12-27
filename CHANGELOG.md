@@ -23,7 +23,8 @@ Added:
   rays, answered from several threads exactly as `cast_ray` answers them.
 - On the multifidelity engine, a model takes up to 32 `JointPositionController`
   systems in upstream's default force mode, on revolute and prismatic joints of
-  any joint tree. It used to take one, on a model with a single hinge.
+  any joint tree, and a world up to 64. Only a model with a single hinge could
+  have one before.
 
 Changed:
 

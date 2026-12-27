@@ -10,7 +10,7 @@ mod pid;
 pub(crate) use config::Parameters;
 #[cfg(feature = "gpu-batch")]
 pub(crate) fn planar_parameters(model: &Model) -> Result<Vec<Parameters>, LoadError> {
-    Ok(config::parse_fields(model, true, false)?.unwrap_or_default())
+    Ok(config::parse_fields(model, config::Domain::PlanarTool)?.unwrap_or_default())
 }
 #[cfg(feature = "gpu-batch")]
 pub(crate) use model::target_velocity;
@@ -19,7 +19,8 @@ pub(crate) use model::target_velocity;
 pub const MAX_CONTROLLER_OWNERS: usize = 8;
 /// Joint controllers on one model.
 pub const MAX_MODEL_CONTROLLERS: usize = 32;
-const MAX_CONTROLLER_INPUTS: usize = MAX_CONTROLLER_OWNERS * MAX_MODEL_CONTROLLERS;
+/// Joint controllers in one world.
+pub const MAX_CONTROLLER_INPUTS: usize = 64;
 
 /// Position targets use a damped servo for reduced revolutes. Local screw and
 /// wrist plugins use the SDF absolute-position velocity command. Bounds are in SI units.
@@ -180,8 +181,11 @@ pub(super) fn is_plugin(plugin: &sdformat::Plugin) -> bool {
     config::is_plugin(plugin)
 }
 pub(super) fn parse(model: &Model, engine: PhysicsEngine) -> Result<Option<Plan>, LoadError> {
-    let local = engine == PhysicsEngine::MultiFidelity;
-    config::parse_fields(model, false, local).map(|parameters| parameters.map(Plan))
+    let domain = match engine {
+        PhysicsEngine::MultiFidelity => config::Domain::MultiFidelity,
+        _ => config::Domain::Chain,
+    };
+    config::parse_fields(model, domain).map(|parameters| parameters.map(Plan))
 }
 impl Plan {
     pub(super) fn force_driven(&self) -> bool {
@@ -228,10 +232,7 @@ impl Plan {
         }
         require(
             owners.len() < MAX_CONTROLLER_OWNERS
-                && owners
-                    .values()
-                    .chain([&self.0.len()])
-                    .all(|count| *count <= MAX_MODEL_CONTROLLERS)
+                && owners.values().all(|count| *count <= MAX_MODEL_CONTROLLERS)
                 && slots + self.0.len() <= MAX_CONTROLLER_INPUTS,
             &model.scoped_name,
             "multiple joint-controller chains",
@@ -640,9 +641,9 @@ fn validate_loaded_controllers(world: &World) -> Result<(), ControllerFault> {
     for entity in controllers {
         let controller = entity.get::<Controller>().expect("selected controller");
         let original = originals
-            .iter()
-            .find(|row| row.id == controller.owner)
-            .ok_or_else(|| invalid(entity.id()))?;
+            .binary_search_by_key(&controller.owner, |row| row.id)
+            .map(|index| &originals[index])
+            .map_err(|_| invalid(entity.id()))?;
         let parent_id = original.parent.ok_or_else(|| invalid(entity.id()))?;
         let parent =
             gz_sim_core::entity_by_id(world, parent_id).ok_or_else(|| invalid(entity.id()))?;
@@ -730,7 +731,7 @@ fn apply(world: &mut World) {
             entries
         };
         let mut backend = world.resource_mut::<PhysicsBackend>();
-        for (entity, joint, motor) in prepared.iter().copied() {
+        for &(entity, joint, motor) in &prepared {
             motor
                 .validate(&backend, joint, time.dt)
                 .map_err(|error| ControllerFault {
@@ -738,7 +739,7 @@ fn apply(world: &mut World) {
                     message: error.to_string(),
                 })?;
         }
-        for (entity, joint, motor) in prepared.iter().copied() {
+        for &(entity, joint, motor) in &prepared {
             motor
                 .set(&mut backend, joint, time.dt)
                 .map_err(|error| ControllerFault {
@@ -746,7 +747,7 @@ fn apply(world: &mut World) {
                     message: error.to_string(),
                 })?;
         }
-        for (entity, _, motor) in prepared.iter().copied() {
+        for &(entity, _, motor) in &prepared {
             if let MotorRequest::Effort(_, history) = motor
                 && let Actuation::ForcePid(pid) = &mut world
                     .get_mut::<Controller>(entity)

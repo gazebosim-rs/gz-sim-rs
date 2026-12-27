@@ -17,9 +17,12 @@ fn load(xml: &str) -> Simulation {
     load_local_replay_world(xml, "stock.sdf", "default", [0; 32]).unwrap()
 }
 fn binding(sim: &mut Simulation) -> u64 {
+    named(sim, JOINT)
+}
+fn named(sim: &mut Simulation, name: &str) -> u64 {
     let mut q = sim.world_mut().query::<(&Name, &EntityId)>();
     q.iter(sim.world())
-        .find(|(n, _)| n.0 == JOINT)
+        .find(|(n, _)| n.0 == name)
         .unwrap()
         .1
         .get()
@@ -237,7 +240,7 @@ fn stand(slider: &str, plugins: &str) -> String {
         )
     };
     format!(
-        "<sdf version='1.12'><world name='w'><model name='stand'>\
+        "<sdf version='1.12'><world name='default'><model name='stand'>\
          <link name='base'><pose>0 0 1 0 0 0</pose>{}</link>\
          <joint name='mount' type='fixed'><parent>world</parent><child>base</child></joint>\
          {}{}{}{plugins}</model></world></sdf>",
@@ -274,21 +277,9 @@ fn force_pids_hold_every_slider_and_hinge_of_one_model() {
         ),
     ];
     let xml = stand(SLIDER, &plugins.concat());
-    let mut sim = load_world_with_sdf_step(
-        &xml,
-        "stand.sdf",
-        "w",
-        &NoResources,
-        PhysicsEngine::MultiFidelity,
-    )
-    .unwrap();
-    let joint = |sim: &Simulation, name: &str| {
-        let name = format!("w::stand::{name}_joint");
-        let mut entities = sim.world().iter_entities();
-        let entity = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
-        entity.unwrap().get::<EntityId>().unwrap().get()
-    };
-    let ids = ["front", "rear", "plate"].map(|name| joint(&sim, name));
+    let mut sim = load(&xml);
+    let ids = ["front", "rear", "plate"]
+        .map(|name| named(&mut sim, &format!("default::stand::{name}_joint")));
     let topic = |id| {
         let entity = entity_by_id(sim.world(), id).unwrap();
         let configuration = sim.world().get::<JointControllerConfiguration>(entity);
@@ -318,7 +309,7 @@ fn force_pids_hold_every_slider_and_hinge_of_one_model() {
 fn force_pids_of_one_model_refuse_what_they_would_not_honour() {
     let load = |engine, slider: &str, plugins: &str| {
         let xml = stand(slider, plugins);
-        load_world_with_sdf_step(&xml, "stand.sdf", "w", &NoResources, engine)
+        load_world_with_sdf_step(&xml, "stand.sdf", "default", &NoResources, engine)
             .err()
             .map(|error| error.to_string())
             .unwrap_or_default()
