@@ -121,7 +121,8 @@ Added:
   `WorldRuntimeOptions::convex_hulls` ask for the hulls of all meshes of moving links.
   `spawn_link_of_parts` and `spawn_material_mesh_link` do both on the engine.
 - A collision or visual mesh may have a `model://` URI, found on the resource paths as
-  included models are. Applications pass `WorldRuntimeOptions::mesh_resources`.
+  included models are. The meshes of an included Fuel model come from the cache.
+  Applications pass `WorldRuntimeOptions::mesh_resources`.
 - Joints with heavy `<damping>` get more solver passes, up to 128, by their damping, step
   and inertia. Arms of them moved far too fast. Six joints with 100 N·m·s/rad on links of
   0.005 kg·m² take about five times as long to step as with 0.1.
