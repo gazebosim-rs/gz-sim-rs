@@ -44,6 +44,8 @@ fn a_body_sinks_as_little_as_one_with_the_mass_it_carries() -> Result<(), Physic
             }
             let [plain, bearing] =
                 [plain, bearing].map(|id| 0.1 - b.state(id).unwrap().position[2]);
+            let late = b.set_carried_mass(BodyId::from_raw(1), 1.);
+            assert_eq!(late, Err(PhysicsError::JointConstructionClosed));
             // Four times the mass makes the contact four times as stiff.
             assert!((plain / bearing - 4.).abs() < 0.05, "{plain} {bearing}");
             b.reset()?;

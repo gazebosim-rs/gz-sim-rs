@@ -59,7 +59,9 @@ this is not a general multibody or contact wrench interface.
 [Implementation and retained Rust controls](../../crates/gz-physics-rapier/src/joints/reaction.rs)
 
 `Collider::set_support_stiffness` makes the contacts of a collider with fixed bodies
-stiffer by a factor, at the same damping ratio. Rapier derives the stiffness from the
+stiffer by a factor. Their ERP stays, so an overlap is resolved no faster, and their CFM
+coefficient does not fall below 0.05, where heavy assemblies on light bodies become
+unstable. Rapier derives the stiffness from the
 effective mass of the touching body alone, which is too soft for a light body that
 bears a heavy one through a joint. The default of one leaves the coefficients as they
 were. Contacts that involve a multibody ignore it, as their effective mass already
