@@ -96,6 +96,10 @@ Added:
   and nothing touches it. Models with `ReducedScalarJoints` or
   `SwitchableArticulation` still need one on every link. `spawn_untouchable_link`
   makes such a link on the engine.
+  on a model with `ReducedScalarJoints` or `SwitchableArticulation`.
+  `spawn_mixed_friction_link` makes such a link on the engine. A link whose sides
+  differ and touch with flat faces turns too little, or not at all, unless friction is
+  resolved per point (`--rapier-per-point-friction`); spheres and braking are exact to 1%.
 
 Changed:
 

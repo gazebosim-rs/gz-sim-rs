@@ -1704,7 +1704,6 @@ fn build_model(
         require(
             !mixed_friction
                 || context.engine == PhysicsEngine::MultiFidelity
-                    && prescribed.is_none()
                     && !reduced_plan
                         .as_ref()
                         .is_some_and(joints::ReducedPlan::needs_uniform_links),
