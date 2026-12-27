@@ -82,6 +82,19 @@ fn another_input_differs_from_its_own_step_on() {
 }
 
 #[test]
+fn a_hash_that_differs_is_told_before_what_follows_it() {
+    let first = "step 0 1 aa\nrow\n";
+    let second = "step 0 1 ab\nrow\nstep 0 2 ac\n";
+    for logs in [[first, second], [second, first]] {
+        let found = first_state_difference(logs[0].as_bytes(), logs[1].as_bytes());
+        let found = found.unwrap().expect("a difference");
+        assert_eq!(found.step, "0 1");
+        let heads = logs.map(|log| log.lines().next().map(str::to_owned));
+        assert_eq!(found.lines, heads);
+    }
+}
+
+#[test]
 fn a_battery_alone_is_told_apart() {
     let drain = |watts| {
         log(move |sim, robot| {

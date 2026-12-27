@@ -154,9 +154,10 @@ pub fn first_state_difference(
             let error = "a state log starts with a step line";
             return Err(io::Error::new(io::ErrorKind::InvalidData, error));
         }
+        let ended = |&i: &usize| lines[i].is_none() || steps[i].is_some();
         match (&lines, steps) {
             // The rows, had they differed, would have said what the hash is about.
-            ([None, None], _) | (_, [Some(_), Some(_)]) if heads[0] != heads[1] => {
+            _ if heads[0] != heads[1] && [0, 1].iter().all(ended) => {
                 return Ok(Some(StateDifference { step, lines: heads }));
             }
             ([None, None], _) => return Ok(None),
