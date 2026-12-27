@@ -53,8 +53,12 @@ opening a session. Endpoint, partition and namespace selection remain separate.
 | `lease` | 1000 ms |
 | `keep_alive` | 4 |
 | `queue/congestion_control/block/wait_before_close` | 100000 µs |
-| `queue/congestion_control/drop/wait_before_drop` | 0 µs |
-| `queue/congestion_control/drop/max_wait_before_drop_fragments` | 1000 µs |
+| `queue/congestion_control/drop/wait_before_drop` | 0 µs; 1000 µs with rendered cameras |
+| `queue/congestion_control/drop/max_wait_before_drop_fragments` | 1000 µs; 50000 µs with rendered cameras |
+
+A world with rendered cameras waits longer, as Zenoh does by default: an image is
+larger than the queue, and all of it would be dropped otherwise. Images have the
+priority `DataLow`, so a slow subscriber of them does not cost clock or pose messages.
 
 `.cargo/config.toml` forces `TCP_LINGER_TIMEOUT=0` when compiling
 `zenoh-link-tcp`. A runtime environment value does not configure this option.

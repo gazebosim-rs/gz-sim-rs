@@ -172,7 +172,7 @@ fn explicit_intrinsics_metadata_keeps_presence_and_the_existing_camera_domain() 
             |c| c.lens.intrinsics.skew = f64::NAN,
             |c| c.horizontal_fov = 0.0,
             |c| c.near_clip = 0.0,
-            |c| c.image_width = 32,
+            |c| c.image_width = 4097,
             |c| c.distortion.k1 = 0.1,
             |c| {
                 c.lens.has_projection = true;
@@ -540,8 +540,8 @@ fn camera_domain_rejects_unimplemented_features_and_invalid_geometry() {
     other_type.kind = "wide_angle_camera".into();
     assert!(!supports_camera_sensor(&other_type));
     let edits: [fn(&mut Camera); 19] = [
-        |c| c.image_width = 63,
-        |c| c.image_height = 63,
+        |c| c.image_width = 4097,
+        |c| c.image_height = 4097,
         |c| c.pixel_format = CameraPixelFormat::LInt8,
         |c| c.anti_aliasing = 0,
         |c| c.triggered = true,
@@ -614,7 +614,7 @@ fn explicit_projection_metadata_checks_each_selected_scalar_and_presence() {
                 |c| c.lens.projection.ty = f64::NEG_INFINITY,
                 |c| c.lens.projection.tx = f64::NAN,
                 |c| c.lens.projection.ty = f64::INFINITY,
-                |c| c.image_width = 32,
+                |c| c.image_width = 4097,
                 |c| c.near_clip = 0.0,
                 |c| c.distortion.k1 = 0.1,
                 |c| {
@@ -874,7 +874,7 @@ fn camera_visibility_metadata_admits_user_masks_and_refuses_reserved_bits() {
             let SensorConfig::Camera(config) = &mut sensor.config else {
                 unreachable!()
             };
-            config.image_width = 65;
+            config.image_width = 4097;
             assert!(!supports_camera_sensor(&sensor));
         }
         for mask in [0x1000_0000, 0x1000_0001, 0x8000_0000, 0xFFFF_FFFE] {

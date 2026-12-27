@@ -57,9 +57,18 @@ const TCP_PROFILE: [(&str, u64); 5] = [
     ),
 ];
 
-fn configure_tcp_profile(config: &mut zenoh::Config) -> Result<()> {
+/// What differs when camera output shares the session: a message larger than the
+/// queue is lost unless its fragments may wait for the ones before them.
+const CAMERA_WAITS: [(&str, u64); 2] = [(TCP_PROFILE[3].0, 1000), (TCP_PROFILE[4].0, 50_000)];
+
+fn configure_tcp_profile(config: &mut zenoh::Config, cameras: bool) -> Result<()> {
     let defaults = zenoh::Config::default();
-    for (path, expected) in TCP_PROFILE {
+    let camera_waits = if cameras { &CAMERA_WAITS[..] } else { &[] };
+    // The later value of a path wins.
+    let profile = std::collections::BTreeMap::from_iter(
+        TCP_PROFILE.into_iter().chain(camera_waits.iter().copied()),
+    );
+    for (path, expected) in profile {
         let value = config.get_json(path)?;
         // Native defaults favor graceful delivery over bounded simulator shutdown.
         if value.trim() == "null" || value == defaults.get_json(path)? {
@@ -353,7 +362,24 @@ impl WorldIo {
         poses_key: String,
         capacity: usize,
         max_bytes: usize,
+        config: zenoh::Config,
+    ) -> Result<Self> {
+        Self::open(
+            [clock_key, control_key, poses_key],
+            capacity,
+            max_bytes,
+            config,
+            false,
+        )
+    }
+
+    /// `cameras`: whether camera output shares this session.
+    pub(super) fn open(
+        [clock_key, control_key, poses_key]: [String; 3],
+        capacity: usize,
+        max_bytes: usize,
         mut config: zenoh::Config,
+        cameras: bool,
     ) -> Result<Self> {
         if capacity == 0 || max_bytes == 0 {
             return Err("invalid world ingress bounds".into());
@@ -361,7 +387,7 @@ impl WorldIo {
         if clock_key == poses_key {
             return Err("world clock and pose publisher keys collide".into());
         }
-        configure_tcp_profile(&mut config)?;
+        configure_tcp_profile(&mut config, cameras)?;
         let session = zenoh::open(config).wait()?;
         let process = uuid::Uuid::new_v4().to_string();
         let node = uuid::Uuid::new_v4().to_string();

@@ -98,11 +98,12 @@ pub(super) fn padded_row(width: u32) -> u32 {
 
 pub(super) fn without_padding(copied: &[u8], width: u32) -> Vec<u8> {
     let row = width as usize * 4;
-    copied
-        .chunks_exact(padded_row(width) as usize)
-        .flat_map(|padded| &padded[..row])
-        .copied()
-        .collect()
+    let padded = padded_row(width) as usize;
+    let mut tight = Vec::with_capacity(copied.len() / padded * row);
+    for copied in copied.chunks_exact(padded) {
+        tight.extend_from_slice(&copied[..row]);
+    }
+    tight
 }
 
 pub(super) fn request(
