@@ -53,6 +53,7 @@
       "crates/gz-sim-scene/tests/wrench_odometry.rs"
     ],
     "scene_suite_02": [
+      "crates/gz-sim-scene/tests/actor_script.rs",
       "crates/gz-sim-scene/tests/air_speed_sensor.rs",
       "crates/gz-sim-scene/tests/air_speed_wind.rs",
       "crates/gz-sim-scene/tests/capsule_cable_guide.rs",

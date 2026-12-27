@@ -19,6 +19,10 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- Scripted actors (part of FW19): `set_actor_script` moves a kinematic model through
+  timed waypoints, with waits and repeats, on the multifidelity engine. `Server`
+  exposes it. A model of one kinematic link and one primitive collision now loads
+  there without a `PrescribedMotion` plugin.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

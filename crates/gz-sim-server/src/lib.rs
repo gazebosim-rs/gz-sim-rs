@@ -161,6 +161,8 @@ pub enum Error {
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
+    #[error(transparent)]
+    Actor(#[from] gz_sim_scene::ActorError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -2216,6 +2218,33 @@ impl Server {
             &mut self.simulation,
             model,
             recharging,
+        )?)
+    }
+
+    /// Move a kinematic model along a script, as [`gz_sim_scene::set_actor_script`].
+    pub fn set_actor_script(
+        &mut self,
+        model: u64,
+        script: &gz_sim_scene::ActorScript,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_actor_script(
+            &mut self.simulation,
+            model,
+            script,
+        )?)
+    }
+
+    /// Stop a scripted model, as [`gz_sim_scene::clear_actor_script`].
+    pub fn clear_actor_script(&mut self, model: u64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::clear_actor_script(
+            &mut self.simulation,
+            model,
         )?)
     }
 
