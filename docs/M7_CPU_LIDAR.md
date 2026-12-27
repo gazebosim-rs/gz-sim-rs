@@ -14,7 +14,10 @@ resolution 1, one zero-angle vertical layer, finite ordered ranges with
 no-noise configuration and the full visibility mask. A `gpu_lidar` (`gpu_ray`
 alias) loads as the same sensor: its rays meet collisions, where upstream renders
 visuals, so it does not see a visual that has no collision, and sees a collision
-that has no visual. It publishes the scan, and no point cloud. Multilayer,
+that has no visual. Upstream marks a hit nearer than the
+minimum as negative infinity and lets the sensor's own link block a beam; here
+the hit clips to the minimum and that link is ignored, as for `lidar`. It
+publishes the scan, and no point cloud. Multilayer,
 interpolated, noisy, filtered-visibility and multiple-lidar inputs are refused.
 Other physics backends explicitly refuse this delivery's sensor admission.
 
@@ -69,5 +72,5 @@ positives: one 16-beam typed sensor and the two 2-beam lidar/ray aliases. A shar
 same-input helper additionally proves source metadata, real geometric misses,
 identity/frame/pose/cadence, no-demand, pause, reset and teardown. Seven
 unsupported-engine rows retain their original exact `non-IMU sensors` diagnostic;
-GPU aliases and wrong-wrapper/parser negatives remain unchanged. This scoped
+Wrong-wrapper/parser negatives remain unchanged. This scoped
 transition was independently reviewed before application, before execution.

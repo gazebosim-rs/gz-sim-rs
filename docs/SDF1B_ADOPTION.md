@@ -22,10 +22,9 @@ refuses external wrenches. Automatic inertia remains unsupported at this pin;
 the separate automatic-box producer candidate is outside this adoption.
 
 Standalone `lidar`, `ray`, `gpu_lidar` and `gpu_ray` roots expose metadata and
-serialize as canonical `lidar`. They do not enable Scene lidar execution.
-Sensor documents retain their existing lidar/ray payload grammar, and Scene
-continues to reject these sensor kinds explicitly. No renderer, worker or
-endpoint is activated by parsing standalone metadata.
+serialize as canonical `lidar`. Parsing such metadata activates no renderer,
+worker or endpoint. In a world, the scene loads all four as the planar CPU lidar
+of [M7](M7_CPU_LIDAR.md).
 
 `crates/gz-sim-scene/tests/sdf1b_admission.rs` contains the four supplemental
 consumer tests. Existing noise and producer-admission tests remain unchanged.
