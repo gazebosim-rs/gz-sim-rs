@@ -44,8 +44,10 @@ viewer reverses that basis and applies the visual's SDF scale once.
 
 Unknown commands, free-form geometry, point/line faces, quads/ngons, homogeneous
 vertex coordinates, vertex colors, line continuations, NUL/binary text,
-`mtllib`/`usemtl`, textures and external resources are refused explicitly rather
-than ignored. Filename/path, symlink, mesh options, recentering and scale admission
+textures and external resources are refused explicitly rather than ignored.
+`mtllib` and `usemtl` are refused for a visual, which would look different without
+its materials. A collision has the same shape without them, so they are ignored there,
+and no material file is looked up. Filename/path, symlink, mesh options, recentering and scale admission
 remain the same as existing local STL. There is no network or MTL loader.
 
 ## Existing integration boundaries
