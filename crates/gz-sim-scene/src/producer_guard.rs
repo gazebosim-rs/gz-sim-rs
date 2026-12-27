@@ -146,10 +146,9 @@ fn validate_sensor(sensor: &sdformat::Sensor, parent: &str) -> Result<(), LoadEr
             || sensor.air_speed().is_some()
             || sensor.magnetometer().is_some()
             || crate::supports_camera_sensor(sensor)
+            || crate::lidar::is_lidar(sensor)
             // The loader runs strict LogicalCamera preflight before this guard.
-            || matches!(sensor.effective_type(), Some(
-                sdformat::SensorType::Lidar | sdformat::SensorType::LogicalCamera
-            )),
+            || sensor.effective_type() == Some(sdformat::SensorType::LogicalCamera),
         &name,
         "non-IMU sensors",
     )

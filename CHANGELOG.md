@@ -24,6 +24,8 @@ Added:
 
 Changed:
 
+- A `gpu_lidar` loads, as the planar lidar that `lidar` is. Its rays meet
+  collisions, where upstream renders visuals. It used to be refused.
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same

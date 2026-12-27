@@ -190,6 +190,12 @@ pub(super) struct Parent<'a> {
     pub topic: &'a str,
 }
 
+/// A `gpu_lidar` too, whose rays also meet collisions here, and not visuals.
+pub(super) fn is_lidar(sensor: &sdformat::Sensor) -> bool {
+    use sdformat::SensorType::{GpuLidar, Lidar};
+    matches!(sensor.effective_type(), Some(Lidar | GpuLidar))
+}
+
 pub(super) fn spawn(
     sdf: &Sdf,
     model: &Model,
@@ -200,11 +206,7 @@ pub(super) fn spawn(
     parent: Parent<'_>,
 ) -> Result<(), LoadError> {
     let name = format!("{}::{}", parent.link.scoped_name, sensor.name);
-    require(
-        sensor.effective_type() == Some(sdformat::SensorType::Lidar),
-        &name,
-        "CPU lidar type",
-    )?;
+    require(is_lidar(sensor), &name, "CPU lidar type")?;
     require(
         backend.is_some_and(|backend| matches!(backend.engine(), "rapier" | "multifidelity")),
         &name,

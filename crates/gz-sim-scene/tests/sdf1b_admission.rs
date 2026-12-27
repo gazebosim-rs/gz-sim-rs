@@ -308,7 +308,7 @@ fn standalone_lidar_aliases_do_not_enable_scene_sensor_execution() {
             2
         );
         for engine in ENGINES {
-            if matches!(alias, "lidar" | "ray") && matches!(engine, PhysicsEngine::Rapier) {
+            if matches!(engine, PhysicsEngine::Rapier) {
                 let sim = load_world_with_sdf_step(
                     &xml,
                     "lidar-world.sdf",
@@ -337,5 +337,5 @@ fn standalone_lidar_aliases_do_not_enable_scene_sensor_execution() {
             ));
         }
     }
-    assert_eq!(admitted_cpu_lidars, 2);
+    assert_eq!(admitted_cpu_lidars, 4);
 }
