@@ -245,7 +245,10 @@ fn cut(triangle: [DVec3; 3], slab: [f64; 2]) -> Vec<DVec2> {
             let from = polygon[(index + polygon.len() - 1) % polygon.len()];
             let (before, after) = (inside(from), inside(to));
             if before * after < 0.0 {
-                kept.push(from.lerp(to, before / (before - after)));
+                let mut crossing = from.lerp(to, before / (before - after));
+                // A rounding error would put it outside a slab without thickness.
+                crossing.z = bound;
+                kept.push(crossing);
             }
             if after >= 0.0 {
                 kept.push(to);
