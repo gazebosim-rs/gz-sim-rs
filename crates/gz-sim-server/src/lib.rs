@@ -160,6 +160,8 @@ pub enum Error {
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
+    Weld(#[from] gz_sim_scene::WeldError),
+    #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
 }
 
@@ -2150,6 +2152,26 @@ impl Server {
         Ok(gz_sim_scene::detach_payload(
             &mut self.simulation,
             payload_model,
+        )?)
+    }
+
+    /// Weld two links where they are, as [`gz_sim_scene::weld_links`].
+    pub fn weld_links(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::weld_links(
+            &mut self.simulation,
+            parent_link,
+            child_link,
+        )?)
+    }
+
+    /// Release two welded links, as [`gz_sim_scene::release_weld`].
+    pub fn release_weld(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::release_weld(
+            &mut self.simulation,
+            parent_link,
+            child_link,
         )?)
     }
 

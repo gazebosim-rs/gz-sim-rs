@@ -445,6 +445,40 @@ fn payloads_attach_and_detach_through_the_server() {
 }
 
 #[test]
+fn links_are_welded_and_released_through_the_server() {
+    let body = |name: &str, x: f64| {
+        format!(
+            "<model name='{name}'><pose>{x} 0 0 0 0 0</pose><link name='body'><inertial>\
+             <mass>1</mass></inertial><collision name='c'><geometry><sphere><radius>0.1</radius>\
+             </sphere></geometry></collision></link></model>"
+        )
+    };
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'>{}{}</world></sdf>",
+        body("a", 0.),
+        body("b", 1.)
+    );
+    let engine = PhysicsEngine::MultiFidelity;
+    let simulation =
+        load_world_with_sdf_step(&xml, "weld.sdf", "default", &sdformat::NoResources, engine);
+    let streams = NonZeroUsize::new(4).unwrap();
+    let mut server = isolated_server(simulation.unwrap(), "default", config(), streams).unwrap();
+    let [a, b] = ["default::a::body", "default::b::body"].map(|name| {
+        let mut entities = server.simulation().world().iter_entities();
+        let found = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
+        found.unwrap().get::<EntityId>().unwrap().get()
+    });
+    server.weld_links(a, b).unwrap();
+    assert!(gz_sim_scene::links_welded(server.simulation(), a, b));
+    server.release_weld(a, b).unwrap();
+    assert!(!gz_sim_scene::links_welded(server.simulation(), a, b));
+    assert!(matches!(
+        server.release_weld(a, b),
+        Err(Error::Weld(gz_sim_scene::WeldError::NotWelded))
+    ));
+}
+
+#[test]
 fn batteries_are_driven_through_the_server() {
     let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
         <physics name='p' type='ignored'><max_step_size>0.001</max_step_size></physics>\

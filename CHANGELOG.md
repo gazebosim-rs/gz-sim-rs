@@ -21,6 +21,11 @@ Added:
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- `weld_links` fixes two dynamic links to each other while a world runs, and
+  `release_weld` lets go, as a gripper holds a box (part of FW9). The held link keeps
+  its dynamics and loads the robot, unlike a payload of `attach_payload`. `Server`
+  exposes both, and `touching_links` tells what a link touches. They need the
+  multifidelity engine, and refuse links of reduced-coordinate models.
 
 Changed:
 

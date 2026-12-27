@@ -1816,6 +1816,17 @@ impl MultiFidelityBackend {
         self.solver.active_contact_pairs()
     }
 
+    /// Fix `child` to `parent` where they are now, also after the first step, until the
+    /// joint is removed or the engine is reset.
+    pub fn weld(&mut self, parent: BodyId, child: BodyId) -> Result<JointId, PhysicsError> {
+        self.solver.weld(parent, child).map_err(engine_error)
+    }
+
+    /// Bodies in contact with `id` at the last step, in order of their ids.
+    pub fn touching_bodies(&self, id: BodyId) -> Option<Vec<BodyId>> {
+        self.solver.touching_bodies(id)
+    }
+
     /// Attach offset primitive shapes to one body with explicit link inertia.
     pub fn spawn_compound_link(
         &mut self,

@@ -38,6 +38,7 @@ mod screw;
 mod universal;
 mod universal_motor;
 mod universal_projection;
+mod weld;
 mod welded;
 pub use robot::{BallJointState, RobotJoint};
 pub use universal::UniversalJointState;
@@ -117,6 +118,8 @@ struct Construction {
     exact_lock: bool,
     motion: JointMotion,
     robot: bool,
+    /// Made while the world runs, so a reset drops it.
+    temporary: bool,
     spring: Option<RobotSpring>,
     additional_pgs_iterations: u8,
     mounted_guide_hz: Option<f64>,
@@ -464,6 +467,7 @@ impl Joints {
             records: self
                 .records
                 .iter()
+                .filter(|(_, j)| !j.initial.temporary)
                 .map(|(&id, j)| (id, j.initial))
                 .collect(),
             next: self.next,
@@ -877,6 +881,7 @@ impl RapierBackend {
             },
             exact_lock: matches!(constraint, AngularConstraint::Weld),
             robot: false,
+            temporary: false,
             spring: None,
             additional_pgs_iterations: 0,
             mounted_guide_hz: None,
@@ -1077,6 +1082,9 @@ impl RapierBackend {
                 self.world.remove_impulse_joint(handle);
             }
             Handle::Reduced(handle) => self.world.remove_multibody_joint(handle),
+        }
+        if joint.initial.temporary {
+            self.refresh_contacts(joint.initial.child);
         }
         for body in joint
             .initial
