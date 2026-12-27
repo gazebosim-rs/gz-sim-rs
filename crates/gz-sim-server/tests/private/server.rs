@@ -56,6 +56,31 @@ pub(super) fn isolated_server(
     Server::with_zenoh_config(simulation, name, config, isolated_zenoh_config(), budget)
 }
 
+/// Ask a service of world `default`, and `poll` the server until it replies.
+pub(super) fn ask(
+    server: &mut Server,
+    service: &str,
+    payload: Vec<u8>,
+    poll: fn(&mut Server) -> Result<(), Error>,
+) -> bool {
+    let key = server
+        .options()
+        .topic_key(&format!("/world/default/{service}"))
+        .unwrap();
+    let session = server.zenoh_session();
+    let replies = session.get(key).payload(payload).wait().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        assert!(Instant::now() < deadline, "no reply from {service}");
+        poll(server).unwrap();
+        if let Ok(Some(reply)) = replies.recv_timeout(Duration::from_millis(2)) {
+            let sample = reply.into_result().unwrap();
+            let bytes = sample.payload().to_bytes();
+            return Boolean::decode(bytes.as_ref()).unwrap().data;
+        }
+    }
+}
+
 pub(super) struct SampleReceiver {
     _subscriber: Subscriber<()>,
     incoming: mpsc::Receiver<Sample>,

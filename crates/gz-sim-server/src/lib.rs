@@ -40,8 +40,11 @@ mod poses;
 mod rates;
 mod removals;
 mod reset;
+mod set_physics;
 mod set_pose;
 mod world_io;
+
+pub use set_physics::declared_real_time_factor;
 
 pub use options::{ServerOptions, SetupError, as_valid_topic};
 
@@ -245,6 +248,8 @@ pub struct Counters {
     pub interest_failures: u64,
     pub pose_failures: u64,
     pub invalid_pose_frames: u64,
+    pub physics_set: u64,
+    pub physics_requests_rejected: u64,
     pub poses_set: u64,
     pub pose_requests_rejected: u64,
     pub removals_queued: u64,
@@ -1435,6 +1440,8 @@ pub struct Server {
     interest_policy: InterestPolicy,
     removals: removals::Removals,
     pose_requests: set_pose::PoseRequests,
+    physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    real_time_factor: f64,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
@@ -1755,14 +1762,22 @@ impl Server {
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
         let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
-        let [remove, remove_blocking, set_pose, set_poses] = world_io.service_inputs([
+        let [
+            remove,
+            remove_blocking,
+            set_pose,
+            set_poses,
+            physics_requests,
+        ] = world_io.service_inputs([
             (service("remove")?, "gz.msgs.Entity"),
             (service("remove/blocking")?, "gz.msgs.Entity"),
             (service("set_pose")?, "gz.msgs.Pose"),
             (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+            (service("set_physics")?, "gz.msgs.Physics"),
         ])?;
         let removals = removals::Removals::new([remove, remove_blocking]);
         let pose_requests = set_pose::PoseRequests::new([set_pose, set_poses]);
+        let real_time_factor = declared_real_time_factor(&simulation);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()
@@ -1983,6 +1998,8 @@ impl Server {
             interest_policy: InterestPolicy::default(),
             removals,
             pose_requests,
+            physics_requests,
+            real_time_factor,
             rates,
             forces,
             diff_drive,
@@ -2654,6 +2671,7 @@ impl Server {
         self.removals
             .poll(&self.world_io, self.command_budget, &mut self.counters)?;
         self.poll_set_pose()?;
+        self.poll_set_physics()?;
         if let Some(forces) = &mut self.forces {
             forces.poll(
                 &mut self.simulation,
