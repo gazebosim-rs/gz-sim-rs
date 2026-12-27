@@ -62,7 +62,7 @@ impl MapArgs {
 #[derive(Parser)]
 #[command(name = "gz-sim-rs", version)]
 struct Args {
-    /// Local SDF world file/directory, explicit URDF file with --urdf, recording with --replay, or state log with --compare-state-log.
+    /// Local SDF world file/directory, Fuel world URL, explicit URDF file with --urdf, recording with --replay, or state log with --compare-state-log.
     file: PathBuf,
     /// Import the locked, bounded URDF subset; ordinary SDF and includes stay SDF-only.
     #[arg(long, conflicts_with_all = ["replay", "web_lifecycle"])]
@@ -70,10 +70,10 @@ struct Args {
     /// Additional resource roots, appended after environment roots.
     #[arg(long)]
     resource_path: Vec<PathBuf>,
-    /// Fuel cache root for model includes.
+    /// Fuel cache root for worlds and model includes.
     #[arg(long)]
     fuel_cache_path: Option<PathBuf>,
-    /// Download Fuel model includes the cache misses; otherwise a miss fails.
+    /// Download the Fuel world and model includes the cache misses; otherwise a miss fails.
     #[arg(long)]
     fuel_download: bool,
     #[arg(long, default_value = "67108864")]
@@ -299,7 +299,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     };
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
-        let resource = resolver.read_path(&args.file)?;
+        let resource = resolver.read_world(&args.file)?;
         let options = gz_sim_scene::WorldLoadOptions {
             engine,
             step: args.step_ns.map(|step| Duration::from_nanos(step.get())),

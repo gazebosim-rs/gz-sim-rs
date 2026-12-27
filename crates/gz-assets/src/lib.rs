@@ -35,6 +35,10 @@ pub enum AssetError {
     Fuel(#[from] gz_fuel_tools::Error),
     #[error("no usable cached Fuel model")]
     CacheMiss,
+    #[error("Fuel world {0} is not cached")]
+    WorldCacheMiss(String),
+    #[error("Fuel world {0} has no .sdf file")]
+    NoWorldFile(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +62,11 @@ pub struct LocalResources {
     download: bool,
 }
 
+fn is_http(uri: &str) -> bool {
+    let scheme = uri.split_once("://").map_or("", |(scheme, _)| scheme);
+    scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+}
+
 impl LocalResources {
     pub fn new(cwd: PathBuf, roots: Vec<PathBuf>, max_bytes: u64) -> Result<Self, AssetError> {
         if !cwd.is_absolute() {
@@ -75,7 +84,7 @@ impl LocalResources {
         })
     }
 
-    /// Enables cache-only Fuel model lookup after local paths miss.
+    /// Enables cache-only Fuel lookup after local paths miss.
     /// Construction, URL parsing and cache lookup make no network request.
     pub fn with_cached_fuel(mut self, client: FuelClient) -> Self {
         self.fuel = Some(client);
@@ -83,7 +92,7 @@ impl LocalResources {
         self
     }
 
-    /// Like [`Self::with_cached_fuel`], but a cache miss downloads the model
+    /// Like [`Self::with_cached_fuel`], but a cache miss downloads the resource
     /// and its dependencies into the client's cache instead of failing.
     pub fn with_downloading_fuel(mut self, client: FuelClient) -> Self {
         self.fuel = Some(client);
@@ -123,6 +132,32 @@ impl LocalResources {
         Ok(Resource { canonical_uri, xml })
     }
 
+    /// Reads a world file, or the world that a Fuel URL names: from the cache, or
+    /// downloaded if [`Self::with_downloading_fuel`] allows it.
+    pub fn read_world(&self, world: &Path) -> Result<Resource, AssetError> {
+        let url = world.to_str().filter(|text| is_http(text));
+        let (Some(url), Some(client)) = (url, &self.fuel) else {
+            return self.read_path(world);
+        };
+        let kind = ResourceKind::World;
+        let id = client.parse(url, kind)?;
+        let directory = match client.cached(kind, &id) {
+            Some(path) => path,
+            None if self.download => client.download(kind, &id, &[])?.path,
+            None => return Err(AssetError::WorldCacheMiss(url.into())),
+        };
+        let entries = fs::read_dir(&directory).map_err(|source| AssetError::Io {
+            path: directory.clone(),
+            source,
+        })?;
+        // As upstream, a world's file is known by its extension alone.
+        let file = entries
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| path.extension().is_some_and(|extension| extension == "sdf"))
+            .min();
+        self.read_path(&file.ok_or(AssetError::NoWorldFile(directory))?)
+    }
+
     pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
         // Native lookup treats every failed stat as a nonmatching candidate.
         for (prefix, roots) in &self.uri_paths {
@@ -151,17 +186,16 @@ impl LocalResources {
                 return self.read_path(&path);
             }
         }
-        if let Some(client) = &self.fuel {
-            let scheme = uri.split_once("://").map_or("", |(scheme, _)| scheme);
-            if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
-                let id = client.parse(uri, ResourceKind::Model)?;
-                let path = match client.cached(ResourceKind::Model, &id) {
-                    Some(path) => path,
-                    None if self.download => client.download(ResourceKind::Model, &id, &[])?.path,
-                    None => return Err(AssetError::CacheMiss),
-                };
-                return self.read_path(&path);
-            }
+        if let Some(client) = &self.fuel
+            && is_http(uri)
+        {
+            let id = client.parse(uri, ResourceKind::Model)?;
+            let path = match client.cached(ResourceKind::Model, &id) {
+                Some(path) => path,
+                None if self.download => client.download(ResourceKind::Model, &id, &[])?.path,
+                None => return Err(AssetError::CacheMiss),
+            };
+            return self.read_path(&path);
         }
         Err(AssetError::NotFound(uri.into()))
     }
