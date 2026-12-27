@@ -142,9 +142,10 @@ Changed:
   that are part of its chassis. The ground yielded far more under light wheels than
   under the heavy chassis, which left the weight to the castors, so a heavy robot
   slipped. It now yields as much under both, so such a robot sinks deeper: by about
-  3 mm at 100 times the mass of a wheel. Drives of either local engine move
-  differently for it. Moving floors keep the old behavior. `set_support_mass` does the
-  same for other bodies on the engine.
+  3 mm at 100 times the mass of a wheel, and more with a payload, since sinking follows
+  the load. Its height then takes seconds to settle. Drives with a link heavier than
+  their lightest wheel that rests on fixed ground move differently for it. Moving floors
+  keep the old behavior. `set_support_mass` does the same for other bodies on the engine.
 
 ## 2.6.0 — repeatable warehouse operations
 

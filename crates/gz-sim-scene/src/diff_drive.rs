@@ -108,6 +108,7 @@ fn set_motor(
 
 /// Make fixed ground yield as much under the rest of the model as under its wheels, so
 /// that castors which belong to a heavy chassis leave the wheels their load and grip.
+/// The robot sinks in proportion to its load, payload included, over a wheel's mass.
 fn share_load_with_wheels(
     sim: &Simulation,
     model: &Model,
