@@ -101,16 +101,20 @@ pub(super) fn parse(
     engine: PhysicsEngine,
     top_level: bool,
 ) -> Result<Option<BoundaryMotion>, LoadError> {
+    let free_link = top_level
+        && !model.is_static
+        && model.links.len() == 1
+        && model.joints.is_empty()
+        && model.models.is_empty();
+    let one_primitive = matches!(model.links.as_slice(), [link, ..]
+        if matches!(link.collisions.as_slice(), [collision] if is_primitive(&collision.geometry)));
     let mut plugins = model.plugins.iter().filter(|plugin| is_plugin(plugin));
     let Some(plugin) = plugins.next() else {
         // A kinematic link stands still until something moves it.
         let still = engine == PhysicsEngine::MultiFidelity
-            && top_level
-            && !model.is_static
-            && model.joints.is_empty()
-            && model.models.is_empty()
-            && matches!(model.links.as_slice(), [link] if link.properties.kinematic
-                && matches!(link.collisions.as_slice(), [collision] if is_primitive(&collision.geometry)));
+            && free_link
+            && one_primitive
+            && model.links[0].properties.kinematic;
         return Ok(still.then(|| BoundaryMotion {
             twist: PrescribedMotion::default(),
             path: None,
@@ -122,11 +126,7 @@ pub(super) fn parse(
         "PrescribedMotion requires the multifidelity engine",
     )?;
     require(
-        top_level
-            && !model.is_static
-            && model.links.len() == 1
-            && model.joints.is_empty()
-            && model.models.is_empty(),
+        free_link,
         &model.scoped_name,
         "PrescribedMotion requires one free top-level link",
     )?;
@@ -135,9 +135,8 @@ pub(super) fn parse(
         &model.scoped_name,
         "duplicate PrescribedMotion",
     )?;
-    let collisions = &model.links[0].collisions;
     require(
-        collisions.len() == 1 && is_primitive(&collisions[0].geometry),
+        one_primitive,
         &model.scoped_name,
         "PrescribedMotion requires one primitive collider",
     )?;

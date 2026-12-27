@@ -18,16 +18,13 @@ const CART: &str = "<model name='cart'><pose>1 0 0 0.1 0 0</pose><link name='bod
     <collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>\
     </link></model>";
 
-fn load_on(engine: PhysicsEngine, models: &str) -> Simulation {
+fn load(models: &str) -> Simulation {
     let xml = format!(
         "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
          <physics type='ode'><max_step_size>0.01</max_step_size></physics>{models}</world></sdf>"
     );
+    let engine = PhysicsEngine::MultiFidelity;
     load_world_with_sdf_step(&xml, "actor.sdf", "default", &NoResources, engine).unwrap()
-}
-
-fn load(models: &str) -> Simulation {
-    load_on(PhysicsEngine::MultiFidelity, models)
 }
 
 fn id(sim: &Simulation, name: &str) -> u64 {

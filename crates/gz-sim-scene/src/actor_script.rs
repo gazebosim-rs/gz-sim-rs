@@ -183,11 +183,7 @@ impl Running {
         if !self.repeat {
             return time.min(end);
         }
-        let nanos = time.as_nanos() % end.as_nanos();
-        Duration::new(
-            (nanos / 1_000_000_000) as u64,
-            (nanos % 1_000_000_000) as u32,
-        )
+        Duration::from_nanos_u128(time.as_nanos() % end.as_nanos())
     }
 
     /// The link's pose at a simulation time.
@@ -212,7 +208,7 @@ struct ActorFault {
 
 fn act(world: &mut World) {
     let info = *world.resource::<UpdateInfo>();
-    if info.paused || info.dt.is_zero() {
+    if info.dt.is_zero() {
         return;
     }
     let dt = info.dt.as_secs_f64();
