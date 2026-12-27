@@ -263,6 +263,17 @@ fn gazebo_messages_reach_ros_as_ros_serializes_them() {
     assert_matches_ros(Relay::String, "String", &text);
 }
 
+#[test]
+fn text_is_as_long_as_its_bytes() {
+    let text = StringMsg {
+        data: "Kiste_ä".into(),
+        ..Default::default()
+    };
+    let sample = relayed(Relay::String, "String", &text).unwrap();
+    let expected = b"\0\x01\0\0\x09\0\0\0Kiste_\xc3\xa4\0";
+    assert_eq!(sample.payload().to_bytes().as_ref(), expected);
+}
+
 /// A model with a joint that has no axis among those that do.
 fn joints() -> Model {
     let joint = |name: &str, axis1| Joint {
@@ -283,7 +294,10 @@ fn joints() -> Model {
         joint: vec![
             joint("shoulder", axis(0.5, 1.5, -2.0)),
             joint("bracket", None),
-            joint("lift", axis(-0.25, 0.0, 9.75)),
+            Joint {
+                axis2: axis(9.0, 9.0, 9.0),
+                ..joint("lift", axis(-0.25, 0.0, 9.75))
+            },
         ],
         ..Default::default()
     }
@@ -554,13 +568,20 @@ fn ros_commands_reach_gazebo() {
 }
 
 #[test]
-fn a_bool_that_is_neither_true_nor_false_is_rejected() {
+fn a_false_bool_is_false_and_one_that_is_neither_is_rejected() {
     let session = isolated_session();
+    let (_gazebo, received) = listen(&session, "@/gz@/gz");
     let routes = [route(Relay::Bool, "@/gz@/gz", "/on", 0)];
     let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
     let (path, mut command) = ros("Bool");
+    let key = format!("0/on/{path}");
+    command[4] = 0;
+    session.put(&key, command.clone()).wait().unwrap();
+    let sample = received.recv_timeout(SOON).unwrap();
+    let relayed = Boolean::decode(&*sample.payload().to_bytes()).unwrap();
+    assert!(!relayed.data);
     command[4] = 2;
-    session.put(format!("0/on/{path}"), command).wait().unwrap();
+    session.put(&key, command).wait().unwrap();
     assert_eq!(bridge.rejected(), 1);
 }
 
