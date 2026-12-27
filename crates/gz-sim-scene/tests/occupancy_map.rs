@@ -331,3 +331,24 @@ fn a_clone_a_reset_takes_away_is_already_off_the_map() {
     .unwrap();
     assert_eq!(picture(&during.unwrap()), ["...", ".#.", "..."]);
 }
+
+#[test]
+fn a_slab_without_thickness_cuts_walls_at_any_height() {
+    let (_directory, mesh) = walls(&[[0, 0], [3, 0], [3, 3], [0, 3]]);
+    let sim = world(&fixed("a", "0 0 0 0 0 0", &mesh));
+    let cells = |height: f64, half_thickness: f64| {
+        let slice = MapSlice {
+            height,
+            half_thickness,
+            resolution: 0.1,
+            ..SLICE
+        };
+        occupancy_map(&sim, &slice).unwrap().occupied
+    };
+    let whole = cells(0.5, 0.1);
+    assert!(whole.iter().filter(|&&cell| cell).count() > 100);
+    for step in 1..100 {
+        let height = 0.01 * f64::from(step);
+        assert_eq!(cells(height, 0.0), whole, "{height}");
+    }
+}
