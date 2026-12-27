@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a simulation holds at a step, as text, to find where two runs part.
 use super::*;
-use crate::linear_battery::Battery;
 use gz_sim_core::EntityId;
 use sha2::{Digest, Sha256};
 use std::{
@@ -71,8 +70,8 @@ fn rows(sim: &Simulation) -> String {
             row("joint_position", &state.position);
             row("joint_velocity", &state.velocity);
         }
-        if let Some(battery) = entity.get::<Battery>() {
-            row("battery_charge", &[battery.reading().charge]);
+        if let Ok(battery) = battery_state(sim, id) {
+            row("battery_charge", &[battery.charge]);
         }
     }
     for (name, body) in deformable::bodies(sim) {
