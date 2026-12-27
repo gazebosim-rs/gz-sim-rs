@@ -30,7 +30,7 @@ pub struct ImuReading {
     pub linear_acceleration_covariance: [f64; 3],
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, thiserror::Error, PartialEq, Eq)]
 #[error("IMU input must be finite, with unit quaternions and finite derived acceleration")]
 pub struct InvalidImuInput;
 

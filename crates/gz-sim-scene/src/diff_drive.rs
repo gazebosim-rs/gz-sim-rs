@@ -598,7 +598,11 @@ fn apply(world: &mut World) {
                 .expect("preflighted original drive");
             let dt = world.resource::<UpdateInfo>().dt.as_secs_f64();
             // Gazebo prepares the speed in PostUpdate for the following physics tick.
+            let stalled = world.entity(entity).contains::<faults::Stalled>();
             let prepared_velocity: [f64; 2] = std::array::from_fn(|i| {
+                if stalled {
+                    return 0.0;
+                }
                 let previous = drive.prepared_velocity[i];
                 let [min, max] = drive.acceleration[i];
                 drive.desired[i].clamp(previous + min * dt, previous + max * dt)
@@ -614,7 +618,12 @@ fn apply(world: &mut World) {
             };
             // The prepared speed drives the next tick; refuse a bad one now.
             targets(prepared_velocity)?;
-            let targets = targets(drive.prepared_velocity)?;
+            let current = if stalled {
+                [0.0; 2]
+            } else {
+                drive.prepared_velocity
+            };
+            let targets = targets(current)?;
             let motors = [
                 JointVelocityMotor {
                     target_velocity: targets[0],

@@ -24,6 +24,10 @@ pub use articulation::{
     ArticulationTier, FidelityError, articulation_root_pose, begin_model_free_coast,
     model_fidelity, set_model_fidelity, validate_model_demotion,
 };
+mod faults;
+pub use faults::{
+    FaultError, SensorFault, drive_stalled, sensor_fault, set_drive_stalled, set_sensor_fault,
+};
 mod force_torque;
 pub use force_torque::{
     ForceTorquePublication, ForceTorqueSample, clear_force_torque_interest,

@@ -19,6 +19,9 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- Hardware faults (part of FW17): `set_sensor_fault` makes a lidar or an IMU fall
+  silent, repeat a reading or read with an offset, and `set_drive_stalled` holds a
+  `DiffDrive` model's wheels still. `Server` exposes both. A reset clears them.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
