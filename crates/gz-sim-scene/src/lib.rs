@@ -58,7 +58,8 @@ mod scheduled_link_force;
 pub use apply_link_wrench::{
     APPLY_LINK_WRENCH_CAPACITY, ApplyLinkWrenchConfiguration, ApplyLinkWrenchError,
     ApplyLinkWrenchMode, apply_link_wrench_active, clear_apply_link_wrench,
-    discard_apply_link_wrenches, queue_apply_link_wrench,
+    discard_apply_link_wrenches, drop_persistent_link_wrenches, pending_link_wrench_clears,
+    queue_apply_link_wrench,
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,
@@ -260,6 +261,14 @@ impl WorldPhysics {
     pub fn selected(&self) -> Option<&sdformat::Physics> {
         self.profiles.first()
     }
+}
+
+/// The real-time factor a loaded world's physics profile declares, or 1 without one.
+pub fn declared_real_time_factor(sim: &Simulation) -> f64 {
+    sim.world()
+        .get_resource::<WorldPhysics>()
+        .and_then(WorldPhysics::selected)
+        .map_or(1.0, |physics| physics.real_time_factor)
 }
 
 /// Owned visual/lidar metadata. Rendering and lidar effects are separate systems.

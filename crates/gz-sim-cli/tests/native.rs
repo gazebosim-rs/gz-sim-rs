@@ -429,11 +429,20 @@ fn recorded_inputs_are_replayed_on_their_steps() {
     };
     // The second is of a model that is not there, and is not recorded.
     let reset = "0 60000000 reset\n";
-    std::fs::write(&given, format!("{reset}0 10000000 remove_model 999\n")).unwrap();
+    std::fs::write(
+        &given,
+        format!("{reset}0 10000000 remove_model 999\n9 0 reset\n"),
+    )
+    .unwrap();
     let recorded = directory.path().join("recorded.log");
     let output = run(&given, &recorded);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"simulation_ns=40000000 iterations=100\n");
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        message.contains("replayed inputs: 1 applied, 1 refused, 1 not reached"),
+        "{message}"
+    );
     assert_eq!(std::fs::read_to_string(&recorded).unwrap(), reset);
 
     // A recording is not written over, and a file must hold inputs.

@@ -1,8 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use crate::Input;
 use crate::{
-    Counters, Error,
+    Counters, Error, Input,
     force_io::{ForceEndpoint, ForceSetup},
 };
 use crate::{ServerOptions, SetupError};

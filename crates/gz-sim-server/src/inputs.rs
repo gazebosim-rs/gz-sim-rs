@@ -130,7 +130,7 @@ impl FromStr for TimedInput {
             Input::Reset
         } else {
             let id = number(words.next())?;
-            let mut next = || number::<f64>(words.next()).and_then(finite);
+            let mut next = || number::<f64>(words.next());
             match kind {
                 "remove_model" => Input::RemoveModel { model: id },
                 "set_pose" => Input::SetPose {
@@ -174,10 +174,6 @@ fn number<T: FromStr>(word: Option<&str>) -> Result<T, InvalidInput> {
     word.and_then(|word| word.parse().ok()).ok_or(InvalidInput)
 }
 
-fn finite(value: f64) -> Result<f64, InvalidInput> {
-    value.is_finite().then_some(value).ok_or(InvalidInput)
-}
-
 /// The inputs that took effect, while they are recorded.
 #[derive(Resource, Default)]
 struct Recorded(Vec<TimedInput>);
@@ -194,8 +190,22 @@ pub(super) fn take(sim: &mut Simulation) -> Vec<TimedInput> {
 /// Note that `input` took effect.
 pub(super) fn record(sim: &mut Simulation, input: Input) {
     let (epoch, time) = (sim.epoch(), sim.elapsed());
+    record_at(sim, TimedInput { epoch, time, input });
+}
+
+/// Note an input that took effect when it says.
+pub(super) fn record_at(sim: &mut Simulation, input: TimedInput) {
     if let Some(mut recorded) = sim.world_mut().get_resource_mut::<Recorded>() {
-        recorded.0.push(TimedInput { epoch, time, input });
+        recorded.0.push(input);
+    }
+}
+
+/// Note the wrench clears that the tick about to run carries out.
+pub(super) fn record_clears(sim: &mut Simulation) {
+    if sim.world().contains_resource::<Recorded>() {
+        for entity in gz_sim_scene::pending_link_wrench_clears(sim) {
+            record(sim, Input::ClearLinkWrench { entity });
+        }
     }
 }
 
@@ -219,7 +229,7 @@ impl Server {
         take(&mut self.simulation)
     }
 
-    /// Apply `input` at the end of the first step at or after its time, or in the
+    /// Apply `input` at the end of the first tick at or after its time, or in the
     /// next `prepare_io` if that has passed. Inputs of one time keep the order
     /// they are given in. The step does not depend on the real-time factor, on
     /// pauses or on stepping, so a run given another run's recorded inputs repeats it.
@@ -231,7 +241,10 @@ impl Server {
     }
 
     pub(super) fn apply_scheduled_inputs(&mut self) {
-        while let Some(due) = self.scheduled_inputs.inputs.first_entry() {
+        // What follows a reset waits until it has been carried out.
+        while !self.pending_reset
+            && let Some(due) = self.scheduled_inputs.inputs.first_entry()
+        {
             let (epoch, time, _) = *due.key();
             if (epoch, time) > (self.simulation.epoch(), self.simulation.elapsed()) {
                 break;
@@ -248,7 +261,7 @@ impl Server {
     fn apply_input(&mut self, input: Input) -> bool {
         let sim = &mut self.simulation;
         let applied = match input {
-            // These two are recorded where they are applied.
+            // These two are recorded where they take effect.
             Input::Reset => {
                 return self.apply_control(WorldControl {
                     pause: self.simulation.is_paused(),
@@ -263,10 +276,14 @@ impl Server {
                 model,
                 position,
                 orientation,
-            } => return self.place_model(model, position, orientation),
+            } => {
+                return self.admit_world_edit().is_ok()
+                    && self.place_model(model, position, orientation);
+            }
             Input::RemoveModel { model } => gz_sim_scene::remove_model(sim, model).is_ok(),
             Input::ImuRate { sensor, rate } => {
-                gz_sim_scene::set_imu_rate(sim, sensor, rate).is_ok()
+                let change = gz_sim_scene::set_imu_rate(sim, sensor, rate);
+                matches!(change, Ok(gz_sim_scene::RateChange::Applied))
             }
             Input::JointForce { joint, force } => {
                 gz_sim_scene::set_joint_force(sim, joint, force).is_ok()
@@ -294,7 +311,7 @@ impl Server {
                 gz_sim_scene::queue_apply_link_wrench(sim, entity, force, torque, mode).is_ok()
             }
             Input::ClearLinkWrench { entity } => {
-                gz_sim_scene::clear_apply_link_wrench(sim, entity).is_ok()
+                gz_sim_scene::drop_persistent_link_wrenches(sim, entity).is_ok()
             }
         };
         if applied {

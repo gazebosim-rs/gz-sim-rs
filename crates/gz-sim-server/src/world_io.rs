@@ -86,12 +86,25 @@ impl Drop for ControlResponse {
 }
 
 pub(super) struct ControlRequest {
+    /// The place of its service among those of its queue.
+    pub(super) service: usize,
     pub(super) payload: Vec<u8>,
     response: mpsc::SyncSender<ControlResponse>,
     reply_failures: Arc<AtomicU64>,
 }
 
 impl ControlRequest {
+    /// The next request that waits, if any.
+    pub(super) fn next(
+        requests: &mpsc::Receiver<Self>,
+    ) -> std::result::Result<Option<Self>, crate::Error> {
+        match requests.try_recv() {
+            Ok(request) => Ok(Some(request)),
+            Err(mpsc::TryRecvError::Empty) => Ok(None),
+            Err(mpsc::TryRecvError::Disconnected) => Err(crate::Error::WorldClosed),
+        }
+    }
+
     pub(super) fn reply(self, bytes: Vec<u8>) -> Result<()> {
         match self.response.try_send(ControlResponse {
             bytes,
@@ -126,24 +139,33 @@ pub(super) enum ControlWork {
     GpuRequest(Query, mpsc::SyncSender<ControlRequest>),
     Service(usize, Query),
     InstallServices {
-        /// Each service's key, and its request message.
-        services: Vec<(String, &'static str)>,
-        inputs: Vec<mpsc::SyncSender<ControlRequest>>,
+        services: Vec<Service>,
         receipt: mpsc::SyncSender<std::result::Result<(), String>>,
     },
     Rate(crate::rates::RateRequest),
     Stop,
 }
 
+pub(super) struct Service {
+    key: String,
+    /// The type of its requests.
+    message: &'static str,
+    input: ServiceInput,
+}
+
+/// A service's queue, and its place among the services of that queue.
+type ServiceInput = (mpsc::SyncSender<ControlRequest>, usize);
+
 struct ServiceDeclarations {
     _queries: Vec<Queryable<()>>,
     _presence: Vec<LivelinessToken>,
-    inputs: Vec<mpsc::SyncSender<ControlRequest>>,
+    inputs: Vec<ServiceInput>,
 }
 
 fn queue_request(
     query: Query,
     commands: &mpsc::SyncSender<ControlRequest>,
+    service: usize,
     pending: &mut Vec<PendingControl>,
     failures: &Arc<AtomicU64>,
 ) -> std::result::Result<(), mpsc::TrySendError<ControlRequest>> {
@@ -153,6 +175,7 @@ fn queue_request(
         .map(|value| value.to_bytes().into_owned())
         .unwrap_or_default();
     commands.try_send(ControlRequest {
+        service,
         payload,
         response,
         reply_failures: Arc::clone(failures),
@@ -313,7 +336,7 @@ pub(super) struct WorldIo {
     pub(super) max_message_bytes: usize,
     capacity: usize,
     control_key: String,
-    service_keys: std::sync::OnceLock<Vec<String>>,
+    pub(super) service_keys: std::sync::OnceLock<Vec<String>>,
     #[cfg(feature = "gpu-batch")]
     gpu_keys: std::sync::OnceLock<[String; 2]>,
     pub(super) session: zenoh::Session,
@@ -473,7 +496,7 @@ impl WorldIo {
                         match incoming {
                             Ok(ControlWork::World(query)) if pending.len() < capacity => {
                                 if let Err(error) =
-                                    queue_request(query, &commands, &mut pending, &failed)
+                                    queue_request(query, &commands, 0, &mut pending, &failed)
                                 {
                                     worker_rejected.fetch_add(1, Ordering::Relaxed);
                                     if matches!(error, mpsc::TrySendError::Full(_)) {
@@ -488,7 +511,7 @@ impl WorldIo {
                             #[cfg(feature = "gpu-batch")]
                             Ok(ControlWork::GpuRequest(query, commands)) => {
                                 if pending.len() >= capacity
-                                    || queue_request(query, &commands, &mut pending, &failed)
+                                    || queue_request(query, &commands, 0, &mut pending, &failed)
                                         .is_err()
                                 {
                                     worker_rejected.fetch_add(1, Ordering::Relaxed);
@@ -506,9 +529,15 @@ impl WorldIo {
                                     .and_then(|declarations| declarations.inputs.get(index));
                                 if pending.len() >= capacity {
                                     worker_ingress_lost.fetch_add(1, Ordering::Relaxed);
-                                } else if let Some(input) = input
+                                } else if let Some((input, service)) = input
                                     && matches!(
-                                        queue_request(query, input, &mut pending, &failed),
+                                        queue_request(
+                                            query,
+                                            input,
+                                            *service,
+                                            &mut pending,
+                                            &failed
+                                        ),
                                         Err(mpsc::TrySendError::Full(_))
                                     )
                                 {
@@ -517,7 +546,6 @@ impl WorldIo {
                             }
                             Ok(ControlWork::InstallServices {
                                 services: declared,
-                                inputs,
                                 receipt,
                             }) => {
                                 let result = (|| -> Result<ServiceDeclarations> {
@@ -526,8 +554,14 @@ impl WorldIo {
                                     }
                                     let mut queries = Vec::with_capacity(declared.len());
                                     let mut presence_tokens = Vec::with_capacity(declared.len());
-                                    for (index, (key, request)) in declared.into_iter().enumerate()
-                                    {
+                                    let mut inputs = Vec::with_capacity(declared.len());
+                                    for (index, service) in declared.into_iter().enumerate() {
+                                        let Service {
+                                            key,
+                                            message,
+                                            input,
+                                        } = service;
+                                        inputs.push(input);
                                         let sender = service_ingress.clone();
                                         let drops = Arc::clone(&worker_ingress_lost);
                                         queries.push(
@@ -558,7 +592,7 @@ impl WorldIo {
                                                     &service_process,
                                                     &service_node,
                                                     "SS",
-                                                    &format!("{request}&gz.msgs.Boolean"),
+                                                    &format!("{message}&gz.msgs.Boolean"),
                                                 )?)
                                                 .wait()?,
                                         );
@@ -1472,34 +1506,38 @@ impl WorldIo {
     }
 
     /// Serve each key, whose request is the message named with it and whose reply
-    /// is a `Boolean`. Requests arrive on the receiver at the key's place.
+    /// is a `Boolean`. The keys given together share the receiver at their place,
+    /// where their requests are in the order they came.
     pub(super) fn service_inputs<const N: usize>(
         &self,
-        services: [(String, &'static str); N],
+        queues: [Vec<(String, &'static str)>; N],
     ) -> std::result::Result<[mpsc::Receiver<ControlRequest>; N], crate::Error> {
         if self.session.is_closed() {
             return Err(crate::Error::WorldClosed);
         }
-        let keys: Vec<_> = services.iter().map(|(key, _)| key.clone()).collect();
+        let mut services = Vec::new();
+        let receivers = queues.map(|queue| {
+            let (input, receiver) = mpsc::sync_channel(self.capacity);
+            for (index, (key, message)) in queue.into_iter().enumerate() {
+                let input = (input.clone(), index);
+                services.push(Service {
+                    key,
+                    message,
+                    input,
+                });
+            }
+            receiver
+        });
+        let keys: Vec<_> = services.iter().map(|service| service.key.clone()).collect();
         let distinct: std::collections::BTreeSet<_> = keys.iter().collect();
-        if distinct.len() != N || keys.contains(&self.control_key) {
+        if distinct.len() != keys.len() || keys.contains(&self.control_key) {
             return Err(crate::Error::WorldNetwork(
                 "world service keys collide".into(),
             ));
         }
-        let mut inputs = Vec::with_capacity(N);
-        let receivers = std::array::from_fn(|_| {
-            let (input, receiver) = mpsc::sync_channel(self.capacity);
-            inputs.push(input);
-            receiver
-        });
         let (receipt, ready) = mpsc::sync_channel(1);
         self.control_incoming
-            .try_send(ControlWork::InstallServices {
-                services: services.into(),
-                inputs,
-                receipt,
-            })
+            .try_send(ControlWork::InstallServices { services, receipt })
             .map_err(|_| {
                 crate::Error::WorldNetwork("world control setup queue unavailable".into())
             })?;

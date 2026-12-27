@@ -24,6 +24,13 @@ independent Rust message and transport libraries. It owns these endpoints:
 | `/set_pose_vector` | gz.msgs.Pose_V, set in order up to the first that cannot be |
 | `/set_physics` | gz.msgs.Physics to gz.msgs.Boolean; sets `real_time_factor`, refuses another step or gravity |
 
+As upstream, `/set_physics` acts on `real_time_factor` and `max_step_size` alone: a
+value that is not positive asks for no change, and solver settings, the update rate
+and the magnetic field are ignored. Its reply speaks for those two and gravity.
+
+The pose services put a model anywhere that `set_model_state` can: a model of one
+link without joints or sensors, that nothing carries, in a world without cameras.
+
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source
 contracts come from pinned gz-sim SimulationRunner, UserCommands, Util and the

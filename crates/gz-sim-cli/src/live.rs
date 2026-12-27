@@ -348,42 +348,64 @@ pub struct InputOptions {
 }
 
 /// Inputs being written, as they take effect.
-struct InputRecording(Option<File>);
+struct InputRecording {
+    file: Option<File>,
+    replayed: Option<u64>,
+}
 
 impl InputRecording {
     /// Read the inputs to replay and open the file to record to.
     fn start(options: &InputOptions, server: &mut Server) -> Result<Self, Box<dyn Error>> {
+        let mut replayed = None;
         if let Some(path) = &options.replay {
+            let mut given = 0;
             for (index, line) in std::fs::read_to_string(path)?.lines().enumerate() {
                 let input = line
                     .parse()
                     .map_err(|error| format!("{} line {}: {error}", path.display(), index + 1))?;
                 server.schedule_input(input);
+                given += 1;
             }
+            replayed = Some(given);
         }
         let file = options.record.as_ref().map(File::create_new).transpose()?;
         if file.is_some() {
             server.record_inputs();
         }
-        Ok(Self(file))
+        Ok(Self { file, replayed })
     }
 
     fn write(&mut self, server: &mut Server) -> io::Result<()> {
-        if let Some(file) = &mut self.0 {
+        if let Some(file) = &mut self.file {
+            let mut lines = Vec::new();
             for input in server.take_recorded_inputs() {
-                writeln!(file, "{input}")?;
+                writeln!(lines, "{input}")?;
             }
+            file.write_all(&lines)?;
         }
         Ok(())
     }
+
+    /// Say how the replay went, since another world refuses inputs quietly.
+    fn report(&self, server: &Server) {
+        if let Some(given) = self.replayed {
+            let counters = server.counters();
+            let applied = counters.scheduled_inputs_applied;
+            let refused = counters.scheduled_inputs_rejected;
+            let left = given - applied - refused;
+            eprintln!("replayed inputs: {applied} applied, {refused} refused, {left} not reached");
+        }
+    }
 }
 
-/// Run without cameras, recording the world's inputs or replaying them.
+/// Run, recording the world's inputs or replaying them.
+#[allow(clippy::too_many_arguments)]
 pub fn run_with_inputs(
     simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
+    camera: CameraOptions,
     inputs: InputOptions,
     viewer: ViewerOptions,
     http_port: Option<u16>,
@@ -393,7 +415,7 @@ pub fn run_with_inputs(
         world,
         running,
         iterations,
-        CameraSelection::Independent(CameraOptions::default()),
+        CameraSelection::Independent(camera),
         inputs,
         viewer,
         http_port,
@@ -498,7 +520,7 @@ fn run_selected_camera_http_port(
     } = viewer;
     // Validate the wall-clock range before creating workers or advancing physics.
     let step = simulation.step_duration();
-    let factor = gz_sim_server::declared_real_time_factor(&simulation);
+    let factor = gz_sim_scene::declared_real_time_factor(&simulation);
     let period = wall_period(step, factor)?;
     Instant::now()
         .checked_add(period)
@@ -547,8 +569,9 @@ fn run_selected_camera_http_port(
                 .as_ref()
                 .is_some_and(|viewer| viewer.scan_interested()),
         );
-        let info = runtime.tick()?;
+        let ticked = runtime.tick();
         inputs.write(runtime.server_mut())?;
+        let info = ticked?;
 
         if let Some(viewer) = &mut viewer {
             viewer.apply_lifecycle(runtime.server_mut(), world)?;
@@ -574,6 +597,7 @@ fn run_selected_camera_http_port(
     if let Some(viewer) = &mut viewer {
         viewer.finish_recording(runtime.server().simulation(), world)?;
     }
+    inputs.report(runtime.server());
     Ok((runtime.into_simulation(), completed))
 }
 

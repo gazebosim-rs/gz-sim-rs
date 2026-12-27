@@ -304,6 +304,7 @@ fn real_canonical_inputs_preserve_pause_add_clear_validation_reset_and_shutdown(
     wait(&mut server, "rust clear admission clears=1", |s| {
         s.counters().link_wrench_clears_queued == 1
     });
+    server.update().unwrap();
     let recorded = server.take_recorded_inputs();
     let recorded: Vec<_> = recorded.iter().map(|timed| timed.input).collect();
     let applied = |force, torque, persistent| Input::LinkWrench {
@@ -321,7 +322,6 @@ fn real_canonical_inputs_preserve_pause_add_clear_validation_reset_and_shutdown(
             Input::ClearLinkWrench { entity: body },
         ]
     );
-    server.update().unwrap();
     step(&mut server, 2);
     close(motion(server.simulation()).0[0], 0.006);
     let received = server.counters().wrench_messages_received;
