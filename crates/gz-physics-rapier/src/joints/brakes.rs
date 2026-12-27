@@ -81,9 +81,9 @@ impl RapierBackend {
         self.replace_brakes(id, |joint| joint.speed_limit = limit)
     }
 
-    /// Limit the magnitude of what efforts and motors may apply to a revolute (N·m) or
-    /// prismatic (N) robot joint, before the first step. More is refused. Springs,
-    /// friction, stops and the speed limit are not efforts.
+    /// Limit what the efforts of a step apply together to a revolute (N·m) or prismatic
+    /// (N) robot joint. Set it before the first step. Motors have limits of their own,
+    /// and springs, friction, stops and the speed limit are not efforts.
     pub fn set_robot_joint_effort_limit(
         &mut self,
         id: JointId,

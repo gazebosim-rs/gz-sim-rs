@@ -123,7 +123,8 @@ struct Construction {
     friction: f64,
     /// Of the free coordinate, in m/s or rad/s.
     speed_limit: Option<f64>,
-    /// Of the efforts and motors on the free coordinate, in N or N·m.
+    /// Of the efforts on the free coordinate, in N or N·m. A screw refuses more, and
+    /// other joints apply no more.
     effort_limit: f64,
     additional_pgs_iterations: u8,
     mounted_guide_hz: Option<f64>,
@@ -131,7 +132,9 @@ struct Construction {
 }
 impl Construction {
     fn admits_effort(self, effort: f64) -> bool {
-        effort.is_finite() && effort.abs() <= self.effort_limit
+        effort.is_finite()
+            && (!matches!(self.motion, JointMotion::Screw { .. })
+                || effort.abs() <= self.effort_limit)
     }
 
     fn authored_weld(self) -> bool {
@@ -358,7 +361,7 @@ impl Joints {
             let axis = parent.map_or(Rotation::IDENTITY, |p| *p.rotation())
                 * joint.frame1.rotation
                 * Vector::X;
-            let applied = axis * effort;
+            let applied = axis * effort.clamp(-joint.effort_limit, joint.effort_limit);
             let point = *world.bodies[bodies[&joint.child].0].position() * joint.frame2.translation;
             let dynamic_parent = joint.parent.filter(|id| bodies[id].1.mass.is_some());
             for (id, value) in

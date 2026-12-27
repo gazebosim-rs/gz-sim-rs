@@ -6,7 +6,8 @@ use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     ArticulationTier, FidelityError, JointControllerConfiguration, JointHandle, JointSample, Name,
     PhysicsEngine, held_joint_controller_target, load_local_replay_world, load_world_with_sdf_step,
-    queue_joint_effort, reset_loaded_world, set_joint_controller_command, set_model_fidelity,
+    queue_joint_effort, reset_loaded_world, set_joint_controller_command, set_joint_force,
+    set_model_fidelity,
 };
 use sdformat::NoResources;
 
@@ -446,15 +447,29 @@ fn a_model_with_force_pids_refuses_the_prescribed_tier() {
 }
 
 #[test]
-fn an_effort_limit_bounds_only_joints_without_a_controller() {
-    let limited = SLIDER.replace("</limit>", "<effort>30</effort></limit>");
-    let gains = "<p_gain>5000</p_gain><i_gain>0</i_gain><d_gain>200</d_gain>";
-    let mut sim = load(&stand(&limited, &pid("front_joint", gains)));
-    let [front, rear] =
-        ["front", "rear"].map(|name| named(&mut sim, &format!("default::stand::{name}_joint")));
-    assert!(queue_joint_effort(&mut sim, rear, 31.).is_err());
-    queue_joint_effort(&mut sim, rear, 30.).unwrap();
-    // The controller clamps its own effort and leaves room for other loads.
-    queue_joint_effort(&mut sim, front, 31.).unwrap();
-    sim.step_exact(1).unwrap();
+fn an_effort_limit_bounds_all_loads_on_a_joint_together() {
+    let limited = "<limit><effort>30</effort></limit>";
+    let gains = "<p_gain>5000</p_gain><i_gain>0</i_gain><d_gain>0</d_gain>";
+    // Each part hangs on a joint of its own. The front one weighs 2 kg, the rear one 4 kg.
+    let speeds = |plugins: &str, front_force: f64, rear_force: f64| {
+        let mut sim = load(&stand(limited, plugins).replace("0 0 1</xyz>", "1 0 0</xyz>"));
+        let mut id = |name: &str| named(&mut sim, &format!("default::stand::{name}_joint"));
+        let [front, rear] = [id("front"), id("rear")];
+        set_joint_force(&mut sim, front, front_force).unwrap();
+        set_joint_force(&mut sim, rear, rear_force).unwrap();
+        queue_joint_effort(&mut sim, rear, 20.).unwrap();
+        sim.step_exact(1).unwrap();
+        [front, rear].map(|joint| state(&sim, joint).1)
+    };
+    let near = |found: [f64; 2], front: f64, rear: f64| {
+        let expected = [front / 2. * 0.001, rear / 4. * 0.001];
+        let error = found.iter().zip(expected).map(|(a, b)| (a - b).abs());
+        assert!(error.fold(0., f64::max) < 1e-5, "{found:?} {expected:?}");
+    };
+    near(speeds("", 10., 5.), 10., 25.);
+    near(speeds("", 31., 20.), 30., 30.);
+    near(speeds("", -1e9, -1e9), -30., -30.);
+    // A controller shares the limit with other loads on its joint.
+    let pid = pid("front_joint", gains);
+    near(speeds(&pid, 1e3, 0.), 30., 20.);
 }

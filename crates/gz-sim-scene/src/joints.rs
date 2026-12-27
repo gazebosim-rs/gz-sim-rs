@@ -443,7 +443,6 @@ pub(super) fn build(
     backend: &mut PhysicsBackend,
     construction: JointConstruction<'_>,
     drive_wheels: &[&str],
-    actuated: &[&str],
 ) -> Result<(), LoadError> {
     let robot = mixed_robot(model);
     let mut order: Vec<_> = (0..model.joints.len()).collect();
@@ -576,14 +575,10 @@ pub(super) fn build(
             if friction != 0. {
                 local.set_robot_joint_friction(id, friction)?;
             }
-            // A controller bounds its own effort, and other loads on its joint do not count.
-            let effort = joint.axis.as_ref().map_or(f64::INFINITY, |a| a.effort);
-            if effort.is_finite()
-                && matches!(
-                    motion,
-                    RobotJoint::Revolute { .. } | RobotJoint::Prismatic { .. }
-                )
-                && !actuated.contains(&joint.name.as_str())
+            // The other kinds take their limits with the joint.
+            if let RobotJoint::Revolute { .. } | RobotJoint::Prismatic { .. } = motion
+                && let Some(effort) = joint.axis.as_ref().map(|a| a.effort)
+                && effort.is_finite()
             {
                 local.set_robot_joint_effort_limit(id, effort)?;
             }
