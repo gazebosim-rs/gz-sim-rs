@@ -72,8 +72,7 @@ pub struct UniversalJointSample {
 pub(super) fn forget_inert_metadata(models: &mut [Model]) {
     for model in models {
         for joint in &mut model.joints {
-            let xml = joint.physics_xml.take();
-            joint.physics_xml = xml.filter(|xml| !states_only_defaults(xml));
+            joint.physics_xml.take_if(|xml| states_only_defaults(xml));
             if joint.kind == sdformat::JointKind::Fixed {
                 joint.axis = None;
             }
@@ -89,7 +88,7 @@ fn states_only_defaults(physics: &str) -> bool {
         node.attributes().len() == 0
             && match node.tag_name().name() {
                 "physics" | "simbody" | "ode" | "limit" | "suspension" => {
-                    node.children().filter(|n| n.is_element()).all(default)
+                    world_systems::content(node).all(default)
                 }
                 "cfm" | "fudge_factor" | "bounce" | "max_force" | "velocity" => is(0.),
                 "erp" => is(0.2),
@@ -290,11 +289,7 @@ pub(super) fn validate_model(
             joint.kind,
             sdformat::JointKind::Ball | sdformat::JointKind::Fixed
         ) {
-            require(
-                joint.axis.is_none() && joint.physics_xml.is_none(),
-                &name,
-                "fixed constraint axis or physics overrides",
-            )?;
+            require(joint.axis.is_none(), &name, "ball joint axis")?;
             continue;
         }
         if joint.kind == sdformat::JointKind::Screw {
