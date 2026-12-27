@@ -2385,7 +2385,9 @@ impl Server {
         }
         self.apply_scheduled_inputs();
         if self.pending_reset {
+            let (epoch, time) = (self.simulation.epoch(), self.simulation.elapsed());
             self.prepared_reset = Some(self.reset_scene()?);
+            inputs::record_reset(&mut self.simulation, epoch, time);
         }
         Ok(())
     }
@@ -2446,6 +2448,7 @@ impl Server {
         let info = if let Some(info) = self.prepared_reset.take() {
             info
         } else {
+            inputs::record_clears(&mut self.simulation);
             self.simulation.tick()?
         };
         let real = if resetting {
@@ -2818,9 +2821,6 @@ impl Server {
             self.pending_steps
         };
         self.pending_steps = pending;
-        if rewind {
-            inputs::record(&mut self.simulation, Input::Reset);
-        }
         self.pending_reset = rewind;
         self.set_paused(control.pause && count == 0);
         true

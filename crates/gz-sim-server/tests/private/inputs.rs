@@ -174,6 +174,115 @@ fn a_run_given_another_runs_inputs_repeats_it() {
     assert_eq!(second.take_recorded_inputs(), log);
 }
 
+/// The crates' states after 300 steps with `inputs`, and what was recorded.
+fn run(partition: &str, inputs: &[TimedInput]) -> (Vec<Body>, Vec<TimedInput>) {
+    let mut server = server(partition);
+    server.record_inputs();
+    for &input in inputs {
+        server.schedule_input(input);
+    }
+    for _ in 0..300 {
+        server.update().unwrap();
+    }
+    (state(&server), server.take_recorded_inputs())
+}
+
+#[test]
+fn a_reset_that_does_not_happen_is_not_recorded() {
+    let mut first = server("inputs-cancelled");
+    first.record_inputs();
+    first.update().unwrap();
+    // The second arrives before the reset has been carried out, and cancels it.
+    let reset = WorldControl {
+        reset: Some(WorldReset {
+            all: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert!(first.apply_control(reset));
+    assert!(first.apply_control(WorldControl::default()));
+    first.update().unwrap();
+    assert_eq!(first.simulation().epoch(), 0);
+    assert_eq!(first.take_recorded_inputs(), []);
+}
+
+#[test]
+fn a_clear_that_a_reset_cancels_is_not_recorded() {
+    let mut first = server("inputs-cancelled-clear");
+    first.record_inputs();
+    first.update().unwrap();
+    let link = id(&first, "default::a::body");
+    gz_sim_scene::clear_apply_link_wrench(&mut first.simulation, link).unwrap();
+    record_clear(&mut first.simulation, link);
+    assert!(first.apply_control(WorldControl {
+        reset: Some(WorldReset {
+            all: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
+    for _ in 0..3 {
+        first.update().unwrap();
+    }
+    assert_eq!(first.simulation().epoch(), 1);
+    let kinds: Vec<_> = first
+        .take_recorded_inputs()
+        .iter()
+        .map(|t| t.input)
+        .collect();
+    assert_eq!(kinds, [Input::Reset]);
+}
+
+#[test]
+fn a_wrench_set_after_a_clear_while_paused_is_kept() {
+    let mut first = server("inputs-paused");
+    first.record_inputs();
+    let link = id(&first, "default::a::body");
+    let push = |server: &mut Server, force: f64| {
+        let force = [force, 0.0, 0.0];
+        let input = Input::LinkWrench {
+            entity: link,
+            force,
+            torque: [0.0; 3],
+            persistent: true,
+        };
+        let mode = ApplyLinkWrenchMode::Persistent;
+        let sim = &mut server.simulation;
+        gz_sim_scene::queue_apply_link_wrench(sim, link, force, [0.0; 3], mode).unwrap();
+        record(sim, input);
+    };
+    // As the wire does it: the clear waits for the next tick.
+    let clear = |server: &mut Server| {
+        gz_sim_scene::clear_apply_link_wrench(&mut server.simulation, link).unwrap();
+        record_clear(&mut server.simulation, link);
+    };
+    push(&mut first, 3.0);
+    for _ in 0..100 {
+        first.update().unwrap();
+    }
+    first.simulation.set_paused(true);
+    clear(&mut first);
+    first.update().unwrap();
+    push(&mut first, -9.0);
+    first.update().unwrap();
+    first.simulation.set_paused(false);
+    for _ in 0..100 {
+        first.update().unwrap();
+    }
+    // A wrench set in the same tick as a clear goes with it, whichever came first.
+    clear(&mut first);
+    push(&mut first, 5.0);
+    for _ in 0..100 {
+        first.update().unwrap();
+    }
+    let log = first.take_recorded_inputs();
+    assert_eq!(log.len(), 5, "{log:?}");
+    let (replayed, recorded) = run("inputs-paused-again", &log);
+    assert_eq!(replayed, state(&first));
+    assert_eq!(recorded, log);
+}
+
 #[test]
 fn inputs_read_back_from_text() {
     let inputs = [
@@ -187,6 +296,11 @@ fn inputs_read_back_from_text() {
         Input::ImuRate {
             sensor: 5,
             rate: 100.0,
+        },
+        // An IMU without a rate of its own takes this one.
+        Input::ImuRate {
+            sensor: 5,
+            rate: f64::INFINITY,
         },
         Input::JointForce {
             joint: 6,
@@ -219,7 +333,7 @@ fn inputs_read_back_from_text() {
         let timed = at(3, 1021, input);
         assert_eq!(timed.to_string().parse(), Ok(timed));
     }
-    let drive = at(3, 1021, inputs[6]);
+    let drive = at(3, 1021, inputs[7]);
     assert_eq!(drive.to_string(), "3 1021000000 diff_drive 8 0.5 -0.25");
     for line in [
         "",
@@ -228,7 +342,7 @@ fn inputs_read_back_from_text() {
         "0 -1 reset",
         "0 1 reset 2",
         "0 1 diff_drive 8 0.5",
-        "0 1 diff_drive 8 0.5 NaN",
+        "0 1 diff_drive 8 0.5 x",
         "0 1 diff_drive 8 0.5 1 2",
     ] {
         assert_eq!(line.parse::<TimedInput>(), Err(InvalidInput), "{line:?}");

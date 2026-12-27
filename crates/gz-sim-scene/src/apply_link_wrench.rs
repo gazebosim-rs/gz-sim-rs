@@ -329,6 +329,18 @@ pub fn clear_apply_link_wrench(sim: &mut Simulation, id: u64) -> Result<(), Appl
     state.clear.push_back(target);
     Ok(())
 }
+/// Clear all persistent additions for an existing target now, and leave later ones.
+pub fn drop_persistent_link_wrenches(
+    sim: &mut Simulation,
+    id: u64,
+) -> Result<(), ApplyLinkWrenchError> {
+    configuration(sim.world())?.ok_or(ApplyLinkWrenchError::Unconfigured)?;
+    let target = target(sim.world(), id)?;
+    ensure(sim)?;
+    let mut state = sim.world_mut().resource_mut::<State>();
+    state.persistent.retain(|entry| entry.target != target);
+    Ok(())
+}
 pub(super) fn apply(world: &mut World) {
     world.resource_scope(|world, mut state: Mut<State>| {
         let valid = entity_by_id(world, state.world_id).is_some_and(|entity| {

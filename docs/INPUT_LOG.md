@@ -42,6 +42,9 @@ that time.
 | `clear_link_wrench` | link or model | none |
 | `imu_rate` | sensor | Hz |
 
+At its end a replay prints how many inputs it applied, how many the world refused
+and how many it did not reach. A refused input means a different world.
+
 The log leaves out what was refused, pauses, steps and the real-time factor, since
 none of them changes where the world goes. It also leaves out edits from the
 browser viewer and link impulses on the GPU engine, so a run with those does not
