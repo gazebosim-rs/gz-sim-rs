@@ -149,6 +149,9 @@ Changed:
   box stuck fast on a floor of 0.1 m tiles. Contacts on mesh surfaces change slightly.
 - An OBJ collision mesh may name materials (`mtllib`, `usemtl`), as most exporters
   write them. They are ignored there, and still refused for visuals.
+- An OBJ collision mesh may name materials (`mtllib`, `usemtl`) and have triangles with
+  two equal corners, as exporters write them. Both are ignored; the web viewer still
+  refuses a visual that has them.
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same

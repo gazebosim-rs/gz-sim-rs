@@ -119,8 +119,32 @@ fn collisions_ignore_the_materials_that_an_obj_names() {
     assert_eq!(actual.vertices, expected.vertices);
     assert_eq!(actual.triangles, expected.triangles);
     assert!(load(&format!("{plain}maplib a.map\n")).is_err());
+    // The limits hold for lines that are left out too.
+    let long = format!("{plain}usemtl {}\n", "m".repeat(2048));
+    assert!(load(&long).is_err());
     let error = obj_visual_glb(named.as_bytes()).expect_err("a visual shows materials");
     assert!(error.0.contains("material"), "{error}");
+}
+
+/// A triangle with two equal corners has no surface, and neither has its third point.
+#[test]
+fn collisions_leave_out_triangles_that_are_lines() {
+    let root = tempfile::tempdir().expect("fixture");
+    let load = |text: &str| {
+        fs::write(root.path().join("shape.obj"), text).expect("OBJ");
+        load(&input(root.path(), "shape.obj", [1.; 3]))
+    };
+    let shape = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 9\nv -0 0 0\nv 1e-50 0 0\n";
+    for line in ["f 1 5 4", "f 4 1 1", "f 6 4 1"] {
+        let text = format!("{shape}{line}\nf 1 2 3\n");
+        let mesh = load(&text).expect(line);
+        assert_eq!(mesh.vertices, [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]]);
+        assert_eq!(mesh.triangles, [[0, 1, 2]]);
+        assert!(decode_obj(text.as_bytes()).is_err(), "{line} in a visual");
+        assert!(load(&format!("{shape}{line}\n")).is_err(), "only {line}");
+    }
+    // Three points in a row stay an error.
+    assert!(load("v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 4\nf 1 2 3\n").is_err());
 }
 
 #[test]
