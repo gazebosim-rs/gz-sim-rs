@@ -3,24 +3,10 @@
 //! Real admitted M8 graphs; no original-System or no-slip trajectory oracle.
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-<<<<<<< ours
     DiffDriveCommandError, DiffDriveSample, EntityKind, LoadError, MAX_DIFF_DRIVES, Name,
-    PhysicsEngine, SceneResetError, WorldLoadOptions, WorldPose, WorldRuntimeOptions,
-    diff_drive_binding_matches, initial_diff_drive_configurations,
-    initial_diff_drive_configurations_with_identity, load_world_with_runtime,
-    load_world_with_sdf_step, remove_model, reset_loaded_world, set_diff_drive_command,
-||||||| base
-    DiffDriveCommandError, DiffDriveSample, EntityKind, MAX_DIFF_DRIVES, Name, PhysicsEngine,
-    SceneResetError, WorldLoadOptions, WorldPose, WorldRuntimeOptions, diff_drive_binding_matches,
+    PhysicsEngine, SceneResetError, WorldPose, diff_drive_binding_matches,
     initial_diff_drive_configurations, initial_diff_drive_configurations_with_identity,
-    load_world_with_runtime, load_world_with_sdf_step, remove_model, reset_loaded_world,
-    set_diff_drive_command,
-=======
-    DiffDriveCommandError, DiffDriveSample, EntityKind, MAX_DIFF_DRIVES, Name, PhysicsEngine,
-    SceneResetError, WorldPose, diff_drive_binding_matches, initial_diff_drive_configurations,
-    initial_diff_drive_configurations_with_identity, load_world_with_sdf_step, remove_model,
-    reset_loaded_world, set_diff_drive_command,
->>>>>>> theirs
+    load_world_with_sdf_step, remove_model, reset_loaded_world, set_diff_drive_command,
 };
 use std::{collections::BTreeMap, time::Duration};
 const XML: &str = include_str!("../../../examples/m8_diff_drive.sdf");
@@ -294,7 +280,6 @@ fn eight_loaded_owners_keep_real_motion_pause_reset_and_retirement_independent()
     }
 }
 
-<<<<<<< ours
 const COURSE: &str = include_str!("../../../examples/wheel_course.sdf");
 
 /// The wheel course robot, with a lift that carries a sprung mast beside its wheels.
@@ -387,14 +372,11 @@ fn a_drive_moves_a_robot_that_has_other_joints() {
     }
 }
 
-||||||| base
-=======
 const SPHERE: &str = "<sphere><radius>0.1</radius></sphere>";
 const CYLINDER: &str = "<cylinder><radius>0.1</radius><length>0.05</length></cylinder>";
 const PLANE: &str = "<geometry><plane><normal>0 0 1</normal><size>50 50</size></plane></geometry>";
 const BOX: &str = "<pose>0 0 -0.5 0 0 0</pose><geometry><box><size>50 50 1</size></box></geometry>";
 
->>>>>>> theirs
 /// A chassis of a mass (kg) on 1 kg wheels, with smooth castors ahead and behind.
 fn heavy_robot(mass: f64, height: f64, step: f64, [shape, ground]: [&str; 2]) -> String {
     let wheel = |side: &str, y: f64| {
