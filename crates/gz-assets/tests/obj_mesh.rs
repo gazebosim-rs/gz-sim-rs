@@ -103,6 +103,26 @@ fn obj_visual_round_trip_and_nonuniform_scale_use_one_f32_backed_geometry() {
     assert!(decode_obj(b"v 0 0 0\nv 1e-50 0 0\nv 0 1e-50 0\nf 1 2 3\n").is_err());
 }
 
+/// Exporters name materials, which do not change the shape of a collision.
+#[test]
+fn collisions_ignore_the_materials_that_an_obj_names() {
+    let root = tempfile::tempdir().expect("fixture");
+    let load = |text: &str| {
+        fs::write(root.path().join("shape.obj"), text).expect("OBJ");
+        load(&input(root.path(), "shape.obj", [1.; 3]))
+    };
+    let plain = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 3 4\n";
+    let expected = load(plain).expect("plain");
+    // There is no such file, and names may have spaces.
+    let named = "mtllib ../no such.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl Red steel\nf 1 2 3\nusemtl\nf 1 3 4\n";
+    let actual = load(named).expect("materials");
+    assert_eq!(actual.vertices, expected.vertices);
+    assert_eq!(actual.triangles, expected.triangles);
+    assert!(load(&format!("{plain}maplib a.map\n")).is_err());
+    let error = obj_visual_glb(named.as_bytes()).expect_err("a visual shows materials");
+    assert!(error.0.contains("material"), "{error}");
+}
+
 #[test]
 fn obj_malformed_and_external_or_nontriangle_syntax_fails_closed() {
     for bytes in [

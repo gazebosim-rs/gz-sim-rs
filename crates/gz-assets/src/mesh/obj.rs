@@ -39,7 +39,15 @@ fn corner(value: &str, counts: [usize; 3]) -> Result<(), MeshError> {
     }
 }
 
-fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
+/// What to do with the material that a face or file names.
+#[derive(Clone, Copy, PartialEq)]
+enum Materials {
+    Refuse,
+    /// For a shape only: no material is looked up or opened.
+    Ignore,
+}
+
+fn envelope(bytes: &[u8], materials: Materials) -> Result<Vec<u8>, MeshError> {
     if bytes.is_empty() || bytes.len() > FILE_BYTES || bytes.contains(&0) {
         return Err(invalid(
             "OBJ input is empty, contains NUL or exceeds 16 MiB",
@@ -114,6 +122,7 @@ fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
                     return Err(invalid("OBJ smoothing metadata is invalid"));
                 }
             }
+            "mtllib" | "usemtl" if materials == Materials::Ignore => continue,
             _ => {
                 return Err(invalid(
                     "OBJ directive/material/external resource is unsupported",
@@ -131,8 +140,13 @@ fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
 
 /// Decode local triangle-only OBJ to unscaled Z-up geometry. f32 parsing matches
 /// existing STL/glTF inputs; no decimal f64 precision preservation is promised.
+/// Names of materials are refused, since a visual without them would look different.
 pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
-    let admitted = envelope(bytes)?;
+    decode_with(bytes, Materials::Refuse)
+}
+
+fn decode_with(bytes: &[u8], materials: Materials) -> Result<TriangleMesh, MeshError> {
+    let admitted = envelope(bytes, materials)?;
     let options = tobj::LoadOptions {
         single_index: false,
         triangulate: false,
@@ -208,7 +222,7 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
 }
 
 pub(super) fn scaled(bytes: &[u8], scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
-    stl::scale_mesh(decode(bytes)?, scale, "OBJ")
+    stl::scale_mesh(decode_with(bytes, Materials::Ignore)?, scale, "OBJ")
 }
 
 /// Immutable GLB with the existing Z-up/Y-up conversion and generated geometric
