@@ -26,46 +26,42 @@ impl RapierBackend {
         let id = id?;
         let joint = self.joints.records.get_mut(&id).expect("inserted weld");
         joint.initial.temporary = true;
-        self.refresh_contacts(child);
+        // Rapier keeps the contacts of bodies that hardly move, also between bodies that
+        // a new joint forbids to collide, unless their colliders change.
+        let world = &mut self.world;
+        for &handle in world.bodies[self.bodies[&child].0].colliders() {
+            crate::articulation_support::refresh_contact_rows(&mut world.colliders[handle]);
+        }
         self.release_welded_projection();
         self.rejoin_fleet();
         self.materialize_fleet();
         Ok(id)
     }
 
-    /// Contacts of bodies at rest are kept as they are. Look at those of `id` anew, as a
-    /// weld decides which there are.
-    pub(super) fn refresh_contacts(&mut self, id: BodyId) {
-        let world = &mut self.world;
-        for &handle in world.bodies[self.bodies[&id].0].colliders() {
-            let collider = &mut world.colliders[handle];
-            let groups = collider.collision_groups();
-            collider.set_collision_groups(InteractionGroups::none());
-            collider.set_collision_groups(groups);
-        }
+    /// The joint that [`Self::weld`] made between two bodies, in either order.
+    pub fn weld_between(&self, a: BodyId, b: BodyId) -> Option<JointId> {
+        self.joints.records.iter().find_map(|(&id, joint)| {
+            let joint = joint.initial;
+            let bodies = [joint.parent, Some(joint.child)];
+            (joint.temporary && (bodies == [Some(a), Some(b)] || bodies == [Some(b), Some(a)]))
+                .then_some(id)
+        })
     }
 
     /// Bodies in contact with `id` at the last step, in order of their ids.
     pub fn touching_bodies(&self, id: BodyId) -> Option<Vec<BodyId>> {
         let world = &self.world;
         let colliders = world.bodies[self.bodies.get(&id)?.0].colliders();
-        let touching: Vec<_> = colliders
+        let mut touching: Vec<_> = colliders
             .iter()
             .flat_map(|&own| world.narrow_phase.contact_pairs_with(own))
             .filter(|pair| pair.has_any_active_contact())
             .flat_map(|pair| [pair.collider1, pair.collider2])
             .filter(|collider| !colliders.contains(collider))
-            .filter_map(|collider| world.colliders[collider].parent())
+            .filter_map(|collider| self.owner_of(&world.colliders[collider]))
             .collect();
-        if touching.is_empty() {
-            return Some(Vec::new());
-        }
-        let bodies = self.bodies.iter();
-        Some(
-            bodies
-                .filter(|(_, entry)| touching.contains(&entry.0))
-                .map(|(&id, _)| id)
-                .collect(),
-        )
+        touching.sort_unstable();
+        touching.dedup();
+        Some(touching)
     }
 }

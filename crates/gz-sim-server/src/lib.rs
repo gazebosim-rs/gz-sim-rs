@@ -2166,13 +2166,9 @@ impl Server {
     }
 
     /// Release two welded links, as [`gz_sim_scene::release_weld`].
-    pub fn release_weld(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+    pub fn release_weld(&mut self, a: u64, b: u64) -> Result<(), Error> {
         self.admit_world_edit()?;
-        Ok(gz_sim_scene::release_weld(
-            &mut self.simulation,
-            parent_link,
-            child_link,
-        )?)
+        Ok(gz_sim_scene::release_weld(&mut self.simulation, a, b)?)
     }
 
     /// Remove only a model in the bounded world-edit domain: no registered

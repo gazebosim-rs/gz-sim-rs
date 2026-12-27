@@ -37,9 +37,9 @@ fn height(sim: &Simulation, link: u64) -> f64 {
 
 #[test]
 fn a_cup_lifts_the_weight_of_the_box_it_touches_and_lets_go() {
-    let load =
-        |engine| load_world_with_sdf_step(WORLD, "weld.sdf", "default", &NoResources, engine);
-    let mut sim = load(PhysicsEngine::MultiFidelity).unwrap();
+    let engine = PhysicsEngine::MultiFidelity;
+    let mut sim =
+        load_world_with_sdf_step(WORLD, "weld.sdf", "default", &NoResources, engine).unwrap();
     let [cup, held, floor] = ["gripper::cup", "box::link", "floor::link"]
         .map(|name| id(&sim, &format!("default::{name}")));
     let slide = id(&sim, "default::gripper::slide");
@@ -63,7 +63,7 @@ fn a_cup_lifts_the_weight_of_the_box_it_touches_and_lets_go() {
             assert!((risen - 0.125).abs() < 2e-3, "{risen}");
         }
 
-        release_weld(&mut sim, cup, held).unwrap();
+        release_weld(&mut sim, held, cup).unwrap();
         let released = release_weld(&mut sim, cup, held);
         assert!(matches!(released, Err(WeldError::NotWelded)));
         set_joint_force(&mut sim, slide, 10.).unwrap();

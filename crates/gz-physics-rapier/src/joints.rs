@@ -1083,9 +1083,6 @@ impl RapierBackend {
             }
             Handle::Reduced(handle) => self.world.remove_multibody_joint(handle),
         }
-        if joint.initial.temporary {
-            self.refresh_contacts(joint.initial.child);
-        }
         for body in joint
             .initial
             .parent

@@ -1822,6 +1822,11 @@ impl MultiFidelityBackend {
         self.solver.weld(parent, child).map_err(engine_error)
     }
 
+    /// The joint that [`Self::weld`] made between two bodies, in either order.
+    pub fn weld_between(&self, a: BodyId, b: BodyId) -> Option<JointId> {
+        self.solver.weld_between(a, b)
+    }
+
     /// Bodies in contact with `id` at the last step, in order of their ids.
     pub fn touching_bodies(&self, id: BodyId) -> Option<Vec<BodyId>> {
         self.solver.touching_bodies(id)
