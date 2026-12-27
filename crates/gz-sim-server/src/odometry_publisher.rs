@@ -366,9 +366,12 @@ pub(super) fn prepare_reset(
     Ok(result)
 }
 fn binding(sim: &Simulation, entity: Entity, id: u64, metadata: &Metadata) -> bool {
+    valid(metadata, id) && bound(sim, entity, id, metadata)
+}
+/// `entity` is still the model `id` that `metadata` names.
+fn bound(sim: &Simulation, entity: Entity, id: u64, metadata: &Metadata) -> bool {
     let world = sim.world();
-    valid(metadata, id)
-        && world.get::<EntityKind>(entity) == Some(&EntityKind::Model)
+    world.get::<EntityKind>(entity) == Some(&EntityKind::Model)
         && world.get::<EntityId>(entity).map(EntityId::get) == Some(id)
         && entity_by_id(world, id) == Some(entity)
         && world.get::<Name>(entity).is_some_and(|n| {
@@ -478,7 +481,7 @@ pub(super) fn streams(
 impl Stream {
     fn live(&self, sim: &Simulation) -> bool {
         sim.world().get::<Metadata>(self.entity) == Some(&self.metadata)
-            && binding(sim, self.entity, self.identity, &self.metadata)
+            && bound(sim, self.entity, self.identity, &self.metadata)
     }
 }
 impl Server {

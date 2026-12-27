@@ -15,11 +15,16 @@ pub struct BaseCommand {
     pub velocity: [f64; 2],
     /// About the world's vertical, in rad/s.
     pub yaw_rate: f64,
-    /// Most the velocity changes, in m/s². Infinite for at once.
+    /// Most the drive speeds up or slows the base, in m/s². It also bounds the
+    /// push on what stands in the way, at the base's mass times this. Infinite
+    /// for at once, and for a push that grows as the step shrinks.
     pub linear_acceleration: f64,
     /// Most the yaw rate changes, in rad/s². Infinite for at once.
     pub angular_acceleration: f64,
 }
+
+/// Beyond any base, and short of what overflows in the solver, in m/s and rad/s.
+const MAX_VELOCITY: f64 = 1e6;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum BaseError {
@@ -27,7 +32,7 @@ pub enum BaseError {
         "a base is a top-level dynamic model of one link and no joints, on the multifidelity engine"
     )]
     UnsupportedModel,
-    #[error("a base command needs finite velocities and accelerations above zero")]
+    #[error("a base command needs velocities of at most 1e6 and accelerations above zero")]
     InvalidCommand,
     #[error("model is not a commanded base")]
     NotCommanded,
@@ -47,7 +52,7 @@ pub fn command_base(
 ) -> Result<(), BaseError> {
     let velocities = [command.velocity[0], command.velocity[1], command.yaw_rate];
     let accelerations = [command.linear_acceleration, command.angular_acceleration];
-    if !velocities.into_iter().all(f64::is_finite)
+    if !velocities.into_iter().all(|v| v.abs() <= MAX_VELOCITY)
         || !accelerations.into_iter().all(|limit| limit > 0.0)
     {
         return Err(BaseError::InvalidCommand);
@@ -67,15 +72,14 @@ pub fn command_base(
 
 /// Leave a base to physics, at the velocity it has.
 pub fn release_base(sim: &mut Simulation, model: u64) -> Result<(), BaseError> {
-    sim.world_mut()
-        .get_resource_mut::<Bases>()
-        .and_then(|mut bases| bases.0.remove(&model))
-        .map(|_| ())
-        .ok_or(BaseError::NotCommanded)
+    base_command(sim, model).ok_or(BaseError::NotCommanded)?;
+    sim.world_mut().resource_mut::<Bases>().0.remove(&model);
+    Ok(())
 }
 
 /// The command a base is moving at, if any.
 pub fn base_command(sim: &Simulation, model: u64) -> Option<BaseCommand> {
+    entity_by_id(sim.world(), model)?;
     sim.world().get_resource::<Bases>()?.0.get(&model).copied()
 }
 
@@ -115,6 +119,8 @@ fn drive(world: &mut World) {
         return;
     }
     let dt = info.dt.as_secs_f64();
+    let gravity = world.get_resource::<Gravity>();
+    let gravity = gravity.map_or(DVec3::ZERO, |g| DVec3::from_array(g.0));
     world.resource_scope(|world, mut bases: Mut<Bases>| {
         // A removed model takes its command with it.
         bases.0.retain(|&model, command| {
@@ -125,7 +131,7 @@ fn drive(world: &mut World) {
             let Some(state) = backend.state(body) else {
                 return false;
             };
-            let (linear, angular) = next_velocity(&state, center, command, dt);
+            let (linear, angular) = next_velocity(&state, center, gravity, command, dt);
             if let Err(error) = backend.set_world_velocity(body, linear, angular) {
                 world
                     .resource::<StepFault>()
@@ -140,27 +146,38 @@ fn drive(world: &mut World) {
 fn next_velocity(
     state: &gz_physics::BodyState,
     center: DVec3,
+    gravity: DVec3,
     command: &BaseCommand,
     dt: f64,
 ) -> ([f64; 3], [f64; 3]) {
     let orientation = DQuat::from_array(state.orientation);
     let arm = orientation * center;
-    let velocity = DVec3::from_array(state.velocity);
     let mut angular = DVec3::from_array(state.angular_velocity);
-    let origin = velocity - angular.cross(arm);
+    let turned = |v: DVec2, yaw: f64| DVec2::from_angle(yaw).rotate(v);
 
-    let change = command.yaw_rate - angular.z;
+    // The body still has the velocity set halfway through the last step.
+    let last_arm = DQuat::from_rotation_z(-angular.z * dt / 2.0) * arm;
+    let origin = DVec3::from_array(state.velocity) - angular.cross(last_arm);
+    let last_turn = angular.z * dt / 2.0;
+
     let limit = command.angular_acceleration * dt;
-    angular.z += change.clamp(-limit, limit);
+    angular.z += (command.yaw_rate - angular.z).clamp(-limit, limit);
 
-    // The heading halfway through the step, so that an arc closes on itself.
-    let halfway = DQuat::from_rotation_z(angular.z * dt / 2.0);
+    // Halfway through this step, so that an arc closes on itself.
+    let turn = angular.z * dt / 2.0;
     let forward = (orientation * DVec3::X).truncate().normalize_or(DVec2::X);
-    let turned = |v: DVec2| (halfway * v.extend(0.0)).truncate();
-    let wanted = turned(forward.rotate(DVec2::from_array(command.velocity)));
-    let current = origin.truncate();
-    let planar = current + (wanted - current).clamp_length_max(command.linear_acceleration * dt);
+    let wanted = turned(forward.rotate(DVec2::from_array(command.velocity)), turn);
+    // A base's velocity turns with it, as wheels make it.
+    let current = turned(origin.truncate(), last_turn + turn);
 
-    let linear = planar.extend(origin.z) + angular.cross(halfway * arm);
+    // The limit is what a slope leaves of it: the drive also holds the base there.
+    let up = orientation * DVec3::Z;
+    let downhill = (gravity - up * gravity.dot(up)).truncate();
+    let change = wanted - current;
+    let limit = command.linear_acceleration - downhill.dot(change.normalize_or_zero());
+    let planar = current + change.clamp_length_max(limit.max(0.0) * dt);
+
+    let halfway_arm = DQuat::from_rotation_z(turn) * arm;
+    let linear = planar.extend(origin.z) + angular.cross(halfway_arm);
     (linear.to_array(), angular.to_array())
 }

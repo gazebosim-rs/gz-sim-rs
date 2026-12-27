@@ -2070,7 +2070,8 @@ impl Server {
         &self.simulation
     }
 
-    fn admit_world_edit(&self) -> Result<(), Error> {
+    /// Refuse a command that a closed world, or a reset to come, would lose.
+    fn admit_command(&self) -> Result<(), Error> {
         if self.is_shutdown {
             return Err(Error::WorldClosed);
         }
@@ -2080,6 +2081,11 @@ impl Server {
         if self.pending_reset || self.prepared_reset.is_some() {
             return Err(Error::IoPreparationRequired);
         }
+        Ok(())
+    }
+
+    fn admit_world_edit(&self) -> Result<(), Error> {
+        self.admit_command()?;
         self.simulation.validate_steps(0)?;
         if self
             .simulation
@@ -2214,9 +2220,7 @@ impl Server {
         model: u64,
         command: gz_sim_scene::BaseCommand,
     ) -> Result<(), Error> {
-        if self.reset_failed {
-            return Err(Error::ResetStreams);
-        }
+        self.admit_command()?;
         Ok(gz_sim_scene::command_base(
             &mut self.simulation,
             model,
@@ -2226,9 +2230,7 @@ impl Server {
 
     /// Leave a base to physics, as [`gz_sim_scene::release_base`].
     pub fn release_base(&mut self, model: u64) -> Result<(), Error> {
-        if self.reset_failed {
-            return Err(Error::ResetStreams);
-        }
+        self.admit_command()?;
         Ok(gz_sim_scene::release_base(&mut self.simulation, model)?)
     }
 

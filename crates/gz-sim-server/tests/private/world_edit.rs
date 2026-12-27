@@ -503,15 +503,28 @@ fn a_base_is_commanded_and_released_through_the_server() {
         .world()
         .get::<gz_sim_scene::WorldPose>(entity);
     assert!((pose.unwrap().translation[0] - 0.5).abs() < 1e-9);
-    server.reset_failed = true;
-    assert!(matches!(
-        server.command_base(base, forward),
-        Err(Error::ResetStreams)
-    ));
-    assert!(matches!(
-        server.release_base(base),
-        Err(Error::ResetStreams)
-    ));
+    type Closed = (fn(&mut Server), fn(&Error) -> bool);
+    let refusals: [Closed; 3] = [
+        (
+            |s| s.pending_reset = true,
+            |e| matches!(e, Error::IoPreparationRequired),
+        ),
+        (
+            |s| s.reset_failed = true,
+            |e| matches!(e, Error::ResetStreams),
+        ),
+        (
+            |s| s.is_shutdown = true,
+            |e| matches!(e, Error::WorldClosed),
+        ),
+    ];
+    for (close, expected) in refusals {
+        close(&mut server);
+        let refused = server.command_base(base, forward).unwrap_err();
+        assert!(expected(&refused), "{refused:?}");
+        let refused = server.release_base(base).unwrap_err();
+        assert!(expected(&refused), "{refused:?}");
+    }
 }
 
 #[test]

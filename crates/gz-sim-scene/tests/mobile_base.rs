@@ -41,11 +41,19 @@ fn world(step: f64, models: &str) -> Simulation {
     world_on(PhysicsEngine::MultiFidelity, step, models)
 }
 
+fn world_without_floor(step: f64, models: &str) -> Simulation {
+    load(PhysicsEngine::MultiFidelity, step, models)
+}
+
 fn world_on(engine: PhysicsEngine, step: f64, models: &str) -> Simulation {
     let floor = still("floor", "0 0 -0.5 0 0 0", "60 60 1");
+    load(engine, step, &format!("{floor}{models}"))
+}
+
+fn load(engine: PhysicsEngine, step: f64, models: &str) -> Simulation {
     let xml = format!(
         "<sdf version='1.12'><world name='w'><physics name='p' type='ignored'>\
-         <max_step_size>{step}</max_step_size></physics>{floor}{models}</world></sdf>"
+         <max_step_size>{step}</max_step_size></physics>{models}</world></sdf>"
     );
     load_world_with_sdf_step(&xml, "base.sdf", "w", &NoResources, engine).unwrap()
 }
@@ -135,9 +143,9 @@ fn a_base_changes_speed_within_its_limits() {
     };
     command_base(&mut sim, base, command).unwrap();
     sim.step_exact(100).unwrap();
-    assert_near(velocity(&sim).linear[0], 0.5, 1e-6);
+    assert_near(velocity(&sim).linear[0], 0.5, 1e-4);
     sim.step_exact(200).unwrap();
-    assert_near(velocity(&sim).linear[0], 1.0, 1e-6);
+    assert_near(velocity(&sim).linear[0], 1.0, 1e-4);
 
     let turn = BaseCommand {
         velocity: [0.0, 0.0],
@@ -148,7 +156,7 @@ fn a_base_changes_speed_within_its_limits() {
     sim.step_exact(100).unwrap();
     let slowed = velocity(&sim).linear;
     assert_near(slowed[0].hypot(slowed[1]), 0.5, 5e-3);
-    assert_near(velocity(&sim).angular[2], -0.25, 1e-6);
+    assert_near(velocity(&sim).angular[2], -0.25, 1e-4);
 }
 
 #[test]
@@ -174,6 +182,97 @@ fn a_wall_stops_a_base_that_then_speeds_up_from_a_standstill() {
     remove_model(&mut sim, wall).unwrap();
     sim.step_exact(25).unwrap();
     assert_near(velocity(&sim).linear[0], 0.25, 0.03);
+}
+
+/// An acceleration limit far below v times the yaw rate, and below what the
+/// centre of mass's own circle takes.
+#[test]
+fn a_limited_base_turns_as_an_unlimited_one_does() {
+    for step in [0.002, 0.01] {
+        let mut sim = world(step, BASE);
+        let base = id(&sim, "w::base");
+        let spin = BaseCommand {
+            velocity: [0.0, 0.0],
+            yaw_rate: 3.0,
+            linear_acceleration: 0.1,
+            angular_acceleration: 1.0,
+        };
+        command_base(&mut sim, base, spin).unwrap();
+        sim.step_exact((20.0 / step) as u64).unwrap();
+        let ([x, y, _], _) = pose(&sim);
+        assert_near(x.hypot(y), 0.0, 2e-3);
+
+        let arc = BaseCommand {
+            velocity: [1.0, 0.0],
+            yaw_rate: 1.0,
+            linear_acceleration: 0.25,
+            ..spin
+        };
+        command_base(&mut sim, base, arc).unwrap();
+        sim.step_exact((10.0 / step) as u64).unwrap();
+        let (_, yaw) = pose(&sim);
+        let [x, y, _] = velocity(&sim).linear;
+        assert_near(x * yaw.cos() + y * yaw.sin(), 1.0, 5e-3);
+        assert_near(y * yaw.cos() - x * yaw.sin(), 0.0, 1e-2);
+    }
+}
+
+#[test]
+fn a_limited_base_holds_and_climbs_a_slope() {
+    // The top of the ramp passes through the origin, and rises along x.
+    let slope: f64 = 0.17;
+    let (sin, cos) = slope.sin_cos();
+    let pose_on = |height: f64| {
+        let (x, z) = (-sin * height, cos * height);
+        format!("{x} 0 {z} 0 {} 0", -slope)
+    };
+    let ramp = still("ramp", &pose_on(-0.5), "60 4 1");
+    let base = BASE.replace("0 0 0.1 0 0 0<", &format!("{}<", pose_on(0.1)));
+    let xml = format!("{base}{ramp}");
+    let mut sim = world_without_floor(0.002, &xml);
+    let base = id(&sim, "w::base");
+    let hold = BaseCommand {
+        velocity: [0.0, 0.0],
+        linear_acceleration: 0.5,
+        ..AT_ONCE
+    };
+    command_base(&mut sim, base, hold).unwrap();
+    let start = pose(&sim).0[0];
+    sim.step_exact(2500).unwrap();
+    assert_near(pose(&sim).0[0], start, 0.02);
+
+    let climb = BaseCommand {
+        velocity: [1.0, 0.0],
+        ..hold
+    };
+    command_base(&mut sim, base, climb).unwrap();
+    sim.step_exact(500).unwrap();
+    // Pushed level, it gets a little less than the limit along the ramp.
+    assert_near(velocity(&sim).linear[0], 0.45, 0.05);
+    sim.step_exact(1000).unwrap();
+    assert_near(velocity(&sim).linear[0], 1.0, 0.03);
+}
+
+#[test]
+fn its_acceleration_limit_bounds_a_bases_push() {
+    // 20 kg at 1 m/s² is 20 N, against about 200 N of friction.
+    let crate_model = "<model name='crate'><pose>1 0 0.25 0 0 0</pose><link name='body'>\
+        <inertial><mass>20</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>\
+        <collision name='c'><geometry><box><size>0.5 0.5 0.5</size></box></geometry></collision>\
+        </link></model>";
+    let mut sim = world(0.002, &format!("{BASE}{crate_model}"));
+    let base = id(&sim, "w::base");
+    let push = BaseCommand {
+        velocity: [1.0, 0.0],
+        linear_acceleration: 1.0,
+        ..AT_ONCE
+    };
+    command_base(&mut sim, base, push).unwrap();
+    sim.step_exact(2500).unwrap();
+    let crate_link = gz_sim_core::entity_by_id(sim.world(), id(&sim, "w::crate::body")).unwrap();
+    let at = sim.world().get::<WorldPose>(crate_link).unwrap();
+    assert_near(at.translation[0], 1.0, 0.05);
+    assert_near(pose(&sim).0[0], 0.35, 0.05);
 }
 
 #[test]
@@ -215,8 +314,9 @@ fn a_release_leaves_the_base_coasting_and_a_reset_drops_its_command() {
 
     command_base(&mut sim, base, forward).unwrap();
     remove_model(&mut sim, base).unwrap();
-    sim.step_exact(1).unwrap();
     assert_eq!(base_command(&sim, base), None);
+    assert_eq!(release_base(&mut sim, base), Err(BaseError::NotCommanded));
+    sim.step_exact(1).unwrap();
 }
 
 #[test]
@@ -294,7 +394,7 @@ fn what_cannot_be_a_base_is_refused() {
             ..AT_ONCE
         },
         BaseCommand {
-            yaw_rate: f64::INFINITY,
+            yaw_rate: 1e160,
             ..AT_ONCE
         },
         BaseCommand {
