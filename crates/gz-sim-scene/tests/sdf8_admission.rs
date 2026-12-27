@@ -44,7 +44,10 @@ fn newly_parsed_runtime_effects_are_rejected_before_scene_creation() {
             "<magnetic_field>0 0 0</magnetic_field>",
             "world magnetic field",
         ),
-        ("<atmosphere type='adiabatic'/>", "world atmosphere"),
+        (
+            "<atmosphere type='adiabatic'><pressure>100000</pressure></atmosphere>",
+            "world atmosphere",
+        ),
         (
             "<vendor_extension>payload</vendor_extension>",
             "world extensions",

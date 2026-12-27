@@ -1287,16 +1287,22 @@ fn default_masks(surface: &sdformat::Surface) -> bool {
         && contact.category_bitmask.is_none_or(|mask| mask == default)
 }
 
+/// Whether a surface states nothing besides its ODE friction. Zero torsional
+/// friction says what every engine already does, since none models it.
+fn only_ode_friction(surface: &sdformat::Surface) -> bool {
+    let law = &surface.friction;
+    bounceless(surface)
+        && default_masks(surface)
+        && law.bullet.is_none()
+        && law.torsional.as_ref().is_none_or(|t| t.coefficient == 0.)
+}
+
 /// Whether a collision states surface parameters an engine must honour. A
-/// surface that only zeroes torsional friction says what every engine already
-/// does, since none models it, so it loads as an omitted one.
+/// surface that only zeroes torsional friction loads as an omitted one.
 fn explicit_surface(surface: &sdformat::Surface) -> bool {
     let law = &surface.friction;
-    let zero_torsion_only = bounceless(surface)
-        && default_masks(surface)
-        && law.ode.source.is_none()
-        && law.bullet.is_none()
-        && law.torsional.as_ref().is_some_and(|t| t.coefficient == 0.);
+    let zero_torsion_only =
+        only_ode_friction(surface) && law.ode.source.is_none() && law.torsional.is_some();
     surface.source.is_some() && !zero_torsion_only
 }
 
@@ -1311,19 +1317,15 @@ fn surface_coefficient(surface: &sdformat::Surface, use_sdf_default: bool) -> Op
 }
 
 fn local_isotropic_friction(surface: &sdformat::Surface) -> Option<IsotropicFriction> {
-    let law = &surface.friction;
-    let ode = &law.ode;
+    let ode = &surface.friction.ode;
     (ode.source.is_some()
-        && bounceless(surface)
+        && only_ode_friction(surface)
         && ode.mu == ode.mu2
         && ode.fdir1 == [0.; 3]
         && ode.slip1 == 0.
-        && ode.slip2 == 0.
-        && law.bullet.is_none()
-        && law.torsional.is_none()
-        && default_masks(surface))
-    .then(|| IsotropicFriction::new(ode.mu).ok())
-    .flatten()
+        && ode.slip2 == 0.)
+        .then(|| IsotropicFriction::new(ode.mu).ok())
+        .flatten()
 }
 
 /// The SDF surface is immutable construction data, including when a server

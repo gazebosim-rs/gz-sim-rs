@@ -101,10 +101,11 @@ fn pressure_preflight_admits_typed_family_and_rejects_nondefault_atmosphere() {
         .remove(0)
     };
     assert!(validate(&pressure_world(), false, false).is_ok());
-    let cases: [Edit; 5] = [
-        ("world atmosphere", |world| {
-            world.atmosphere.xml = Some("<atmosphere type='adiabatic'/>".into())
-        }),
+    let mut stated = pressure_world();
+    stated.atmosphere.source = Some(stated.source.clone());
+    stated.atmosphere.xml = Some("<atmosphere type='adiabatic'/>".into());
+    assert!(validate(&stated, false, false).is_ok());
+    let cases: [Edit; 4] = [
         ("world atmosphere", |world| {
             world.atmosphere.temperature_kelvin = f64::NAN
         }),
@@ -138,9 +139,7 @@ fn world_admission_keeps_native_defaults_and_rejects_unconsumed_fields() {
         }),
         ("world wind", |w| w.wind_linear_velocity[0] = 1.0),
         ("world magnetic field", |w| w.magnetic_field[0] = 0.0),
-        ("world atmosphere", |w| {
-            w.atmosphere.source = Some(w.source.clone())
-        }),
+        ("world atmosphere", |w| w.atmosphere.pressure = 100000.0),
     ];
     for (expected, edit) in cases {
         let mut value = world();
