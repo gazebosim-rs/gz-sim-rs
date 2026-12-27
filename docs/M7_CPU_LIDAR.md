@@ -11,7 +11,10 @@ maintained shape ray casts. The admitted ideal domain is 2–128 inclusive,
 strictly increasing horizontal angles spanning no more than one turn, horizontal
 resolution 1, one zero-angle vertical layer, finite ordered ranges with
 0 <= minimum < maximum, nonnegative finite range-resolution metadata, default
-no-noise configuration and the full visibility mask. GPU, multilayer,
+no-noise configuration and the full visibility mask. A `gpu_lidar` (`gpu_ray`
+alias) loads as the same sensor: its rays meet collisions, where upstream renders
+visuals, so it does not see a visual that has no collision, and sees a collision
+that has no visual. It publishes the scan, and no point cloud. Multilayer,
 interpolated, noisy, filtered-visibility and multiple-lidar inputs are refused.
 Other physics backends explicitly refuse this delivery's sensor admission.
 
