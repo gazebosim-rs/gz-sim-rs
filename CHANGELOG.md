@@ -22,7 +22,8 @@ Added:
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 - A collision or visual mesh may have a `model://` URI, found on the resource paths as
-  included models are. Applications pass `WorldRuntimeOptions::mesh_resources`.
+  included models are. The meshes of an included Fuel model come from the cache.
+  Applications pass `WorldRuntimeOptions::mesh_resources`.
 
 Changed:
 
