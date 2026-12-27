@@ -136,8 +136,7 @@ impl RapierBackend {
         motion: MaterialLinkMotion,
         friction: IsotropicFriction,
     ) -> Result<BodyId, PhysicsError> {
-        let mode = motion.mode();
-        self.spawn_primitive_with_surface(spec, rotation, inertia, mode, Some(friction))
+        self.spawn_primitive_with_surface(spec, rotation, inertia, motion.mode(), Some(friction))
     }
     pub fn spawn_material_plane(
         &mut self,

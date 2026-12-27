@@ -142,6 +142,14 @@ pub(super) struct ReducedPlan {
     pub joint_order: Vec<usize>,
 }
 
+impl ReducedPlan {
+    /// Whether the engine looks at the collider and friction of every link: to change
+    /// fidelity, or to solve reduced scalar joints.
+    pub(super) fn needs_uniform_links(&self) -> bool {
+        self.scalar_robot || self.switchable_root.is_some()
+    }
+}
+
 pub(super) enum JointConstruction<'a> {
     Impulse,
     Controller,
