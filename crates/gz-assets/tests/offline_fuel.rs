@@ -273,6 +273,9 @@ fn a_fuel_world_is_read_from_the_cache_and_downloaded_only_when_allowed() {
     assert_eq!(online.read_world(url).unwrap().xml, WORLD);
     let (line, listener) = server.join().unwrap();
     assert!(line.starts_with("GET /1.0/alice/worlds/yard"), "{line}");
+    // Named like a world, and first.
+    let directory = cache.join(format!("127.0.0.1%3A{port}/alice/worlds/yard/2/a.sdf"));
+    std::fs::create_dir(directory).unwrap();
     let cached = offline.read_world(url).unwrap();
     assert_eq!(cached.xml, WORLD);
     assert!(

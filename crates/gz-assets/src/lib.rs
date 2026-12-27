@@ -35,7 +35,7 @@ pub enum AssetError {
     Fuel(#[from] gz_fuel_tools::Error),
     #[error("no usable cached Fuel model")]
     CacheMiss,
-    #[error("Fuel world {0} is not cached")]
+    #[error("no usable cached copy of Fuel world {0}")]
     WorldCacheMiss(String),
     #[error("Fuel world {0} has no .sdf file")]
     NoWorldFile(PathBuf),
@@ -150,6 +150,7 @@ impl LocalResources {
         let file = entries
             .filter_map(|entry| Some(entry.ok()?.path()))
             .filter(|path| path.extension().is_some_and(|extension| extension == "sdf"))
+            .filter(|path| path.is_file())
             .min();
         self.read_path(&file.ok_or(AssetError::NoWorldFile(directory))?)
     }
