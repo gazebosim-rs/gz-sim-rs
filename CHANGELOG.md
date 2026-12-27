@@ -34,6 +34,11 @@ Added:
   `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
   Such a robot cannot be parked while friction holds a load.
   `set_robot_joint_friction` sets friction on the engine.
+- The multifidelity engine enforces the `<velocity>` limit of a revolute or prismatic
+  joint in such a model, also under a force controller. It used to be refused. A
+  driven joint may travel a few percent below its limit, and one with a limit of zero
+  stays put. A `DiffDrive` limits its own wheels by its commands alone. Limits roughly
+  double the time a small robot takes to step. `set_robot_joint_speed_limit` sets one on the engine.
 
 Changed:
 
