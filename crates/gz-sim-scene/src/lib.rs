@@ -290,7 +290,7 @@ pub struct CollisionDensity(pub f64);
 pub struct WorldLight(pub Box<sdformat::Light>);
 
 /// The shape a collision declares, shared with the reset blueprint. Editing it
-/// does not reconfigure the installed backend.
+/// does not reconfigure the installed backend. One that can touch nothing has none.
 #[derive(Component, Debug, Clone)]
 pub struct CollisionGeometry(pub Arc<Geometry>);
 
@@ -1285,6 +1285,12 @@ fn explicit_surface(surface: &sdformat::Surface) -> bool {
     surface.source.is_some() && !zero_torsion_only
 }
 
+/// No mask bits, so the shape collides with no other.
+fn touches_nothing(surface: &sdformat::Surface) -> bool {
+    let contact = &surface.contact;
+    contact.collide_bitmask == 0 && contact.category_bitmask.unwrap_or(0) == 0
+}
+
 fn surface_coefficient(surface: &sdformat::Surface, use_sdf_default: bool) -> Option<f64> {
     (explicit_surface(surface) || use_sdf_default).then_some(surface.friction.ode.mu)
 }
@@ -1552,21 +1558,25 @@ fn build_model(
             name,
             "visual plugins",
         )?;
+        let local_engine = matches!(
+            context.engine,
+            PhysicsEngine::Rapier | PhysicsEngine::MultiFidelity
+        );
+        // The body leaves out what can touch nothing. A contact plan names shapes by
+        // their place among the link's collisions, so there they all stay.
+        let solid = |c: &sdformat::Collision| {
+            !local_engine || context.contact_compounds || !touches_nothing(&c.surface)
+        };
+        let collisions: Vec<_> = link.collisions.iter().filter(|c| solid(c)).collect();
         // Scenery such as a floor marking: it shows, and nothing can touch it.
-        let scenery = is_static
-            && link.collisions.is_empty()
-            && link.sensors.is_empty()
-            && matches!(
-                context.engine,
-                PhysicsEngine::Rapier | PhysicsEngine::MultiFidelity
-            );
+        let scenery = is_static && local_engine && collisions.is_empty() && link.sensors.is_empty();
         require(
             observer
                 || scenery
-                || (gpu_arm && link.collisions.is_empty())
-                || link.collisions.len() == 1
-                || (context.contact_compounds && (1..=2).contains(&link.collisions.len()))
-                || (context.engine == PhysicsEngine::MultiFidelity && !link.collisions.is_empty()),
+                || (gpu_arm && collisions.is_empty())
+                || collisions.len() == 1
+                || (context.contact_compounds && (1..=2).contains(&collisions.len()))
+                || (context.engine == PhysicsEngine::MultiFidelity && !collisions.is_empty()),
             name,
             "collision count (expected one)",
         )?;
@@ -1575,11 +1585,11 @@ fn build_model(
             name,
             "fluid added mass",
         )?;
-        let mut solids = Vec::with_capacity(link.collisions.len());
+        let mut solids = Vec::with_capacity(collisions.len());
         let mut plane = None;
         let mut mesh_collision = None;
         let mut local_friction = None;
-        for collision in &link.collisions {
+        for &collision in &collisions {
             if context.engine == PhysicsEngine::MultiFidelity || context.gpu_tool_scene {
                 let material = if use_sdf_default && !explicit_surface(&collision.surface) {
                     Some(IsotropicFriction::new(collision.surface.friction.ode.mu)?)
@@ -1626,7 +1636,7 @@ fn build_model(
                 "offset collision pose",
             )?;
             if let Geometry::Mesh(mesh) = &collision.geometry {
-                require(link.collisions.len() == 1, name, "compound mesh collision")?;
+                require(collisions.len() == 1, name, "compound mesh collision")?;
                 let geometry = gz_assets::mesh::load(mesh).map_err(|source| LoadError::Mesh {
                     entity: name.clone(),
                     source,
@@ -1648,11 +1658,7 @@ fn build_model(
                     half_extents: size.map(|v| v * 0.5),
                 },
                 Geometry::Plane { normal, size } => {
-                    require(
-                        link.collisions.len() == 1,
-                        name,
-                        "plane in compound collision",
-                    )?;
+                    require(collisions.len() == 1, name, "plane in compound collision")?;
                     plane = Some((normal, size));
                     continue;
                 }
@@ -1877,7 +1883,7 @@ fn build_model(
                             rotation,
                             inertia,
                             prescribed.is_some(),
-                            surface_coefficient(&link.collisions[0].surface, use_sdf_default),
+                            surface_coefficient(&collisions[0].surface, use_sdf_default),
                         )?
                     };
                     if let Some(path) = prescribed.as_ref().and_then(|p| p.path.as_ref()) {
@@ -1935,7 +1941,7 @@ fn build_model(
         sim.world_mut()
             .entity_mut(link_entity)
             .insert(LinkProperties(link.properties));
-        if let Some(retros) = lidar::LaserRetros::of(&link.collisions) {
+        if let Some(retros) = lidar::LaserRetros::of(collisions) {
             sim.world_mut().entity_mut(link_entity).insert(retros);
         }
         sim.world_mut().entity_mut(link_entity).insert(Velocity {
@@ -1971,7 +1977,7 @@ fn build_model(
                     EntityKind::Collision,
                     None,
                     child.density,
-                    Some((part as u32, &child.geometry)),
+                    Some((part as u32, solid(child).then_some(&child.geometry))),
                 )
             })
             .chain(link.visuals.iter().map(|child| {
@@ -1996,7 +2002,7 @@ fn build_model(
                 world,
             )?;
             sim.world_mut().entity_mut(entity).insert(AttachedPose);
-            if let Some((_, geometry)) = collision {
+            if let Some((_, Some(geometry))) = collision {
                 sim.world_mut()
                     .entity_mut(entity)
                     .insert(CollisionGeometry(Arc::new(geometry.clone())));
