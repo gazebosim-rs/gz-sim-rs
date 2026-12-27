@@ -166,19 +166,14 @@ pub(super) fn parse_for_engine(
     let right = fields
         .get("right_joint")
         .ok_or_else(|| error(model, "DiffDrive wheel pair"))?;
-    let caster = model
-        .joints
-        .iter()
-        .find(|joint| joint.kind == JointKind::Ball);
-    let caster_count = usize::from(local && caster.is_some());
     require(
         !left.is_empty()
             && !right.is_empty()
             && left != right
             && !left.contains("::")
             && !right.contains("::")
-            && model.links.len() == 3 + caster_count
-            && model.joints.len() == 2 + caster_count
+            // Joint admission checks the tree that other joints make with the wheels.
+            && (local || model.links.len() == 3 && model.joints.len() == 2)
             && model
                 .links
                 .iter()
@@ -260,16 +255,6 @@ pub(super) fn parse_for_engine(
         positions[index] = child.pose.transform.translation;
         wheel_speed[index] = axis.velocity.min(f64::MAX);
         wheel_force[index] = axis.effort.min(f64::MAX);
-    }
-    if let Some(caster) = caster {
-        require(
-            caster.parent == parent_name
-                && caster.child != parent_name
-                && !children.contains(&caster.child)
-                && model.links.iter().any(|link| link.name == caster.child),
-            &model.scoped_name,
-            "DiffDrive caster attachment",
-        )?;
     }
     // SDF wheel poses are often rounded to micrometres in the source model.
     let tolerance = if local { 1e-5 } else { 0. };

@@ -21,6 +21,8 @@ Added:
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- On the multifidelity engine, a model with a `DiffDrive` may have other links and
+  joints, such as a lift or sprung castors. Only one ball caster was admitted.
 
 Changed:
 

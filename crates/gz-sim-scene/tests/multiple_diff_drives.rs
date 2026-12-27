@@ -286,3 +286,76 @@ fn eight_loaded_owners_keep_real_motion_pause_reset_and_retirement_independent()
         assert!(entity_by_id(sim.world(), *id).is_none());
     }
 }
+
+/// The wheel course robot, with a lift that carries a sprung mast beside its wheels.
+fn lifting_robot() -> String {
+    let link = |name: &str, z: f64| {
+        format!(
+            "<link name='{name}'><pose>0 0 {z} 0 0 0</pose><inertial><mass>0.5</mass><inertia>\
+             <ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz></inertia></inertial><collision name='c'>\
+             <geometry><box><size>0.1 0.1 0.02</size></box></geometry></collision></link>"
+        )
+    };
+    let joint = |parent: &str, child: &str| {
+        format!(
+            "<joint name='{child}_joint' type='prismatic'><parent>{parent}</parent>\
+             <child>{child}</child><axis><xyz>0 0 1</xyz><limit><lower>-0.02</lower>\
+             <upper>0.02</upper></limit><dynamics><damping>20</damping>\
+             <spring_stiffness>1000</spring_stiffness></dynamics></axis></joint>"
+        )
+    };
+    let extra = [
+        link("lift", 0.3),
+        link("mast", 0.5),
+        joint("base_link", "lift"),
+        joint("lift", "mast"),
+    ];
+    let plugin = "<plugin filename=\"gz-sim-diff-drive-system\"";
+    include_str!("../../../examples/wheel_course.sdf").replacen(
+        plugin,
+        &(extra.concat() + plugin),
+        1,
+    )
+}
+
+#[test]
+fn a_drive_moves_a_robot_that_has_other_joints() {
+    let load = |xml: &str| {
+        let engine = PhysicsEngine::MultiFidelity;
+        load_world_with_sdf_step(xml, "lift.sdf", "default", &sdformat::NoResources, engine)
+    };
+    let drive = |xml: &str| {
+        let mut sim = load(xml).unwrap();
+        let id = identities(&sim)["robot"];
+        set_diff_drive_command(&mut sim, id, 0.4, 0.3).unwrap();
+        sim.step_exact(2000).unwrap();
+        let entity = entity_by_id(sim.world(), id).unwrap();
+        let odometry = sim.world().get::<DiffDriveSample>(entity).unwrap().pose;
+        let pose = sim.world().get::<WorldPose>(entity).unwrap();
+        let yaw = 2.0 * pose.rotation[2].atan2(pose.rotation[3]);
+        [pose.translation[0], pose.translation[1], yaw]
+            .into_iter()
+            .chain(odometry)
+    };
+    let alone = include_str!("../../../examples/wheel_course.sdf");
+    for (value, alone) in drive(&lifting_robot()).zip(drive(alone)) {
+        assert!(
+            alone > 0.1 && (value - alone).abs() < 0.05 * alone,
+            "{value} {alone}"
+        );
+    }
+
+    let left = "<parent>base_link</parent><child>left_wheel</child>";
+    let caster = "<parent>base_link</parent><child>caster</child>";
+    for (from, to, feature) in [
+        (
+            left,
+            left.replace("base_link", "lift"),
+            "DiffDrive wheel pair",
+        ),
+        (caster, left.to_owned(), "multiple parent joints"),
+    ] {
+        let error = load(&lifting_robot().replace(from, &to)).err().unwrap();
+        assert!(error.to_string().contains(feature), "{error}");
+    }
+}
