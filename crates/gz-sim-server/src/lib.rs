@@ -44,8 +44,6 @@ mod set_physics;
 mod set_pose;
 mod world_io;
 
-pub use set_physics::declared_real_time_factor;
-
 pub use options::{ServerOptions, SetupError, as_valid_topic};
 
 use bevy_ecs::entity::Entity;
@@ -1764,7 +1762,7 @@ impl Server {
         ])?;
         let removals = removals::Removals::new([remove, remove_blocking]);
         let pose_requests = set_pose::PoseRequests::new([set_pose, set_poses]);
-        let real_time_factor = declared_real_time_factor(&simulation);
+        let real_time_factor = gz_sim_scene::declared_real_time_factor(&simulation);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()

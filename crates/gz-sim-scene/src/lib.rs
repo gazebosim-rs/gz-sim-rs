@@ -248,6 +248,14 @@ impl WorldPhysics {
     }
 }
 
+/// The real-time factor a loaded world's physics profile declares, or 1 without one.
+pub fn declared_real_time_factor(sim: &Simulation) -> f64 {
+    sim.world()
+        .get_resource::<WorldPhysics>()
+        .and_then(WorldPhysics::selected)
+        .map_or(1.0, |physics| physics.real_time_factor)
+}
+
 /// Owned visual/lidar metadata. Rendering and lidar effects are separate systems.
 #[derive(Component, Debug, Clone)]
 pub struct VisualProperties(pub sdformat::VisualProperties);

@@ -431,7 +431,7 @@ fn run_selected_camera_http_port(
     } = viewer;
     // Validate the wall-clock range before creating workers or advancing physics.
     let step = simulation.step_duration();
-    let factor = gz_sim_server::declared_real_time_factor(&simulation);
+    let factor = gz_sim_scene::declared_real_time_factor(&simulation);
     let period = wall_period(step, factor)?;
     Instant::now()
         .checked_add(period)
