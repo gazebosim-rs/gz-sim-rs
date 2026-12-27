@@ -146,7 +146,7 @@ pub(super) enum ControlWork {
     Stop,
 }
 
-struct Service {
+pub(super) struct Service {
     key: String,
     /// The type of its requests.
     message: &'static str,
