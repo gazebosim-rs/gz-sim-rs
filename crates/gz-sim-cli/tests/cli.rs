@@ -516,7 +516,11 @@ fn a_cached_fuel_world_runs_from_its_url() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("default::ball::body 0 0 5"));
     let missing = run("other");
     assert_eq!(missing.status.code(), Some(1), "{missing:?}");
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("/worlds/other is not cached"));
+    let error = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        error.contains("no usable cached copy of Fuel world"),
+        "{error}"
+    );
 }
 
 #[test]
