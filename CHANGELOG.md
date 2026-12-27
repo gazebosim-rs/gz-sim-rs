@@ -85,6 +85,11 @@ Added:
   driven joint may travel a few percent below its limit, and one with a limit of zero
   stays put. A `DiffDrive` limits its own wheels by its commands alone. Limits roughly
   double the time a small robot takes to step. `set_robot_joint_speed_limit` sets one on the engine.
+- The collisions of one link may have different `<friction>` on the multifidelity
+  engine, such as frictionless castors on a chassis. It used to be refused, and still is
+  on a model with `ReducedScalarJoints` or `SwitchableArticulation`, or a prescribed
+  one. `spawn_mixed_friction_link`
+  makes such a link on the engine.
 
 Changed:
 

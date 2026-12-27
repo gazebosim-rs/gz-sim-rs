@@ -12,6 +12,16 @@ pub enum MaterialLinkMotion {
     Articulation,
 }
 
+impl MaterialLinkMotion {
+    pub(super) fn mode(self) -> PrimitiveMode {
+        match self {
+            Self::Ordinary => PrimitiveMode::Ordinary,
+            Self::Prescribed => PrimitiveMode::Prescribed,
+            Self::Articulation => PrimitiveMode::Articulation,
+        }
+    }
+}
+
 /// An authored minimum-combined, isotropic Coulomb coefficient.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IsotropicFriction(f64);
@@ -52,6 +62,8 @@ impl Restitution {
 #[derive(Default)]
 pub(super) struct PrimitiveSurface {
     pub(super) friction: Option<IsotropicFriction>,
+    /// Of each part of a compound.
+    pub(super) part_friction: Option<std::sync::Arc<[f64]>>,
     pub(super) restitution: Option<Restitution>,
 }
 
@@ -60,6 +72,7 @@ impl PrimitiveSurface {
         if let Some(friction) = self.friction {
             friction.apply(shape);
         }
+        shape.set_part_friction(self.part_friction);
         if let Some(restitution) = self.restitution {
             restitution.apply(shape);
         }
@@ -105,6 +118,7 @@ impl RapierBackend {
             PrimitiveSurface {
                 friction,
                 restitution: Some(restitution),
+                ..Default::default()
             },
             &[],
         )
@@ -119,11 +133,7 @@ impl RapierBackend {
         motion: MaterialLinkMotion,
         friction: IsotropicFriction,
     ) -> Result<BodyId, PhysicsError> {
-        let mode = match motion {
-            MaterialLinkMotion::Ordinary => PrimitiveMode::Ordinary,
-            MaterialLinkMotion::Prescribed => PrimitiveMode::Prescribed,
-            MaterialLinkMotion::Articulation => PrimitiveMode::Articulation,
-        };
+        let mode = motion.mode();
         self.spawn_primitive_with_surface(spec, rotation, inertia, mode, Some(friction))
     }
     pub fn spawn_material_plane(

@@ -63,3 +63,9 @@ velocity it does nothing, and outside it brings the velocity back to the band's 
 in one solver row. A zero target makes that a speed limit. The default of zero leaves
 every row as it was. Multibody joints and the 2D wide rows ignore the field.
 [The robot speed limits](../../crates/gz-physics-rapier/src/joints/brakes.rs) use it.
+
+`Collider::set_part_friction` gives each part of a compound shape its own friction.
+The narrow phase looks it up by the manifold's subshape and does not cluster the
+contacts of such a collider. Without it, contacts are generated as before. The
+field is not serialized.
+[Links with mixed friction](../../crates/gz-physics-rapier/src/compound.rs) use it.

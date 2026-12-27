@@ -1831,6 +1831,22 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Create a link whose collision parts each have their own friction.
+    /// A part without one gets the engine's default.
+    pub fn spawn_mixed_friction_link(
+        &mut self,
+        parts: &[gz_physics::CollisionSpec],
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        motion: MaterialLinkMotion,
+        friction: &[Option<IsotropicFriction>],
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_mixed_friction_link(parts, body, rotation, inertia, motion, friction)
+            .map_err(engine_error)
+    }
+
     /// Use the local solver's 120 Hz fixed-body contact response.
     pub fn use_stiff_static_contacts(&mut self) {
         self.solver.use_stiff_static_contacts();
