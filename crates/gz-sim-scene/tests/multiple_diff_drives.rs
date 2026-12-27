@@ -3,10 +3,10 @@
 //! Real admitted M8 graphs; no original-System or no-slip trajectory oracle.
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    DiffDriveCommandError, DiffDriveSample, EntityKind, MAX_DIFF_DRIVES, Name, PhysicsEngine,
-    SceneResetError, WorldPose, diff_drive_binding_matches, initial_diff_drive_configurations,
-    initial_diff_drive_configurations_with_identity, load_world_with_sdf_step, remove_model,
-    reset_loaded_world, set_diff_drive_command,
+    DiffDriveCommandError, DiffDriveSample, EntityKind, LoadError, MAX_DIFF_DRIVES, Name,
+    PhysicsEngine, SceneResetError, WorldPose, diff_drive_binding_matches,
+    initial_diff_drive_configurations, initial_diff_drive_configurations_with_identity,
+    load_world_with_sdf_step, remove_model, reset_loaded_world, set_diff_drive_command,
 };
 use std::{collections::BTreeMap, time::Duration};
 const XML: &str = include_str!("../../../examples/m8_diff_drive.sdf");
@@ -53,15 +53,8 @@ fn pair_xml() -> String {
     };
     XML.replacen(robot, &(owner("left", -2) + &owner("right", 2)), 1)
 }
-fn load() -> Simulation {
-    load_world_with_sdf_step(
-        &pair_xml(),
-        "m59-two-drives.sdf",
-        "default",
-        &sdformat::NoResources,
-        PhysicsEngine::Rapier,
-    )
-    .unwrap()
+fn load(xml: &str, engine: PhysicsEngine) -> Result<Simulation, LoadError> {
+    load_world_with_sdf_step(xml, "drives.sdf", "default", &sdformat::NoResources, engine)
 }
 fn identities(sim: &Simulation) -> BTreeMap<String, u64> {
     initial_diff_drive_configurations_with_identity(sim)
@@ -85,7 +78,7 @@ fn two_real_drive_models_receive_independent_commands_and_measured_encoder_motio
         ),
         Err(SceneResetError::MissingInitialState)
     ));
-    let mut sim = load();
+    let mut sim = load(&pair_xml(), PhysicsEngine::Rapier).unwrap();
     let ids = identities(&sim);
     assert_eq!(ids.len(), 2);
     assert_eq!(initial_diff_drive_configurations(&sim).unwrap().count(), 2);
@@ -133,7 +126,7 @@ fn two_real_drive_models_receive_independent_commands_and_measured_encoder_motio
 
 #[test]
 fn removing_one_real_drive_retires_only_it_and_loaded_reset_restores_both_original_ids() {
-    let mut sim = load();
+    let mut sim = load(&pair_xml(), PhysicsEngine::Rapier).unwrap();
     let ids = identities(&sim);
     let left = ids["robot_left"];
     let right = ids["robot_right"];
@@ -193,7 +186,7 @@ fn fleet_counts_and_overflow_refusal_preserve_loaded_identity_domain() {
             &sdformat::NoResources,
             PhysicsEngine::Rapier,
         ),
-        Err(gz_sim_scene::LoadError::Unsupported {
+        Err(LoadError::Unsupported {
             feature: "multiple differential-drive systems",
             ..
         })
@@ -287,6 +280,8 @@ fn eight_loaded_owners_keep_real_motion_pause_reset_and_retirement_independent()
     }
 }
 
+const COURSE: &str = include_str!("../../../examples/wheel_course.sdf");
+
 /// The wheel course robot, with a lift that carries a sprung mast beside its wheels.
 fn lifting_robot() -> String {
     let link = |name: &str, z: f64| {
@@ -311,21 +306,13 @@ fn lifting_robot() -> String {
         joint("lift", "mast"),
     ];
     let plugin = "<plugin filename=\"gz-sim-diff-drive-system\"";
-    include_str!("../../../examples/wheel_course.sdf").replacen(
-        plugin,
-        &(extra.concat() + plugin),
-        1,
-    )
+    COURSE.replacen(plugin, &(extra.concat() + plugin), 1)
 }
 
 #[test]
 fn a_drive_moves_a_robot_that_has_other_joints() {
-    let load = |xml: &str| {
-        let engine = PhysicsEngine::MultiFidelity;
-        load_world_with_sdf_step(xml, "lift.sdf", "default", &sdformat::NoResources, engine)
-    };
     let drive = |xml: &str| {
-        let mut sim = load(xml).unwrap();
+        let mut sim = load(xml, PhysicsEngine::MultiFidelity).unwrap();
         let id = identities(&sim)["robot"];
         set_diff_drive_command(&mut sim, id, 0.4, 0.3).unwrap();
         sim.step_exact(2000).unwrap();
@@ -337,8 +324,7 @@ fn a_drive_moves_a_robot_that_has_other_joints() {
             .into_iter()
             .chain(odometry)
     };
-    let alone = include_str!("../../../examples/wheel_course.sdf");
-    for (value, alone) in drive(&lifting_robot()).zip(drive(alone)) {
+    for (value, alone) in drive(&lifting_robot()).zip(drive(COURSE)) {
         assert!(
             alone > 0.1 && (value - alone).abs() < 0.05 * alone,
             "{value} {alone}"
@@ -354,8 +340,14 @@ fn a_drive_moves_a_robot_that_has_other_joints() {
             "DiffDrive wheel pair",
         ),
         (caster, left.to_owned(), "multiple parent joints"),
+        (
+            "<link name='lift'>",
+            "<link name='loose'/><link name='lift'>".into(),
+            "DiffDrive wheel pair",
+        ),
     ] {
-        let error = load(&lifting_robot().replace(from, &to)).err().unwrap();
+        let world = lifting_robot().replace(from, &to);
+        let error = load(&world, PhysicsEngine::MultiFidelity).err().unwrap();
         assert!(error.to_string().contains(feature), "{error}");
     }
 }

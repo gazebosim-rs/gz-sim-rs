@@ -172,8 +172,9 @@ pub(super) fn parse_for_engine(
             && left != right
             && !left.contains("::")
             && !right.contains("::")
-            // Joint admission checks the tree that other joints make with the wheels.
-            && (local || model.links.len() == 3 && model.joints.len() == 2)
+            // With the one parent per link that joint admission asks for, one free tree.
+            && model.links.len() == model.joints.len() + 1
+            && (local || model.links.len() == 3)
             && model
                 .links
                 .iter()
@@ -201,7 +202,6 @@ pub(super) fn parse_for_engine(
         "DiffDrive wheel pair",
     )?;
     let mut positions = [[0.0; 3]; 2];
-    let mut children = BTreeSet::new();
     let mut wheel_speed = [0.0; 2];
     let mut wheel_force = [0.0; 2];
     for (index, name) in [left, right].into_iter().enumerate() {
@@ -219,7 +219,6 @@ pub(super) fn parse_for_engine(
             joint.kind == JointKind::Revolute
                 && joint.parent == parent_name
                 && joint.child != parent_name
-                && children.insert(&joint.child)
                 && joint.axis2.is_none()
                 && joint.pose.transform == Transform::default()
                 && (joint.pose.relative_to.is_empty() || joint.pose.relative_to == joint.child)
