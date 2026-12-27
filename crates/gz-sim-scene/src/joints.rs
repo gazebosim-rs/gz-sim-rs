@@ -67,17 +67,31 @@ pub struct UniversalJointSample {
     pub epoch: u64,
 }
 
-pub(super) fn mixed_robot(model: &Model) -> bool {
-    model.joints.iter().any(|j| {
-        matches!(
-            j.kind,
-            sdformat::JointKind::Universal
-                | sdformat::JointKind::Revolute2
-                | sdformat::JointKind::Ball
-                | sdformat::JointKind::Prismatic
-                | sdformat::JointKind::Screw
-        )
-    })
+/// Whether the engine solves the whole model as one robot: some joint needs what a
+/// hinge solved on its own does not offer.
+pub(super) fn is_robot(model: &Model) -> bool {
+    let kinds =
+        |kinds: &[sdformat::JointKind]| model.joints.iter().any(|j| kinds.contains(&j.kind));
+    let hinge = |needs: fn(&sdformat::Axis) -> bool| {
+        let axes = model.joints.iter().filter_map(|joint| joint.axis.as_ref());
+        kinds(&[sdformat::JointKind::Revolute]) && axes.into_iter().any(needs)
+    };
+    kinds(&[
+        sdformat::JointKind::Universal,
+        sdformat::JointKind::Revolute2,
+        sdformat::JointKind::Ball,
+        sdformat::JointKind::Prismatic,
+        sdformat::JointKind::Screw,
+    ]) || kinds(&[sdformat::JointKind::Fixed]) && kinds(&[sdformat::JointKind::Revolute])
+        || hinge(|axis| {
+            let dynamics = &axis.dynamics;
+            dynamics.damping != 0. || dynamics.friction != 0. || dynamics.spring_stiffness != 0.
+        })
+        // A motor that commands a velocity keeps to the limits itself.
+        || hinge(|axis| axis.effort.is_finite() || axis.velocity.is_finite())
+            && !model.plugins.iter().any(|plugin| {
+                diff_drive::is_plugin(plugin) || joint_controller::commands_velocity(plugin)
+            })
 }
 
 pub(super) fn is_scalar_tree_plugin(plugin: &sdformat::Plugin) -> bool {
@@ -102,7 +116,7 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
     let root = xml.root_element();
     if markers.next().is_some()
         || engine != Some("multifidelity")
-        || !mixed_robot(model)
+        || !is_robot(model)
         || !model.joints.iter().all(|joint| {
             matches!(
                 joint.kind,
@@ -194,7 +208,7 @@ pub(super) fn validate_model(
             .joints
             .iter()
             .all(|j| j.kind == sdformat::JointKind::Fixed);
-    let robot = engine == Some("multifidelity") && mixed_robot(model);
+    let robot = engine == Some("multifidelity") && is_robot(model);
     require(
         robot || options.is_none_or(|o| o.additional_pgs_iterations.is_none()),
         &model.scoped_name,
@@ -444,7 +458,7 @@ pub(super) fn build(
     construction: JointConstruction<'_>,
     drive_wheels: &[&str],
 ) -> Result<(), LoadError> {
-    let robot = mixed_robot(model);
+    let robot = is_robot(model);
     let mut order: Vec<_> = (0..model.joints.len()).collect();
     let scalar_robot =
         matches!(construction, JointConstruction::Reduced(plan) if plan.scalar_robot);
