@@ -25,6 +25,11 @@ Added:
 - `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
   while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
   whether they were put there; upstream's says only that the request was queued.
+- Input logs (part of FW16 and FW20): `gz-sim-rs WORLD --server --record-inputs FILE`
+  writes each input that changes a world with the step it took effect on, and
+  `--replay-inputs FILE` applies them on those steps again. An embedder uses
+  `Server::record_inputs`, `take_recorded_inputs` and `schedule_input`. See
+  [INPUT_LOG.md](docs/INPUT_LOG.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

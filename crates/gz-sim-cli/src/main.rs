@@ -84,6 +84,22 @@ struct Args {
     /// Record admitted scene/poses and committed browser controls into a new local directory.
     #[arg(long, requires = "web_lifecycle", conflicts_with_all = ["replay", "camera_worker"])]
     record_scene: Option<PathBuf>,
+    /// Write each input that changes the world, with the step it takes effect on, to this new file.
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "server",
+        conflicts_with = "camera_worker"
+    )]
+    record_inputs: Option<PathBuf>,
+    /// Apply the inputs a run recorded, each on its step, to repeat that run.
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "server",
+        conflicts_with = "camera_worker"
+    )]
+    replay_inputs: Option<PathBuf>,
     /// Present a finalized local recording read-only; no native world is created.
     #[arg(long, requires = "web_viewer", conflicts_with_all = ["web_lifecycle", "camera_worker", "run", "iterations", "step_ns", "resource_path", "fuel_cache_path", "fuel_download"])]
     replay: bool,
@@ -245,6 +261,19 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 live::SynchronizedCameraOptions {
                     worker: args.camera_worker.expect("clap requires the camera worker"),
                     xyz_rgb_topic: args.camera_xyzrgb_topic,
+                },
+                viewer,
+                args.web_http_port,
+            )
+        } else if args.record_inputs.is_some() || args.replay_inputs.is_some() {
+            live::run_with_inputs(
+                simulation,
+                &args.world,
+                args.run,
+                args.iterations.unwrap_or(0),
+                live::InputOptions {
+                    record: args.record_inputs,
+                    replay: args.replay_inputs,
                 },
                 viewer,
                 args.web_http_port,

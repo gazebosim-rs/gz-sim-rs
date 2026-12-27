@@ -8,7 +8,8 @@ use signal_hook::{
 };
 use std::{
     error::Error,
-    io,
+    fs::File,
+    io::{self, Write},
     num::NonZeroUsize,
     path::PathBuf,
     sync::{
@@ -337,6 +338,68 @@ impl CameraSelection {
     }
 }
 
+/// Files of a world's inputs, one [`gz_sim_server::TimedInput`] a line.
+#[derive(Default)]
+pub struct InputOptions {
+    /// Write each input that takes effect here, over nothing that exists.
+    pub record: Option<PathBuf>,
+    /// Apply the inputs in this file, each on the step it names.
+    pub replay: Option<PathBuf>,
+}
+
+/// Inputs being written, as they take effect.
+struct InputRecording(Option<File>);
+
+impl InputRecording {
+    /// Read the inputs to replay and open the file to record to.
+    fn start(options: &InputOptions, server: &mut Server) -> Result<Self, Box<dyn Error>> {
+        if let Some(path) = &options.replay {
+            for (index, line) in std::fs::read_to_string(path)?.lines().enumerate() {
+                let input = line
+                    .parse()
+                    .map_err(|error| format!("{} line {}: {error}", path.display(), index + 1))?;
+                server.schedule_input(input);
+            }
+        }
+        let file = options.record.as_ref().map(File::create_new).transpose()?;
+        if file.is_some() {
+            server.record_inputs();
+        }
+        Ok(Self(file))
+    }
+
+    fn write(&mut self, server: &mut Server) -> io::Result<()> {
+        if let Some(file) = &mut self.0 {
+            for input in server.take_recorded_inputs() {
+                writeln!(file, "{input}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Run without cameras, recording the world's inputs or replaying them.
+pub fn run_with_inputs(
+    simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    inputs: InputOptions,
+    viewer: ViewerOptions,
+    http_port: Option<u16>,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_selected_camera_http_port(
+        simulation,
+        world,
+        running,
+        iterations,
+        CameraSelection::Independent(CameraOptions::default()),
+        inputs,
+        viewer,
+        http_port,
+    )
+}
+
 pub fn run(
     simulation: Simulation,
     world: &str,
@@ -384,6 +447,7 @@ pub fn run_with_camera_http_port(
         running,
         iterations,
         CameraSelection::Independent(camera),
+        InputOptions::default(),
         viewer,
         http_port,
     )
@@ -406,17 +470,20 @@ pub fn run_with_synchronized_camera_http_port(
         running,
         iterations,
         CameraSelection::Synchronized(camera),
+        InputOptions::default(),
         viewer,
         http_port,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_selected_camera_http_port(
     mut simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
     camera: CameraSelection,
+    inputs: InputOptions,
     viewer: ViewerOptions,
     http_port: Option<u16>,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
@@ -439,6 +506,7 @@ fn run_selected_camera_http_port(
     simulation.set_paused(!running);
     let mut runtime = Runtime::new(simulation, world, camera)?;
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
+    let mut inputs = InputRecording::start(&inputs, runtime.server_mut())?;
     let mut viewer = web_viewer
         .map(|port| match (http_port, lifecycle_sdf.as_ref()) {
             (Some(http_port), sdf) => super::web::Bridge::with_http_port(
@@ -480,6 +548,7 @@ fn run_selected_camera_http_port(
                 .is_some_and(|viewer| viewer.scan_interested()),
         );
         let info = runtime.tick()?;
+        inputs.write(runtime.server_mut())?;
 
         if let Some(viewer) = &mut viewer {
             viewer.apply_lifecycle(runtime.server_mut(), world)?;
