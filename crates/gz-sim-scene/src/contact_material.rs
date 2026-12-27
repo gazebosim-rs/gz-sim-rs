@@ -55,11 +55,12 @@ pub(super) fn parse(
             return Err(invalid());
         }
         let link = node.attribute("link").ok_or_else(invalid)?;
-        if !model
-            .links
-            .iter()
-            .any(|l| l.name == link && !l.collisions.is_empty())
-        {
+        if !model.links.iter().any(|l| {
+            l.name == link
+                && l.collisions
+                    .iter()
+                    .any(|c| !crate::touches_nothing(&c.surface))
+        }) {
             return Err(invalid());
         }
         let value = node

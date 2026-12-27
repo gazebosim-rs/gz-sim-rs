@@ -37,7 +37,7 @@ Added:
   engine, such as a lift platform that only shows. It moves and weighs as authored,
   and nothing touches it. Models with `ReducedScalarJoints` or
   `SwitchableArticulation` still need one on every link. `spawn_untouchable_link`
-  makes such a link on the engine.
+  makes such a link on the engine. A `ContactMaterial` that names one is refused.
 
 Changed:
 

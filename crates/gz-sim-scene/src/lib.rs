@@ -1552,10 +1552,15 @@ fn build_model(
         // A jointed link moves with its robot, whether or not anything can touch it.
         // The tiers and the reduced solver of an articulation look at its colliders.
         let untouchable = context.engine == PhysicsEngine::MultiFidelity
-            && !model.joints.is_empty()
             && !is_static
             && prescribed.is_none()
             && collisions.is_empty()
+            && model.joints.iter().any(|joint| {
+                [&joint.parent, &joint.child].into_iter().any(|end| {
+                    sdf.resolve_name(&model.scoped_name, end)
+                        .is_ok_and(|end| end == *name)
+                })
+            })
             && !reduced_plan
                 .as_ref()
                 .is_some_and(joints::ReducedPlan::needs_uniform_links);
