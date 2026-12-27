@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Robots whose moving joints are all hinges, with the dynamics and limits that a
 //! converted URDF states.
+use gz_physics::PhysicsBackend;
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    JointSample, Name, PhysicsEngine, load_world_with_sdf_step, queue_joint_effort,
-    set_joint_controller_command, set_joint_force,
+    BodyHandle, JointSample, Name, PhysicsEngine, load_world_with_sdf_step, queue_joint_effort,
+    queue_link_world_wrench, set_joint_controller_command, set_joint_force,
 };
 use sdformat::NoResources;
 
@@ -148,4 +149,74 @@ fn a_fixed_joint_holds_a_tool_that_loads_the_arm() {
             "{acceleration} {expected}"
         );
     }
+}
+
+fn is_robot(sim: &Simulation) -> bool {
+    let backend = sim.world().resource::<PhysicsBackend>();
+    let engine = backend.downcast_ref::<gz_physics_multifidelity::MultiFidelityBackend>();
+    let engine = engine.unwrap();
+    let mut entities = sim.world().iter_entities();
+    entities.any(|entity| {
+        let body = entity.get::<BodyHandle>();
+        body.is_some_and(|body| engine.is_robot_link(body.id()))
+    })
+}
+
+#[test]
+fn hinges_become_a_robot_only_for_what_needs_one() {
+    for (axis, robot) in [
+        ("", false),
+        ("<limit><lower>-1</lower><upper>1</upper></limit>", false),
+        ("<limit><effort>5</effort></limit>", true),
+        ("<limit><velocity>5</velocity></limit>", true),
+        ("<dynamics><damping>1</damping></dynamics>", true),
+        ("<dynamics><friction>1</friction></dynamics>", true),
+        (
+            "<limit><lower>-1</lower><upper>1</upper></limit>\
+             <dynamics><spring_stiffness>5</spring_stiffness></dynamics>",
+            true,
+        ),
+    ] {
+        let sim = load(&arm(-9.8, axis, false, ""));
+        assert_eq!(is_robot(&sim), robot, "{axis}");
+    }
+    // Its drive keeps the limits of the wheels.
+    let driven = include_str!("../../../examples/m8_diff_drive.sdf");
+    assert!(!is_robot(&load(driven)));
+    let axis = "<dynamics><spring_stiffness>5</spring_stiffness></dynamics>";
+    let endless = arm(-9.8, axis, false, "");
+    let engine = PhysicsEngine::MultiFidelity;
+    let error = load_world_with_sdf_step(&endless, "arm.sdf", "default", &NoResources, engine);
+    let error = error.err().unwrap().to_string();
+    assert!(error.contains("default::arm::turn"), "{error}");
+    assert!(error.contains("spring needs stops"), "{error}");
+}
+
+#[test]
+fn heavily_damped_hinges_turn_as_slowly_as_their_damping_allows() {
+    let axis = "<dynamics><damping>100</damping></dynamics>";
+    let xml = arm(0., axis, false, "")
+        .replace("<gravity>0 0 0<", "<gravity>-9.8 0 0<")
+        .replace("0.05</i", "0.005</i");
+    let mut sim = load(&xml);
+    sim.step_exact(1000).unwrap();
+    // The weight of the last link turns the second hinge, on an arm of 0.3 m.
+    let expected = [("lift", -9.8 * 0.3 / 100.), ("bend", 0.)];
+    for (name, expected) in expected {
+        let angle = state(&sim, joint(&sim, name)).0;
+        assert!(
+            (angle - expected).abs() < 0.005,
+            "{name} {angle} {expected}"
+        );
+    }
+}
+
+#[test]
+fn a_wrench_acts_on_a_link_of_a_damped_arm() {
+    let axis = "<dynamics><damping>0.5</damping></dynamics>";
+    let mut sim = load(&arm(0., axis, false, ""));
+    let base = joint(&sim, "base");
+    queue_link_world_wrench(&mut sim, base, [0.; 3], [0., 0., 1.]).unwrap();
+    sim.step_exact(1).unwrap();
+    assert!(state(&sim, joint(&sim, "turn")).1 > 1e-3);
 }

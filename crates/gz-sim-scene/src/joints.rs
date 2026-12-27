@@ -626,13 +626,18 @@ pub(super) fn build(
                     springs,
                 )?
             } else if let Some(spring) = springs[0] {
-                local.add_robot_joint_with_spring(
-                    parent_body,
-                    body,
-                    pose.translation,
-                    motion,
-                    spring,
-                )?
+                local
+                    .add_robot_joint_with_spring(
+                        parent_body,
+                        body,
+                        pose.translation,
+                        motion,
+                        spring,
+                    )
+                    .map_err(|_| LoadError::Unsupported {
+                        entity: name.clone(),
+                        feature: "a hinge's spring needs stops within half a turn of its reference",
+                    })?
             } else {
                 local.add_robot_joint(parent_body, body, pose.translation, motion)?
             };
