@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 use gz_sim_core::Simulation;
 use gz_sim_scene::{
-    CollisionGeometry, MapSlice, OccupancyMap, OccupancyMapError, PhysicsEngine,
-    load_world_with_sdf_step, occupancy_map,
+    CollisionGeometry, MapSlice, OccupancyMap, OccupancyMapError, PhysicsEngine, WorldPose,
+    load_world_with_sdf_step, occupancy_map, prepare_model_template, reset_loaded_world,
+    spawn_model_template,
 };
 use sdformat::{Geometry, NoResources};
 use std::sync::Arc;
@@ -17,8 +18,8 @@ const SLICE: MapSlice = MapSlice {
 };
 
 fn world(models: &str) -> Simulation {
-    // Planes load in the one engine, meshes in the other.
-    let engine = if models.contains("<plane>") {
+    // Planes and prescribed motion load in the one engine, meshes in the other.
+    let engine = if models.contains("<plane>") || models.contains("PrescribedMotion") {
         PhysicsEngine::MultiFidelity
     } else {
         PhysicsEngine::Rapier
@@ -33,6 +34,29 @@ fn fixed(name: &str, pose: &str, geometry: &str) -> String {
         "<model name='{name}'><static>true</static><pose>{pose}</pose><link name='l'>\
          <collision name='c'><geometry>{geometry}</geometry></collision></link></model>"
     )
+}
+
+/// A mesh of upright sheets from each corner to the next, 1 m tall, and the
+/// directory that holds it.
+fn walls(corners: &[[i32; 2]]) -> (tempfile::TempDir, String) {
+    let directory = tempfile::tempdir().unwrap();
+    let mesh = directory.path().join("walls.obj");
+    let mut text = String::new();
+    for z in [0, 1] {
+        for [x, y] in corners {
+            text += &format!("v {x} {y} {z}\n");
+        }
+    }
+    let count = corners.len();
+    for from in 1..=count {
+        let to = from % count + 1;
+        let above = [from + count, to + count];
+        text += &format!("f {from} {to} {}\n", above[1]);
+        text += &format!("f {from} {} {}\n", above[1], above[0]);
+    }
+    std::fs::write(&mesh, text).unwrap();
+    let uri = format!("<mesh><uri>file://{}</uri></mesh>", mesh.display());
+    (directory, uri)
 }
 
 /// The map as it looks from above, the highest y first.
@@ -123,31 +147,22 @@ fn what_can_move_is_not_on_the_map() {
         picture(&cut(&format!("{loose}{still}"))),
         ["...", ".#.", "..."]
     );
+    let driven = loose.replace(
+        "<link name='l'>",
+        "<plugin name='gz::sim::systems::PrescribedMotion' \
+         filename='gz-sim-prescribed-motion-system'><linear_velocity>1 0 0</linear_velocity>\
+         <angular_velocity>0 0 0</angular_velocity></plugin><link name='l'>",
+    );
+    assert_eq!(
+        picture(&cut(&format!("{driven}{still}"))),
+        ["...", ".#.", "..."]
+    );
 }
 
 #[test]
 fn a_mesh_is_a_shell_and_a_sheet_on_a_cell_line_is_in_one_cell() {
-    // Four upright sheets round a 3 m square, one of them on each cell line.
-    let directory = tempfile::tempdir().unwrap();
-    let mesh = directory.path().join("walls.obj");
-    let mut text = String::new();
-    let corners = [[0, 0], [3, 0], [3, 3], [0, 3]];
-    for z in [0, 1] {
-        for [x, y] in corners {
-            text += &format!("v {x} {y} {z}\n");
-        }
-    }
-    for from in 1..=4 {
-        let to = from % 4 + 1;
-        text += &format!(
-            "f {from} {to} {}\nf {from} {} {}\n",
-            to + 4,
-            to + 4,
-            from + 4
-        );
-    }
-    std::fs::write(&mesh, text).unwrap();
-    let uri = format!("<mesh><uri>file://{}</uri></mesh>", mesh.display());
+    // One of them on each cell line.
+    let (_directory, uri) = walls(&[[0, 0], [3, 0], [3, 3], [0, 3]]);
     let map = cut(&fixed("a", "0 0 0 0 0 0", &uri));
     assert_eq!(map.origin, [-1., -1.]);
     assert_eq!(picture(&map), [".###.", ".#..#", ".#..#", ".####", "....."]);
@@ -223,7 +238,7 @@ fn the_files_are_what_a_map_server_reads() {
     assert_eq!(map.pgm(), expected);
     assert_eq!(
         map.yaml("map.pgm"),
-        "image: map.pgm\nresolution: 1.0\norigin: [-1.0, 0.0, 0.0]\nnegate: 0\n\
+        "image: map.pgm\nresolution: 1\norigin: [-1, 0, 0]\nnegate: 0\n\
          occupied_thresh: 0.65\nfree_thresh: 0.196\n"
     );
 }
@@ -246,4 +261,73 @@ fn a_shape_without_an_outline_is_refused_by_name() {
         refused(&sim),
         "w::a::l::c: collision geometry has no map outline"
     );
+}
+
+#[test]
+fn a_sheet_a_hair_off_a_cell_line_stays_whole() {
+    let (_directory, uri) = walls(&[[0, 0], [3, 0]]);
+    let fine = MapSlice {
+        resolution: 0.05,
+        ..SLICE
+    };
+    for yaw in ["1.5707963", "1.5707963267948966", "1.5708"] {
+        let map = occupancy_map(
+            &world(&fixed("a", &format!("0 -1.5 0 0 0 {yaw}"), &uri)),
+            &fine,
+        );
+        let map = map.unwrap();
+        let rows = map.occupied.chunks(map.width);
+        let marked = rows.filter(|row| row.contains(&true)).count();
+        assert!((60..=61).contains(&marked), "yaw {yaw}: {marked} rows");
+    }
+}
+
+#[test]
+fn a_long_diagonal_marks_a_line_of_cells() {
+    let (_directory, uri) = walls(&[[0, 0], [2000, 2000]]);
+    let map = cut(&fixed("a", "0 0 0 0 0 0", &uri));
+    for (y, row) in map.occupied.chunks(map.width).enumerate() {
+        let marked: Vec<_> = (0..map.width).filter(|&x| row[x]).collect();
+        // Its margin is one cell; where it passes a corner it may mark both.
+        if (1..=2000).contains(&y) {
+            assert!(marked.contains(&y), "row {y}: {marked:?}");
+        }
+        assert!(
+            marked.iter().all(|x| x.abs_diff(y) <= 1),
+            "row {y}: {marked:?}"
+        );
+    }
+}
+
+#[test]
+fn an_engine_that_cannot_tell_what_moves_is_refused() {
+    let xml = format!(
+        "<sdf version='1.12'><world name='w'>{}</world></sdf>",
+        fixed("a", "0 0 0.5 0 0 0", BLOCK)
+    );
+    let sim = load_world_with_sdf_step(&xml, "map.sdf", "w", &NoResources, PhysicsEngine::Tpe);
+    let refused = occupancy_map(&sim.unwrap(), &SLICE).unwrap_err();
+    assert!(matches!(refused, OccupancyMapError::Engine));
+}
+
+#[test]
+fn a_clone_a_reset_takes_away_is_already_off_the_map() {
+    let still = fixed("a", "0.5 0.5 0.5 0 0 0", "<box><size>1 1 1</size></box>");
+    let loose = "<model name='loose'><pose>9 0 0.5 0 0 0</pose><link name='l'><inertial><mass>1</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial><collision name='c'>\
+                 <geometry><box><size>1 1 1</size></box></geometry></collision><visual name='v'><geometry><sphere><radius>1</radius></sphere></geometry></visual></link></model>";
+    let xml = format!("<sdf version='1.12'><world name='w'>{still}{loose}</world></sdf>");
+    let mut sim = world(&format!("{still}{loose}"));
+    let parsed = sdformat::load_str(&xml, "map.sdf", &NoResources).unwrap();
+    let template = prepare_model_template(&sim, &parsed, &parsed.worlds[0].models[1]).unwrap();
+    let pose = WorldPose {
+        translation: [20., 0., 0.5],
+        rotation: [0., 0., 0., 1.],
+    };
+    spawn_model_template(&mut sim, &template, pose).unwrap();
+    let mut during = None;
+    reset_loaded_world(&mut sim, |sim| {
+        during = Some(occupancy_map(sim, &SLICE).unwrap())
+    })
+    .unwrap();
+    assert_eq!(picture(&during.unwrap()), ["...", ".#.", "..."]);
 }

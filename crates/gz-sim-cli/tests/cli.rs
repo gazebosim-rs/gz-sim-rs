@@ -951,6 +951,20 @@ fn export_map_writes_what_stands_at_the_height_asked() {
     assert!(error.contains("nothing that stands still"), "{error}");
     assert!(!maps.exists());
 
+    // A height below the origin is a value, not an option.
+    let error = String::from_utf8(export("-1").stderr).unwrap();
+    assert!(error.contains("nothing that stands still"), "{error}");
+
+    let ignored = command(&[
+        world.to_str().unwrap(),
+        "--export-map",
+        maps.to_str().unwrap(),
+        "--run",
+    ]);
+    let error = String::from_utf8(ignored.stderr).unwrap();
+    assert!(error.contains("cannot be used with '--run'"), "{error}");
+    assert!(!maps.exists());
+
     let written = export("1.5");
     assert!(written.status.success(), "{written:?}");
     let image = std::fs::read(maps.join("map.pgm")).unwrap();
@@ -960,5 +974,5 @@ fn export_map_writes_what_stands_at_the_height_asked() {
     }
     assert_eq!(image, expected);
     let yaml = std::fs::read_to_string(maps.join("map.yaml")).unwrap();
-    assert!(yaml.contains("\norigin: [-1.5, -2.0, 0.0]\n"), "{yaml}");
+    assert!(yaml.contains("\norigin: [-1.5, -2, 0]\n"), "{yaml}");
 }

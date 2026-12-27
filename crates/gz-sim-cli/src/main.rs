@@ -17,8 +17,8 @@ use std::{
 /// Where --export-map cuts the world, in metres.
 #[derive(clap::Args)]
 struct MapArgs {
-    /// Height of the middle of the slab whose contents are occupied.
-    #[arg(long, default_value_t = MapSlice::default().height, requires = "export_map")]
+    /// Height of the middle of the slab. Whatever touches the slab is occupied.
+    #[arg(long, default_value_t = MapSlice::default().height, allow_negative_numbers = true, requires = "export_map")]
     map_height: f64,
     /// Half the slab's thickness.
     #[arg(long, default_value_t = MapSlice::default().half_thickness, requires = "export_map")]
@@ -108,7 +108,7 @@ struct Args {
     #[arg(short = 'r', long, requires = "server")]
     run: bool,
     /// Write the world's occupancy map, map.pgm and map.yaml, to this directory and exit.
-    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["server", "iterations", "replay"])]
+    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["server", "run", "web_viewer", "camera_worker", "record_scene", "iterations", "replay"])]
     export_map: Option<PathBuf>,
     #[command(flatten)]
     map: MapArgs,

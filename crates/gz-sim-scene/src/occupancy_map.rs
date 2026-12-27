@@ -21,7 +21,7 @@ const TOUCH: f64 = 1e-6;
 pub struct MapSlice {
     /// World height of the middle of the slab.
     pub height: f64,
-    /// Half the slab's thickness. Whatever reaches into the slab is occupied.
+    /// Half the slab's thickness. Whatever touches the slab is occupied.
     pub half_thickness: f64,
     /// Side of a cell.
     pub resolution: f64,
@@ -44,6 +44,8 @@ impl Default for MapSlice {
 pub enum OccupancyMapError {
     #[error("map height must be finite, resolution positive, thickness and padding not negative")]
     Slice,
+    #[error("the physics engine does not tell what can move")]
+    Engine,
     #[error("nothing that stands still reaches the map's height")]
     Empty,
     #[error("map would exceed {MAX_MAP_CELLS} cells")]
@@ -86,15 +88,15 @@ impl OccupancyMap {
     pub fn yaml(&self, image: &str) -> String {
         let [x, y] = self.origin;
         format!(
-            "image: {image}\nresolution: {:?}\norigin: [{x:?}, {y:?}, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n",
+            "image: {image}\nresolution: {}\norigin: [{x}, {y}, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n",
             self.resolution
         )
     }
 }
 
-/// Cut every collision that cannot move, where it stands now. Solids are filled;
-/// a mesh is a surface, so its inside stays free. Moving bodies are left out,
-/// and so are level planes below the slab.
+/// Cut every collision of a fixed body, where it stands now. Solids are filled;
+/// a mesh is a surface, so its inside stays free. Bodies that can move are
+/// left out, and so are level planes below the slab.
 pub fn occupancy_map(
     sim: &Simulation,
     slice: &MapSlice,
@@ -145,15 +147,15 @@ pub fn occupancy_map(
 /// The convex outlines, seen from above, of what stands in the slab.
 fn outlines(sim: &Simulation, slab: [f64; 2]) -> Result<Vec<Vec<DVec2>>, OccupancyMapError> {
     let world = sim.world();
-    let backend = world.get_resource::<PhysicsBackend>();
-    let moves = |link| {
-        world
-            .get::<BodyHandle>(link)
-            .zip(backend)
-            .is_some_and(|(body, backend)| {
-                backend.is_dynamic(body.id()) == Some(true)
-                    || backend.is_kinematic(body.id()) == Some(true)
-            })
+    let backend = world
+        .get_resource::<PhysicsBackend>()
+        .ok_or(OccupancyMapError::Engine)?;
+    let fixed = |link| {
+        // A model on its way out of the world has no body.
+        world.get::<BodyHandle>(link).is_some_and(|body| {
+            backend.is_dynamic(body.id()) == Some(false)
+                && backend.is_kinematic(body.id()) == Some(false)
+        })
     };
     let mut outlines = Vec::new();
     for entity in world.iter_entities() {
@@ -165,7 +167,7 @@ fn outlines(sim: &Simulation, slab: [f64; 2]) -> Result<Vec<Vec<DVec2>>, Occupan
         ) else {
             continue;
         };
-        if moves(link.parent()) {
+        if !fixed(link.parent()) {
             continue;
         }
         let name = || name.0.clone();
@@ -280,46 +282,40 @@ fn hull(mut points: Vec<DVec2>) -> Vec<DVec2> {
 
 /// Occupy the cells a convex outline, in cell units, overlaps.
 fn mark(map: &mut OccupancyMap, outline: &[DVec2]) {
-    let mut axes = vec![DVec2::X, DVec2::Y];
-    for (index, &to) in outline.iter().enumerate() {
-        let from = outline[(index + outline.len() - 1) % outline.len()];
-        axes.extend((to - from).perp().try_normalize());
-    }
-    let spans: Vec<_> = axes
-        .into_iter()
-        .map(|axis| {
-            let along = outline.iter().map(|point| point.dot(axis));
-            let span = along.fold([f64::MAX, f64::MIN], |[low, high], value| {
-                [low.min(value), high.max(value)]
-            });
-            (axis, span)
-        })
-        .collect();
-    let cells = |[low, high]: [f64; 2], count: usize| {
-        (low - TOUCH).max(0.0) as usize..((high + TOUCH).max(0.0) as usize + 1).min(count)
+    let Some(rows) = span(outline.iter().map(|point| point.y)) else {
+        return;
     };
-    for y in cells(spans[1].1, map.height) {
-        for x in cells(spans[0].1, map.width) {
-            let center = DVec2::new(x as f64 + 0.5, y as f64 + 0.5);
-            let overlaps = spans
-                .iter()
-                .enumerate()
-                .all(|(index, &(axis, [low, high]))| {
-                    let middle = center.dot(axis);
-                    let reach = 0.5 * (axis.x.abs() + axis.y.abs());
-                    let (start, end) = (middle - reach, middle + reach);
-                    if high - low > TOUCH {
-                        low < end - TOUCH && high > start + TOUCH
-                    } else if index < 2 {
-                        // A sheet along the line between two cells is in the higher one.
-                        low < end && low >= start
-                    } else {
-                        low <= end + TOUCH && high >= start - TOUCH
-                    }
-                });
-            if overlaps {
-                map.occupied[y * map.width + x] = true;
+    for y in cells(rows, map.height) {
+        // What the outline spans within a row is exactly the row's cells it meets.
+        let band = [y as f64 - 2.0 * TOUCH, y as f64 + 1.0 + 2.0 * TOUCH];
+        let within = outline.iter().enumerate().flat_map(|(index, &to)| {
+            let from = outline[(index + outline.len() - 1) % outline.len()];
+            let at = |bound: f64| {
+                let (before, after) = (from.y - bound, to.y - bound);
+                (before * after < 0.0).then(|| from.lerp(to, before / (before - after)).x)
+            };
+            let inside = (band[0]..=band[1]).contains(&to.y).then_some(to.x);
+            [at(band[0]), at(band[1]), inside]
+        });
+        if let Some(columns) = span(within.flatten()) {
+            let row = y * map.width;
+            for x in cells(columns, map.width) {
+                map.occupied[row + x] = true;
             }
         }
     }
+}
+
+fn span(values: impl Iterator<Item = f64>) -> Option<[f64; 2]> {
+    values.fold(None, |span, value| {
+        let [low, high] = span.unwrap_or([value; 2]);
+        Some([low.min(value), high.max(value)])
+    })
+}
+
+/// Which of `count` cells `low..high` overlaps. A sheet along the line between
+/// two cells is in the higher one, and in the last cell on the map's edge.
+fn cells([low, high]: [f64; 2], count: usize) -> std::ops::Range<usize> {
+    let first = ((low + TOUCH) as usize).min(count - 1);
+    first..((high - TOUCH).ceil() as usize).clamp(first + 1, count)
 }
