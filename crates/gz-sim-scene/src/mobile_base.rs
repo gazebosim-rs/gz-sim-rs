@@ -98,7 +98,6 @@ fn base(world: &World, model: u64) -> Option<(BodyId, DVec3)> {
         && backend.engine() == "multifidelity"
         && world_edit::supports_model_edits(world, backend)
         && backend.is_dynamic(body) == Some(true)
-        && backend.is_kinematic(body) == Some(false)
         && backend.is_jointed(body) == Some(false))
     .then(|| {
         let center = world.get::<LinkCenterOfMass>(link);
@@ -115,7 +114,7 @@ struct BaseFault {
 
 fn drive(world: &mut World) {
     let info = world.resource::<UpdateInfo>();
-    if info.paused || info.dt.is_zero() {
+    if info.dt.is_zero() {
         return;
     }
     let dt = info.dt.as_secs_f64();
@@ -156,9 +155,9 @@ fn next_velocity(
     let turned = |v: DVec2, yaw: f64| DVec2::from_angle(yaw).rotate(v);
 
     // The body still has the velocity set halfway through the last step.
-    let last_arm = DQuat::from_rotation_z(-angular.z * dt / 2.0) * arm;
-    let origin = DVec3::from_array(state.velocity) - angular.cross(last_arm);
     let last_turn = angular.z * dt / 2.0;
+    let last_arm = DQuat::from_rotation_z(-last_turn) * arm;
+    let origin = DVec3::from_array(state.velocity) - angular.cross(last_arm);
 
     let limit = command.angular_acceleration * dt;
     angular.z += (command.yaw_rate - angular.z).clamp(-limit, limit);

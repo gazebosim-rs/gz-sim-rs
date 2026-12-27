@@ -487,14 +487,11 @@ impl Stream {
 impl Server {
     pub(super) fn publish_ground_truth_odometry(&mut self) {
         for stream in &mut self.ground_truth_odometries {
-            if !stream.live(&self.simulation) {
-                continue;
-            }
             let Some(sample) = self.simulation.world().get::<Sample>(stream.entity) else {
                 continue;
             };
             let key = (sample.epoch, sample.revision);
-            if stream.last_sample == Some(key) {
+            if stream.last_sample == Some(key) || !stream.live(&self.simulation) {
                 continue;
             }
             stream.last_sample = Some(key);

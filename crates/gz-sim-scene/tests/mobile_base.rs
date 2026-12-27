@@ -41,10 +41,6 @@ fn world(step: f64, models: &str) -> Simulation {
     world_on(PhysicsEngine::MultiFidelity, step, models)
 }
 
-fn world_without_floor(step: f64, models: &str) -> Simulation {
-    load(PhysicsEngine::MultiFidelity, step, models)
-}
-
 fn world_on(engine: PhysicsEngine, step: f64, models: &str) -> Simulation {
     let floor = still("floor", "0 0 -0.5 0 0 0", "60 60 1");
     load(engine, step, &format!("{floor}{models}"))
@@ -229,7 +225,7 @@ fn a_limited_base_holds_and_climbs_a_slope() {
     let ramp = still("ramp", &pose_on(-0.5), "60 4 1");
     let base = BASE.replace("0 0 0.1 0 0 0<", &format!("{}<", pose_on(0.1)));
     let xml = format!("{base}{ramp}");
-    let mut sim = world_without_floor(0.002, &xml);
+    let mut sim = load(PhysicsEngine::MultiFidelity, 0.002, &xml);
     let base = id(&sim, "w::base");
     let hold = BaseCommand {
         velocity: [0.0, 0.0],
