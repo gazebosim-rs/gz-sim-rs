@@ -61,7 +61,7 @@ this is not a general multibody or contact wrench interface.
 A joint motor can have a dead band. Within `JointMotor::dead_band` of its target
 velocity it does nothing, and outside it brings the velocity back to the band's edge
 in one solver row. A zero target makes that a speed limit. The default of zero leaves
-every row as it was. Multibody joints and the 2D wide rows ignore the field.
+every row as it was. The 2D wide rows ignore the field.
 [The robot speed limits](../../crates/gz-physics-rapier/src/joints/brakes.rs) use it.
 
 `Collider::set_part_friction` gives each part of a compound shape its own friction.
