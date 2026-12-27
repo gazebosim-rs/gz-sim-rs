@@ -301,7 +301,7 @@ impl Battery {
         }
     }
 
-    fn reading(&self) -> BatteryReading {
+    pub(super) fn reading(&self) -> BatteryReading {
         BatteryReading {
             name: self.plan.name.clone(),
             voltage: self.voltage,

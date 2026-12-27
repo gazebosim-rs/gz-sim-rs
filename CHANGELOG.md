@@ -19,6 +19,12 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- State logs (FW21): `write_state` writes every link, joint, battery and
+  deformable particle at a step, with a hash, as text that reads back exactly;
+  `state_hash` gives the hash alone and `first_state_difference` finds the first
+  step and value where two logs part. `gz-sim-rs WORLD --state-log LOG` and
+  `gz-sim-rs LOG --compare-state-log LOG` do both. See
+  [STATE_LOG.md](docs/STATE_LOG.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

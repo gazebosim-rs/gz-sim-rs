@@ -127,6 +127,8 @@ mod payload_carry;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
 pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
+mod state_log;
+pub use state_log::{StateDifference, first_state_difference, state_hash, write_state};
 mod world_spawn;
 pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_template};
 mod imu_lifecycle;
