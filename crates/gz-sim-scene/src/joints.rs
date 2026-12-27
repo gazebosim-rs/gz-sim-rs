@@ -67,31 +67,35 @@ pub struct UniversalJointSample {
     pub epoch: u64,
 }
 
-/// Whether the engine solves the whole model as one robot: some joint needs what a
-/// hinge solved on its own does not offer.
-pub(super) fn is_robot(model: &Model) -> bool {
-    let kinds =
-        |kinds: &[sdformat::JointKind]| model.joints.iter().any(|j| kinds.contains(&j.kind));
-    let hinge = |needs: fn(&sdformat::Axis) -> bool| {
-        let axes = model.joints.iter().filter_map(|joint| joint.axis.as_ref());
-        kinds(&[sdformat::JointKind::Revolute]) && axes.into_iter().any(needs)
-    };
-    kinds(&[
-        sdformat::JointKind::Universal,
-        sdformat::JointKind::Revolute2,
-        sdformat::JointKind::Ball,
-        sdformat::JointKind::Prismatic,
-        sdformat::JointKind::Screw,
-    ]) || kinds(&[sdformat::JointKind::Fixed]) && kinds(&[sdformat::JointKind::Revolute])
-        || hinge(|axis| {
-            let dynamics = &axis.dynamics;
-            dynamics.damping != 0. || dynamics.friction != 0. || dynamics.spring_stiffness != 0.
-        })
-        // A motor that commands a velocity keeps to the limits itself.
-        || hinge(|axis| axis.effort.is_finite() || axis.velocity.is_finite())
-            && !model.plugins.iter().any(|plugin| {
-                diff_drive::is_plugin(plugin) || joint_controller::commands_velocity(plugin)
-            })
+fn mixed_robot(model: &Model) -> bool {
+    model.joints.iter().any(|j| {
+        matches!(
+            j.kind,
+            sdformat::JointKind::Universal
+                | sdformat::JointKind::Revolute2
+                | sdformat::JointKind::Ball
+                | sdformat::JointKind::Prismatic
+                | sdformat::JointKind::Screw
+        )
+    })
+}
+
+/// Whether hinges need what only a robot has: a rigid mount between their links,
+/// dynamics, or a limit that no motor of their own keeps.
+fn hinged_robot(model: &Model, actuated: &[&str], force_driven: bool) -> bool {
+    let has = |kind| model.joints.iter().any(|joint| joint.kind == kind);
+    has(sdformat::JointKind::Revolute)
+        && (has(sdformat::JointKind::Fixed)
+            || model.joints.iter().any(|joint| {
+                let driven = actuated.contains(&joint.name.as_str());
+                joint.axis.as_ref().is_some_and(|axis| {
+                    axis.dynamics.damping != 0.
+                        || axis.dynamics.friction != 0.
+                        || axis.dynamics.spring_stiffness != 0.
+                        || axis.velocity.is_finite() && (force_driven || !driven)
+                        || axis.effort.is_finite() && !driven
+                })
+            }))
 }
 
 pub(super) fn is_scalar_tree_plugin(plugin: &sdformat::Plugin) -> bool {
@@ -116,7 +120,7 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
     let root = xml.root_element();
     if markers.next().is_some()
         || engine != Some("multifidelity")
-        || !is_robot(model)
+        || !mixed_robot(model)
         || !model.joints.iter().all(|joint| {
             matches!(
                 joint.kind,
@@ -151,6 +155,7 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
 #[derive(Debug)]
 pub(super) struct ReducedPlan {
     pub switchable_root: Option<usize>,
+    pub robot: bool,
     pub scalar_robot: bool,
     pub exact_revolute_locks: bool,
     pub additional_pgs_iterations: Option<u8>,
@@ -172,6 +177,7 @@ pub(super) fn validate_model(
     engine: Option<&str>,
     is_static: bool,
     actuated: &[&str],
+    force_driven: bool,
     coated_tree: bool,
 ) -> Result<Option<ReducedPlan>, LoadError> {
     let scalar_robot = scalar_tree(model, engine)?;
@@ -208,7 +214,8 @@ pub(super) fn validate_model(
             .joints
             .iter()
             .all(|j| j.kind == sdformat::JointKind::Fixed);
-    let robot = engine == Some("multifidelity") && is_robot(model);
+    let robot = engine == Some("multifidelity")
+        && (mixed_robot(model) || hinged_robot(model, actuated, force_driven));
     require(
         robot || options.is_none_or(|o| o.additional_pgs_iterations.is_none()),
         &model.scoped_name,
@@ -370,6 +377,7 @@ pub(super) fn validate_model(
         })
         .collect();
     Ok(Some(ReducedPlan {
+        robot,
         scalar_robot,
         switchable_root: switchable.then(|| if robot { ordered[1] } else { ordered[0] }),
         exact_revolute_locks: options.is_some_and(|o| o.exact_revolute_locks),
@@ -458,7 +466,7 @@ pub(super) fn build(
     construction: JointConstruction<'_>,
     drive_wheels: &[&str],
 ) -> Result<(), LoadError> {
-    let robot = is_robot(model);
+    let robot = matches!(construction, JointConstruction::Reduced(plan) if plan.robot);
     let mut order: Vec<_> = (0..model.joints.len()).collect();
     let scalar_robot =
         matches!(construction, JointConstruction::Reduced(plan) if plan.scalar_robot);
