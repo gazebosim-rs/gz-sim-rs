@@ -71,10 +71,12 @@ fn touching_bodies_are_those_in_contact() {
     let middle = sphere(&mut world, 0., 0., Some(1.));
     let right = sphere(&mut world, 0.199, 0., None);
     let left = sphere(&mut world, -0.199, 0., Some(1.));
-    let near = sphere(&mut world, 0.5, 0., Some(1.));
+    // The solver already foresees this contact.
+    let near = sphere(&mut world, 0.401, 0., Some(1.));
     step(&mut world, 1);
     assert_eq!(world.touching_bodies(middle), Some(vec![right, left]));
     assert_eq!(world.touching_bodies(near), Some(vec![]));
+    assert_eq!(world.active_contact_pairs(), 3);
     // At rest, a pair of spheres keeps its contact until a weld decides otherwise.
     let weld = world.weld(middle, left).unwrap();
     step(&mut world, 1);

@@ -134,6 +134,11 @@ impl Construction {
         effort.is_finite() && effort.abs() <= limit
     }
 
+    /// Whether it is part of a robot, not a hold on something else.
+    fn links_robot(self) -> bool {
+        self.robot && !self.temporary
+    }
+
     fn authored_weld(self) -> bool {
         self.exact_lock && self.limits.is_none()
     }
