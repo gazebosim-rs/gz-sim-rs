@@ -396,6 +396,50 @@ fn encoder_and_clock_failures_are_terminal_and_reset_discards_stale_samples() {
 }
 
 #[test]
+fn a_drive_that_starts_on_a_slope_moves_as_on_level_ground() {
+    let turn = |rpy: [f64; 3]| glam::DQuat::from_euler(glam::EulerRot::ZYX, rpy[2], rpy[1], rpy[0]);
+    let run = |rpy: [f64; 3], engine| {
+        let tilt = turn(rpy);
+        let at = |z: f64| {
+            let [x, y, z] = (tilt * glam::DVec3::new(0., 0., z)).to_array();
+            format!("{x} {y} {z}")
+        };
+        let pose = |z| format!("<pose>{} {} {} {}</pose>", at(z), rpy[0], rpy[1], rpy[2]);
+        let xml = XML
+            .replace("<pose>0 0 -0.1 0 0 0</pose>", &pose(-0.1))
+            .replace("<pose>0 0 0.2 0 0 0</pose>", &pose(0.2))
+            .replace("0 0 -9.81", &at(-9.81));
+        let mut sim =
+            load_world_with_sdf_step(&xml, "tilt.sdf", "default", &sdformat::NoResources, engine)
+                .unwrap();
+        let (entity, id) = drive(&sim);
+        set_diff_drive_command(&mut sim, id, 0.4, 0.3).unwrap();
+        sim.step_exact(2000).unwrap();
+        let position = sim.world().get::<WorldPose>(entity).unwrap().translation;
+        let level = tilt.inverse() * glam::DVec3::from_array(position);
+        let odometry = sim.world().get::<DiffDriveSample>(entity).unwrap().pose;
+        (level, glam::DVec3::from_array(odometry))
+    };
+    for engine in [PhysicsEngine::Rapier, PhysicsEngine::MultiFidelity] {
+        let (level, odometry) = run([0.; 3], engine);
+        assert!(level.x > 0.5 && level.y > 0.1, "{level}");
+        for tilt in [[0., 0.2, 0.], [0.2, 0., 0.], [1e-9, -5e-9, 0.]] {
+            let tilted = run(tilt, engine);
+            assert!(
+                tilted.0.distance(level) < 1e-2,
+                "{tilt:?} {} {level}",
+                tilted.0
+            );
+            assert!(
+                tilted.1.distance(odometry) < 1e-2,
+                "{tilt:?} {} {odometry}",
+                tilted.1
+            );
+        }
+    }
+}
+
+#[test]
 fn loaded_driver_admission_requires_a_unique_planar_world_owned_rapier_model() {
     let load_xml = |xml: &str| {
         load_world_with_sdf_step(
@@ -406,19 +450,6 @@ fn loaded_driver_admission_requires_a_unique_planar_world_owned_rapier_model() {
             PhysicsEngine::Rapier,
         )
     };
-    for pose in ["0 0 0.2 0.1 0 0", "0 0 0.2 0 0.1 0"] {
-        let xml = XML.replace(
-            "<pose>0 0 0.2 0 0 0</pose>",
-            &format!("<pose>{pose}</pose>"),
-        );
-        assert!(matches!(
-            load_xml(&xml),
-            Err(LoadError::Unsupported {
-                feature: "non-planar DiffDrive initial frame",
-                ..
-            })
-        ));
-    }
     let slow = XML.replace(
         "<odom_publish_frequency>50</odom_publish_frequency>",
         "<odom_publish_frequency>1e-320</odom_publish_frequency>",

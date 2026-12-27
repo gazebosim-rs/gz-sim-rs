@@ -24,6 +24,8 @@ Added:
 
 Changed:
 
+- A model with a `DiffDrive` may start at any tilt, such as on a ramp. A pose had to
+  be level to within 1e-12, which a saved world seldom is.
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same
