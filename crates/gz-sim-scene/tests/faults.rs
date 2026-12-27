@@ -228,3 +228,61 @@ fn faults_that_do_not_fit_are_refused() {
     );
     assert!(!drive_stalled(&sim, laser));
 }
+
+/// What a system of an embedder reads on the way out of a step.
+#[derive(bevy_ecs::prelude::Resource, Default)]
+struct Seen(Option<f64>);
+
+fn look(lidars: bevy_ecs::prelude::Query<&LidarSample>, mut seen: bevy_ecs::prelude::ResMut<Seen>) {
+    seen.0 = lidars.iter().next().map(|sample| sample.ranges[1]);
+}
+
+#[test]
+fn publish_systems_see_only_the_faulty_reading() {
+    for before in [true, false] {
+        let mut sims = [load(), load()];
+        sims[0].world_mut().init_resource::<Seen>();
+        if before {
+            sims[0].add_systems(gz_sim_core::Phase::Publish, look);
+        }
+        set(&mut sims[0], LASER, Some(SensorFault::LidarOffset(0.25)));
+        if !before {
+            sims[0].add_systems(gz_sim_core::Phase::Publish, look);
+        }
+        both(&mut sims, 10);
+        let clean = scan(&sims[1]).unwrap().1;
+        assert_eq!(sims[0].world().resource::<Seen>().0, Some(clean + 0.25));
+        set(&mut sims[0], LASER, Some(SensorFault::Drop));
+        both(&mut sims, 10);
+        assert_eq!(sims[0].world().resource::<Seen>().0, None);
+    }
+}
+
+#[test]
+fn a_cleared_fault_leaves_nothing_for_a_freeze_to_hold() {
+    for clear in [true, false] {
+        let mut sims = [load(), load()];
+        set(&mut sims[0], LASER, Some(SensorFault::LidarOffset(0.25)));
+        let turn = SensorFault::ImuOffset {
+            angular_velocity: [0.0, 0.0, 0.5],
+            specific_force: [0.0; 3],
+        };
+        set(&mut sims[0], IMU, Some(turn));
+        both(&mut sims, 103);
+        assert_ne!(scan(&sims[0]), scan(&sims[1]));
+        if clear {
+            for sensor in [LASER, IMU] {
+                set(&mut sims[0], sensor, None);
+            }
+            assert_eq!(scan(&sims[0]), scan(&sims[1]));
+            assert_eq!(imu(&sims[0]), imu(&sims[1]));
+        }
+        let (held, turned) = (scan(&sims[1]).unwrap().1, imu(&sims[1]).unwrap().1);
+        for sensor in [LASER, IMU] {
+            set(&mut sims[0], sensor, Some(SensorFault::Freeze));
+        }
+        both(&mut sims, 500);
+        assert_eq!(scan(&sims[0]).unwrap().1, held);
+        assert_eq!(imu(&sims[0]).unwrap().1, turned);
+    }
+}
