@@ -24,11 +24,11 @@ Added:
 - The multifidelity engine applies the `<friction>` of a revolute or prismatic
   joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
   joint of a kind other than revolute and fixed. It used to be refused.
-  A joint that friction holds against a load still creeps, by a few mm/s where the
-  solver stops short of converging; on a robot mounted to the
-  world, `<additional_pgs_iterations>` of its `SwitchableArticulation` system
-  reduces that. `set_robot_joint_friction` sets
-  friction on the engine.
+  A joint that friction holds still sags slowly under a load with a lever arm, most
+  in a chain of such joints and at long steps; on a robot mounted to the world,
+  `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
+  Such a robot cannot be parked while friction holds a load.
+  `set_robot_joint_friction` sets friction on the engine.
 
 Changed:
 

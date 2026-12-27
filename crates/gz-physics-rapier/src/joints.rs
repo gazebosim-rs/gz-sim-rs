@@ -519,10 +519,9 @@ impl Joints {
                     *world.bodies[parent].activation_mut() = RigidBodyActivation::cannot_sleep();
                 }
                 let handle = construction.insert(world, parent, child);
-                if construction.additional_pgs_iterations != 0 {
-                    world.bodies[child].set_additional_pgs_iterations(usize::from(
-                        construction.additional_pgs_iterations,
-                    ));
+                let iterations = construction.extra_iterations();
+                if iterations != 0 {
+                    world.bodies[child].set_additional_pgs_iterations(iterations);
                 }
                 if let Some(row) = construction.insert_screw_row(world, parent, child) {
                     screws.insert(id, row);
@@ -1111,7 +1110,7 @@ impl RapierBackend {
                 .joints
                 .records
                 .values()
-                .any(|j| j.initial.child == id && j.initial.additional_pgs_iterations != 0)
+                .any(|j| j.initial.child == id && j.initial.extra_iterations() != 0)
         {
             self.world.bodies[handle].set_additional_pgs_iterations(0);
         }

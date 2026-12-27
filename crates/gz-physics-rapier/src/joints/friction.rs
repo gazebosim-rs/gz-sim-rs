@@ -3,6 +3,13 @@
 use super::*;
 
 impl Construction {
+    /// Friction and a drive or spring on the same joint need a few passes to agree.
+    /// After one alone, a joint that friction holds drifts towards what pushes it.
+    pub(super) fn extra_iterations(self) -> usize {
+        let friction = if self.friction == 0. { 0 } else { 4 };
+        friction.max(self.additional_pgs_iterations.into())
+    }
+
     /// A brake to zero velocity whose force the friction bounds holds the joint
     /// until a load exceeds the friction, and then opposes its motion.
     pub(super) fn insert_friction(
@@ -27,7 +34,9 @@ impl Construction {
 
 impl RapierBackend {
     /// Set the Coulomb friction of a revolute (N·m) or prismatic (N) robot joint,
-    /// before the first step. It acts beside efforts, motors, springs and stops.
+    /// before the first step. It acts beside efforts, motors, springs and stops. Set
+    /// it before adding another joint: reset adds rows in that order, and the solver's
+    /// residual depends on it.
     pub fn set_robot_joint_friction(
         &mut self,
         id: JointId,
@@ -56,6 +65,7 @@ impl RapierBackend {
         let row = initial.insert_friction(&mut self.world, parent, child);
         let joint = self.joints.records.get_mut(&id).expect("checked joint");
         joint.initial = initial;
+        self.world.bodies[child].set_additional_pgs_iterations(initial.extra_iterations());
         if let Some(old) = std::mem::replace(&mut joint.friction, row) {
             self.world.remove_impulse_joint(old);
         }
