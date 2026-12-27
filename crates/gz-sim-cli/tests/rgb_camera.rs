@@ -1948,9 +1948,10 @@ fn synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_bef
         "<horizontal_fov>1.2</horizontal_fov>",
         1,
     );
-    let dimensions = source.replace(
+    let dimensions = source.replacen(
         "<width>64</width><height>64</height>",
         "<width>320</width><height>240</height>",
+        1,
     );
     let no_intent = source.replace(SENSORS, "");
     for bad in [

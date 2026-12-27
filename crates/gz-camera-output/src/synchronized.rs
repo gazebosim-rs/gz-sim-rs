@@ -550,7 +550,9 @@ impl SynchronizedRgbdOutput {
                 cloud_endpoint = Some(CloudEndpoint {
                     publisher: session
                         .declare_publisher(config.key.clone())
-                        .congestion_control(zenoh::qos::CongestionControl::Block)
+                        // Blocking would close the link of a peer too slow for one cloud.
+                        .congestion_control(zenoh::qos::CongestionControl::Drop)
+                        .priority(zenoh::qos::Priority::DataLow)
                         .wait()?,
                     _token: session.liveliness().declare_token(token).wait()?,
                     config,
