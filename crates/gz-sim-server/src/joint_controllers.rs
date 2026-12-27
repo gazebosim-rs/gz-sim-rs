@@ -11,8 +11,9 @@ use gz_sim_scene::{
 use std::{collections::BTreeSet, sync::mpsc};
 
 type Metadata = BTreeMap<u64, JointControllerConfiguration>;
-const MAX_OWNERS: usize = 8;
-pub(super) const MAX_INPUTS: usize = 16;
+const MAX_OWNERS: usize = gz_sim_scene::MAX_CONTROLLER_OWNERS;
+const MAX_MODEL_INPUTS: usize = gz_sim_scene::MAX_MODEL_CONTROLLERS;
+pub(super) const MAX_INPUTS: usize = MAX_OWNERS * MAX_MODEL_INPUTS;
 
 fn valid(metadata: &JointControllerConfiguration) -> bool {
     !metadata.model_name.is_empty()
@@ -81,7 +82,7 @@ fn group(
     let owner = owners
         .entry(parent)
         .or_insert_with(|| (metadata.model_name.clone(), 0));
-    if owner.0 != metadata.model_name || owner.1 == 2 {
+    if owner.0 != metadata.model_name || owner.1 == MAX_MODEL_INPUTS {
         return Err(Error::JointControllerIdentity);
     }
     owner.1 += 1;

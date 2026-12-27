@@ -57,9 +57,10 @@ pub use apply_link_wrench::{
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,
-    held_joint_controller_target, joint_controller_binding_matches,
-    joint_controller_binding_matches_configuration, set_joint_controller_command,
-    set_joint_position_drives_enabled, set_joint_position_response_period,
+    MAX_CONTROLLER_OWNERS, MAX_MODEL_CONTROLLERS, held_joint_controller_target,
+    joint_controller_binding_matches, joint_controller_binding_matches_configuration,
+    set_joint_controller_command, set_joint_position_drives_enabled,
+    set_joint_position_response_period,
 };
 pub use joint_state_publisher::{
     JointStateJointPublication, JointStateKind, JointStatePublication, JointStateSample,
@@ -1350,7 +1351,7 @@ fn build_model(
     let controller_plan = if gpu_arm {
         None
     } else {
-        joint_controller::parse(model)?
+        joint_controller::parse(model, context.engine)?
     };
     if let Some(plan) = &controller_plan {
         plan.validate(

@@ -4,9 +4,11 @@ use gz_physics::PhysicsBackend;
 use gz_physics_multifidelity::MultiFidelityBackend;
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    JointControllerConfiguration, JointHandle, JointSample, Name, held_joint_controller_target,
-    load_local_replay_world, queue_joint_effort, reset_loaded_world, set_joint_controller_command,
+    JointControllerConfiguration, JointHandle, JointSample, Name, PhysicsEngine,
+    held_joint_controller_target, load_local_replay_world, load_world_with_sdf_step,
+    queue_joint_effort, reset_loaded_world, set_joint_controller_command,
 };
+use sdformat::NoResources;
 
 const WORLD: &str = include_str!("../../../examples/worlds/upstream_joint_position.sdf");
 const JOINT: &str = "default::joint_position_controller_test::j1";
@@ -216,4 +218,133 @@ fn authored_pid_fields_and_omitted_defaults_produce_the_expected_first_effort() 
     assert_eq!(held_joint_controller_target(&sim, id), Some(0.25));
     sim.step_exact(1).unwrap();
     assert!((state(&sim, id).1 - 0.12).abs() < 1e-5);
+}
+
+/// A stand that holds two sprung feet and a plate, each under its own force PID.
+fn stand(slider: &str, plugins: &str) -> String {
+    let inertial = |mass: f64| {
+        format!(
+            "<inertial><mass>{mass}</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>\
+             <collision name='c'><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>"
+        )
+    };
+    let part = |name: &str, kind: &str, x: f64, mass: f64, axis: &str| {
+        format!(
+            "<link name='{name}'><pose>{x} 0 1 0 0 0</pose>{}</link>\
+             <joint name='{name}_joint' type='{kind}'><parent>base</parent><child>{name}</child>\
+             <axis><xyz>0 0 1</xyz>{axis}</axis></joint>",
+            inertial(mass)
+        )
+    };
+    format!(
+        "<sdf version='1.12'><world name='w'><model name='stand'>\
+         <link name='base'><pose>0 0 1 0 0 0</pose>{}</link>\
+         <joint name='mount' type='fixed'><parent>world</parent><child>base</child></joint>\
+         {}{}{}{plugins}</model></world></sdf>",
+        inertial(10.0),
+        part("front", "prismatic", 1.0, 2.0, slider),
+        part("rear", "prismatic", -1.0, 4.0, slider),
+        part("plate", "revolute", 0.0, 1.0, ""),
+    )
+}
+
+fn pid(joint: &str, fields: &str) -> String {
+    format!(
+        "<plugin filename='gz-sim-joint-position-controller-system' \
+         name='gz::sim::systems::JointPositionController'><joint_name>{joint}</joint_name>\
+         {fields}</plugin>"
+    )
+}
+
+const SLIDER: &str = "<limit><lower>-0.5</lower><upper>0.5</upper></limit>\
+                      <dynamics><damping>20</damping></dynamics>";
+
+#[test]
+fn force_pids_hold_every_slider_and_hinge_of_one_model() {
+    let gains = "<p_gain>800</p_gain><i_gain>0</i_gain><d_gain>60</d_gain>";
+    let plugins = [
+        pid("front_joint", &format!("{gains}<topic>front_cmd</topic>")),
+        pid(
+            "rear_joint",
+            &format!("{gains}<initial_position>0.1</initial_position>"),
+        ),
+        pid(
+            "plate_joint",
+            "<p_gain>20</p_gain><i_gain>0</i_gain><d_gain>10</d_gain>",
+        ),
+    ];
+    let xml = stand(SLIDER, &plugins.concat());
+    let mut sim = load_world_with_sdf_step(
+        &xml,
+        "stand.sdf",
+        "w",
+        &NoResources,
+        PhysicsEngine::MultiFidelity,
+    )
+    .unwrap();
+    let joint = |sim: &Simulation, name: &str| {
+        let name = format!("w::stand::{name}_joint");
+        let mut entities = sim.world().iter_entities();
+        let entity = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
+        entity.unwrap().get::<EntityId>().unwrap().get()
+    };
+    let ids = ["front", "rear", "plate"].map(|name| joint(&sim, name));
+    let topic = |id| {
+        let entity = entity_by_id(sim.world(), id).unwrap();
+        let configuration = sim.world().get::<JointControllerConfiguration>(entity);
+        configuration.unwrap().topic.clone()
+    };
+    assert_eq!(
+        ids.map(topic),
+        [
+            "/front_cmd",
+            "/model/stand/joint/rear_joint/0/cmd_pos",
+            "/model/stand/joint/plate_joint/0/cmd_pos"
+        ]
+    );
+    set_joint_controller_command(&mut sim, ids[0], 0.2).unwrap();
+    set_joint_controller_command(&mut sim, ids[2], 1.5).unwrap();
+    sim.step_exact(8000).unwrap();
+    // With no integral, each slider sags by its weight over its gain.
+    let sag = |mass: f64| mass * 9.8 / 800.0;
+    for (id, expected) in ids.into_iter().zip([0.2 - sag(2.0), 0.1 - sag(4.0), 1.5]) {
+        let (position, velocity) = state(&sim, id);
+        assert!((position - expected).abs() < 1e-3, "{position} {expected}");
+        assert!(velocity.abs() < 1e-3, "{velocity}");
+    }
+}
+
+#[test]
+fn force_pids_of_one_model_refuse_what_they_would_not_honour() {
+    let load = |engine, slider: &str, plugins: &str| {
+        let xml = stand(slider, plugins);
+        load_world_with_sdf_step(&xml, "stand.sdf", "w", &NoResources, engine)
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default()
+    };
+    let local = PhysicsEngine::MultiFidelity;
+    let one = pid("front_joint", "");
+    assert_eq!(load(local, SLIDER, &one), "");
+    let velocity = pid(
+        "rear_joint",
+        "<use_velocity_commands>true</use_velocity_commands><cmd_max>1</cmd_max>",
+    );
+    let many: String = (0..33).map(|n| pid(&format!("j{n}"), "")).collect();
+    let limited = SLIDER.replace("</limit>", "<velocity>0.5</velocity></limit>");
+    for (slider, plugins, feature) in [
+        (SLIDER, one.repeat(2), "overlapping joint controllers"),
+        (SLIDER, pid("mount", ""), "joint controller mode"),
+        (SLIDER, many, "joint controller count"),
+        (SLIDER, one.clone() + &velocity, "joint controller chain"),
+        (
+            &limited,
+            one.clone(),
+            "force position-controller axis limits",
+        ),
+    ] {
+        let error = load(local, slider, &plugins);
+        assert!(error.contains(feature), "{feature}: {error}");
+    }
+    assert!(!load(PhysicsEngine::Rapier, SLIDER, &one).is_empty());
 }

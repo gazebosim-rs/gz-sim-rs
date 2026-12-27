@@ -207,23 +207,32 @@ fn chain(model: &Model) -> Result<(), LoadError> {
     Ok(())
 }
 
-pub(super) fn parse(model: &Model) -> Result<Option<Vec<Parameters>>, LoadError> {
-    parse_fields(model, false)
+#[cfg(test)]
+fn parse(model: &Model) -> Result<Option<Vec<Parameters>>, LoadError> {
+    parse_fields(model, false, false)
 }
+
+/// Whether a controller commands a force, upstream's default for a position. One
+/// that cannot be read counts, and is refused where its fields are.
+fn commands_force(plugin: &Plugin) -> bool {
+    let mode = JointControllerMode::Position;
+    plugin.name == "gz::sim::systems::JointPositionController"
+        && fields(plugin, mode, true).map_or(true, |fields| {
+            let velocity = fields.get("use_velocity_commands");
+            velocity.is_none_or(|value| matches!(value.as_str(), "false" | "0"))
+        })
+}
+
+/// `local` is whether the engine is the multifidelity one.
 pub(super) fn parse_fields(
     model: &Model,
     validated_planar_chain: bool,
+    local: bool,
 ) -> Result<Option<Vec<Parameters>>, LoadError> {
-    let mut plugins = model.plugins.iter().filter(|plugin| is_plugin(plugin));
-    let Some(first) = plugins.next() else {
+    let plugins: Vec<_> = model.plugins.iter().filter(|p| is_plugin(p)).collect();
+    let Some(first) = plugins.first() else {
         return Ok(None);
     };
-    let second = plugins.next();
-    require(
-        plugins.next().is_none(),
-        &model.scoped_name,
-        "joint controller count",
-    )?;
     let robot = model.joints.iter().any(|j| {
         matches!(
             j.kind,
@@ -232,11 +241,22 @@ pub(super) fn parse_fields(
     });
     // The unanchored stock rotor uses one force controller on its scalar hinge.
     let single_hinge = !validated_planar_chain
-        && second.is_none()
+        && plugins.len() == 1
         && model.joints.len() == 1
         && model.joints[0].kind == JointKind::Revolute
         && first.name == "gz::sim::systems::JointPositionController";
-    if robot || single_hinge {
+    let force = single_hinge || local && plugins.iter().all(|plugin| commands_force(plugin));
+    require(
+        plugins.len()
+            <= if force {
+                super::MAX_MODEL_CONTROLLERS
+            } else {
+                2
+            },
+        &model.scoped_name,
+        "joint controller count",
+    )?;
+    if robot || force {
         require(
             model.raw_namespace.is_none(),
             &model.scoped_name,
@@ -247,14 +267,14 @@ pub(super) fn parse_fields(
     }
     let mut names = BTreeSet::new();
     let mut topics = BTreeSet::new();
-    let mut result = Vec::with_capacity(1 + usize::from(second.is_some()));
-    for plugin in std::iter::once(first).chain(second) {
+    let mut result = Vec::with_capacity(plugins.len());
+    for plugin in plugins {
         let mode = if plugin.name == "gz::sim::systems::JointController" {
             JointControllerMode::Velocity
         } else {
             JointControllerMode::Position
         };
-        let fields = fields(plugin, mode, single_hinge)
+        let fields = fields(plugin, mode, force)
             .map_err(|()| error(model, "joint controller configuration"))?;
         let name = fields
             .get("joint_name")
@@ -274,6 +294,9 @@ pub(super) fn parse_fields(
             .map_or(Ok(0), |v| v.parse::<usize>())
             .map_err(|_| error(model, "joint controller mode"))?;
         let mut actuation = match (&joint.kind, index) {
+            // Replaced below by the controller's own gains.
+            (JointKind::Revolute | JointKind::Prismatic, 0) if force => Actuation::Reduced,
+            _ if force => return Err(error(model, "joint controller mode")),
             (JointKind::Screw, 0) => Actuation::Screw,
             (JointKind::Universal | JointKind::Revolute2, 0 | 1) => Actuation::Universal(index),
             (JointKind::Revolute, 0) if !robot => Actuation::Reduced,
@@ -286,7 +309,7 @@ pub(super) fn parse_fields(
         })
         .as_ref()
         .ok_or_else(|| error(model, "joint controller frames"))?;
-        if single_hinge {
+        if force {
             require(
                 index == 0
                     && fields
@@ -342,7 +365,7 @@ pub(super) fn parse_fields(
                 )?;
                 (initial, axis.velocity, "cmd_vel")
             }
-            JointControllerMode::Position if single_hinge => (
+            JointControllerMode::Position if force => (
                 number(&fields, "initial_position", Some(0.))
                     .map_err(|()| error(model, "initial joint controller target"))?,
                 axis.velocity,
@@ -368,10 +391,13 @@ pub(super) fn parse_fields(
                 )
             }
         };
-        let topic = fields
+        let mut topic = fields
             .get("topic")
             .cloned()
             .unwrap_or_else(|| format!("/model/{}/joint/{name}/{suffix}", model.name));
+        if force && !topic.starts_with('/') {
+            topic.insert(0, '/');
+        }
         require(
             valid_topic(&topic) && topics.insert(topic.clone()),
             &model.scoped_name,

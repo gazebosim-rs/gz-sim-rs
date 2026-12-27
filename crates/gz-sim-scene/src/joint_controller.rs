@@ -10,13 +10,16 @@ mod pid;
 pub(crate) use config::Parameters;
 #[cfg(feature = "gpu-batch")]
 pub(crate) fn planar_parameters(model: &Model) -> Result<Vec<Parameters>, LoadError> {
-    Ok(config::parse_fields(model, true)?.unwrap_or_default())
+    Ok(config::parse_fields(model, true, false)?.unwrap_or_default())
 }
 #[cfg(feature = "gpu-batch")]
 pub(crate) use model::target_velocity;
 
-pub(crate) const MAX_CONTROLLER_OWNERS: usize = 8;
-const MAX_CONTROLLER_INPUTS: usize = MAX_CONTROLLER_OWNERS * 2;
+/// Models with joint controllers in one world.
+pub const MAX_CONTROLLER_OWNERS: usize = 8;
+/// Joint controllers on one model.
+pub const MAX_MODEL_CONTROLLERS: usize = 32;
+const MAX_CONTROLLER_INPUTS: usize = MAX_CONTROLLER_OWNERS * MAX_MODEL_CONTROLLERS;
 
 /// Position targets use a damped servo for reduced revolutes. Local screw and
 /// wrist plugins use the SDF absolute-position velocity command. Bounds are in SI units.
@@ -176,8 +179,9 @@ pub(super) struct Plan(Vec<config::Parameters>);
 pub(super) fn is_plugin(plugin: &sdformat::Plugin) -> bool {
     config::is_plugin(plugin)
 }
-pub(super) fn parse(model: &Model) -> Result<Option<Plan>, LoadError> {
-    config::parse(model).map(|parameters| parameters.map(Plan))
+pub(super) fn parse(model: &Model, engine: PhysicsEngine) -> Result<Option<Plan>, LoadError> {
+    let local = engine == PhysicsEngine::MultiFidelity;
+    config::parse_fields(model, false, local).map(|parameters| parameters.map(Plan))
 }
 impl Plan {
     pub(super) fn force_driven(&self) -> bool {
@@ -224,7 +228,10 @@ impl Plan {
         }
         require(
             owners.len() < MAX_CONTROLLER_OWNERS
-                && owners.values().all(|count| *count <= 2)
+                && owners
+                    .values()
+                    .chain([&self.0.len()])
+                    .all(|count| *count <= MAX_MODEL_CONTROLLERS)
                 && slots + self.0.len() <= MAX_CONTROLLER_INPUTS,
             &model.scoped_name,
             "multiple joint-controller chains",
@@ -597,7 +604,7 @@ fn admitted_slots(world: &World) -> Option<usize> {
         *owners.entry(parent).or_insert(0usize) += 1;
         if ids.len() > MAX_CONTROLLER_INPUTS
             || owners.len() > MAX_CONTROLLER_OWNERS
-            || owners.values().any(|count| *count > 2)
+            || owners.values().any(|count| *count > MAX_MODEL_CONTROLLERS)
         {
             return None;
         }
@@ -690,30 +697,16 @@ fn apply(world: &mut World) {
     let result = (|| -> Result<(), ControllerFault> {
         validate_loaded_controllers(world)?;
         let prepared = {
-            let mut entries = [None; MAX_CONTROLLER_INPUTS];
-            for (index, entity) in world
+            let mut entries = Vec::new();
+            for entity in world
                 .iter_entities()
                 .filter(|entity| entity.contains::<Controller>())
-                .enumerate()
             {
                 let fail = |message: String| ControllerFault {
                     entity: entity.id(),
                     message,
                 };
                 let controller = entity.get::<Controller>().expect("selected controller");
-                if index >= entries.len()
-                    || !initial::matches_physics_owner(world)
-                    || !joints::bindings_valid(world)
-                    || entity.get::<EntityId>().map(EntityId::get) != Some(controller.owner)
-                    || gz_sim_core::entity_by_id(world, controller.owner) != Some(entity.id())
-                    || entity.get::<EntityKind>() != Some(&EntityKind::Joint)
-                    || entity.get::<JointControllerConfiguration>() != Some(&controller.publication)
-                    || entity
-                        .get::<JointHandle>()
-                        .is_none_or(|handle| handle.id() != controller.joint)
-                {
-                    return Err(fail("invalid controller ownership".into()));
-                }
                 if !controller.enabled {
                     continue;
                 }
@@ -732,15 +725,12 @@ fn apply(world: &mut World) {
                         position_response(world, controller.owner, time.dt),
                     )
                     .map_err(|error| fail(error.to_string()))?;
-                entries[index] = Some((entity.id(), controller.joint, motor));
+                entries.push((entity.id(), controller.joint, motor));
             }
             entries
         };
-        if prepared.iter().all(Option::is_none) {
-            return Ok(());
-        }
         let mut backend = world.resource_mut::<PhysicsBackend>();
-        for (entity, joint, motor) in prepared.into_iter().flatten() {
+        for (entity, joint, motor) in prepared.iter().copied() {
             motor
                 .validate(&backend, joint, time.dt)
                 .map_err(|error| ControllerFault {
@@ -748,7 +738,7 @@ fn apply(world: &mut World) {
                     message: error.to_string(),
                 })?;
         }
-        for (entity, joint, motor) in prepared.into_iter().flatten() {
+        for (entity, joint, motor) in prepared.iter().copied() {
             motor
                 .set(&mut backend, joint, time.dt)
                 .map_err(|error| ControllerFault {
@@ -756,7 +746,7 @@ fn apply(world: &mut World) {
                     message: error.to_string(),
                 })?;
         }
-        for (entity, _, motor) in prepared.into_iter().flatten() {
+        for (entity, _, motor) in prepared.iter().copied() {
             if let MotorRequest::Effort(_, history) = motor
                 && let Actuation::ForcePid(pid) = &mut world
                     .get_mut::<Controller>(entity)
