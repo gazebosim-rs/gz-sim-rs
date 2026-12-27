@@ -746,7 +746,7 @@ pub struct ContactManifoldData {
     /// The effective restitution coefficient of this manifold's contacts.
     #[cfg_attr(feature = "serde-serialize", serde(default))]
     pub restitution: Real,
-    /// The larger of both colliders' stiffness against fixed bodies.
+    /// The product of both colliders' stiffness factors against fixed bodies.
     #[cfg_attr(feature = "serde-serialize", serde(skip, default = "super::collider::unit_stiffness"))]
     pub(crate) support_stiffness: Real,
 }

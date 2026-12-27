@@ -401,7 +401,7 @@ pub(super) fn process_pair(
             co1.material.friction_combine_rule,
             co2.material.friction_combine_rule,
         );
-        let support_stiffness = co1.support_stiffness.max(co2.support_stiffness);
+        let support_stiffness = co1.support_stiffness * co2.support_stiffness;
         let restitution = CoefficientCombineRule::combine(
             co1.material.restitution,
             co2.material.restitution,

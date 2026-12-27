@@ -1,16 +1,16 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Ground contacts of a body that carries others through its joints.
+//! Ground contacts of a heavy body made as soft as those of a light one.
 use gz_physics::{BodyId, BodySpec, DynamicBackend, PhysicsError, Shape};
 use gz_physics_rapier::RapierBackend;
 use std::time::Duration;
 
 #[test]
-fn a_body_sinks_as_little_as_one_with_the_mass_it_carries() -> Result<(), PhysicsError> {
+fn a_body_sinks_as_far_as_one_with_less_mass_would_under_its_weight() -> Result<(), PhysicsError> {
     for mut b in [
-        RapierBackend::new([0., 0., -1000.])?,
-        RapierBackend::new_multifidelity([0., 0., -1000.])?,
-        RapierBackend::new_per_point_coulomb([0., 0., -1000.])?,
+        RapierBackend::new([0., 0., -100.])?,
+        RapierBackend::new_multifidelity([0., 0., -100.])?,
+        RapierBackend::new_per_point_coulomb([0., 0., -100.])?,
     ] {
         let ground = b.spawn(BodySpec {
             shape: Shape::Box {
@@ -28,26 +28,26 @@ fn a_body_sinks_as_little_as_one_with_the_mass_it_carries() -> Result<(), Physic
                 mass: Some(2.),
             })
         };
-        let [plain, bearing] = [sphere(0.)?, sphere(1.)?];
-        b.set_carried_mass(bearing, 6.)?;
+        let [plain, soft] = [sphere(0.)?, sphere(1.)?];
+        b.set_support_mass(soft, 0.5)?;
         for (id, mass, error) in [
-            (bearing, -1., PhysicsError::InvalidValue),
-            (bearing, f64::NAN, PhysicsError::InvalidValue),
+            (soft, 0., PhysicsError::InvalidValue),
+            (soft, 2.1, PhysicsError::InvalidValue),
+            (soft, f64::NAN, PhysicsError::InvalidValue),
             (ground, 1., PhysicsError::InvalidValue),
             (BodyId::from_raw(99), 1., PhysicsError::MissingBody),
         ] {
-            assert_eq!(b.set_carried_mass(id, mass), Err(error));
+            assert_eq!(b.set_support_mass(id, mass), Err(error));
         }
         for _ in 0..2 {
             for _ in 0..3000 {
                 b.step(Duration::from_millis(1))?;
             }
-            let [plain, bearing] =
-                [plain, bearing].map(|id| 0.1 - b.state(id).unwrap().position[2]);
-            let late = b.set_carried_mass(BodyId::from_raw(1), 1.);
+            let [plain, soft] = [plain, soft].map(|id| 0.1 - b.state(id).unwrap().position[2]);
+            let late = b.set_support_mass(BodyId::from_raw(1), 1.);
             assert_eq!(late, Err(PhysicsError::JointConstructionClosed));
-            // Four times the mass makes the contact four times as stiff.
-            assert!((plain / bearing - 4.).abs() < 0.05, "{plain} {bearing}");
+            // A quarter of the mass makes the contact almost four times as soft.
+            assert!((soft / plain - 3.8).abs() < 0.05, "{plain} {soft}");
             b.reset()?;
         }
     }

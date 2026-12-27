@@ -4,10 +4,9 @@
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     DiffDriveCommandError, DiffDriveSample, EntityKind, MAX_DIFF_DRIVES, Name, PhysicsEngine,
-    SceneResetError, WorldLoadOptions, WorldPose, WorldRuntimeOptions, diff_drive_binding_matches,
-    initial_diff_drive_configurations, initial_diff_drive_configurations_with_identity,
-    load_world_with_runtime, load_world_with_sdf_step, remove_model, reset_loaded_world,
-    set_diff_drive_command,
+    SceneResetError, WorldPose, diff_drive_binding_matches, initial_diff_drive_configurations,
+    initial_diff_drive_configurations_with_identity, load_world_with_sdf_step, remove_model,
+    reset_loaded_world, set_diff_drive_command,
 };
 use std::{collections::BTreeMap, time::Duration};
 const XML: &str = include_str!("../../../examples/m8_diff_drive.sdf");
@@ -288,14 +287,19 @@ fn eight_loaded_owners_keep_real_motion_pause_reset_and_retirement_independent()
     }
 }
 
+const SPHERE: &str = "<sphere><radius>0.1</radius></sphere>";
+const CYLINDER: &str = "<cylinder><radius>0.1</radius><length>0.05</length></cylinder>";
+const PLANE: &str = "<geometry><plane><normal>0 0 1</normal><size>50 50</size></plane></geometry>";
+const BOX: &str = "<pose>0 0 -0.5 0 0 0</pose><geometry><box><size>50 50 1</size></box></geometry>";
+
 /// A chassis of a mass (kg) on 1 kg wheels, with smooth castors ahead and behind.
-fn heavy_robot(mass: f64, height: f64, step: f64) -> String {
+fn heavy_robot(mass: f64, height: f64, step: f64, [shape, ground]: [&str; 2]) -> String {
     let wheel = |side: &str, y: f64| {
         format!(
             "<link name='{side}'><pose>0 {y} 0 0 0 0</pose><inertial><mass>1</mass><inertia>\
              <ixx>0.002</ixx><iyy>0.004</iyy><izz>0.002</izz></inertia></inertial>\
-             <collision name='c'><geometry><sphere><radius>0.1</radius></sphere></geometry>\
-             <surface><friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction></surface>\
+             <collision name='c'><pose>0 0 0 1.5707963267948966 0 0</pose><geometry>{shape}\
+             </geometry><surface><friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction></surface>\
              </collision></link>\
              <joint name='{side}_joint' type='revolute'><parent>chassis</parent>\
              <child>{side}</child><axis><xyz>0 1 0</xyz></axis></joint>"
@@ -312,7 +316,7 @@ fn heavy_robot(mass: f64, height: f64, step: f64) -> String {
         "<sdf version='1.12'><world name='default'><gravity>0 0 -9.8</gravity>\
          <physics name='p' type='ignored'><max_step_size>{step}</max_step_size></physics>\
          <model name='ground'><static>true</static><link name='link'><collision name='c'>\
-         <geometry><plane><normal>0 0 1</normal><size>50 50</size></plane></geometry>\
+         {ground}\
          </collision></link></model>\
          <model name='robot'><pose>0 0 {height} 0 0 0</pose>\
          <link name='chassis'><inertial><mass>{mass}</mass><inertia><ixx>{}</ixx><iyy>{}</iyy>\
@@ -335,7 +339,7 @@ fn heavy_robot(mass: f64, height: f64, step: f64) -> String {
 #[test]
 fn light_wheels_keep_their_grip_under_a_heavy_chassis_on_castors() {
     let mut sim = load_world_with_sdf_step(
-        &heavy_robot(100., 0.1, 0.001),
+        &heavy_robot(100., 0.1, 0.001, [SPHERE, PLANE]),
         "castors.sdf",
         "default",
         &sdformat::NoResources,
@@ -360,50 +364,43 @@ fn light_wheels_keep_their_grip_under_a_heavy_chassis_on_castors() {
 }
 
 #[test]
-fn heavy_robots_stay_on_the_ground_at_longer_steps() {
-    let grip = |mass: f64, step: f64, overlap: f64, stiff_static_contacts: bool| {
-        let mut sim = load_world_with_runtime(
-            &heavy_robot(mass, 0.1 - overlap, step),
-            "castors.sdf",
-            "default",
-            &sdformat::NoResources,
-            WorldLoadOptions {
-                engine: PhysicsEngine::MultiFidelity,
-                step: None,
-                noise_seed: [0; 32],
-                gpu_worker: None,
-            },
-            WorldRuntimeOptions {
-                stiff_static_contacts,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let id = identities(&sim)["robot"];
-        let entity = entity_by_id(sim.world(), id).unwrap();
-        let mut drive = |seconds: f64| {
-            for _ in 0..(seconds / step).round() as usize {
-                sim.step_exact(1).unwrap();
-                let height = sim.world().get::<WorldPose>(entity).unwrap().translation[2];
-                assert!(height < 0.1005, "{mass} {step} {overlap} {height}");
-            }
-            set_diff_drive_command(&mut sim, id, 1., 0.).unwrap();
-        };
-        drive(1.);
-        drive(2.);
-        let odometry = sim.world().get::<DiffDriveSample>(entity).unwrap().pose;
-        sim.world().get::<WorldPose>(entity).unwrap().translation[0] / odometry[0]
-    };
-    for (mass, step, least_grip) in [
-        (100., 0.001, 0.9),
-        (100., 0.002, 0.55),
-        (100., 0.004, 0.15),
-        (500., 0.001, 0.1),
-        (500., 0.004, 0.),
+fn heavy_robots_keep_their_grip_and_height_on_any_wheels_and_steps() {
+    for shapes in [
+        [SPHERE, PLANE],
+        [SPHERE, BOX],
+        [CYLINDER, PLANE],
+        [CYLINDER, BOX],
     ] {
-        for (overlap, stiff) in [(0., false), (0.01, false), (0., true), (0.01, true)] {
-            let grip = grip(mass, step, overlap, stiff);
-            assert!(grip > least_grip, "{mass} {step} {overlap} {stiff} {grip}");
+        for (mass, step, sink) in [
+            (100., 0.001, 0.003),
+            (100., 0.002, 0.003),
+            (500., 0.001, 0.013),
+            (500., 0.004, 0.014),
+        ] {
+            for overlap in [0., 0.01] {
+                let robot = heavy_robot(mass, 0.1 - overlap, step, shapes);
+                let engine = PhysicsEngine::MultiFidelity;
+                let resolver = &sdformat::NoResources;
+                let mut sim =
+                    load_world_with_sdf_step(&robot, "castors.sdf", "default", resolver, engine)
+                        .unwrap();
+                let id = identities(&sim)["robot"];
+                let entity = entity_by_id(sim.world(), id).unwrap();
+                let mut height = 0.;
+                for speed in [1., 0.] {
+                    for _ in 0..(1.5 / step) as usize {
+                        sim.step_exact(1).unwrap();
+                        height = sim.world().get::<WorldPose>(entity).unwrap().translation[2];
+                        assert!(height < 0.1001, "{shapes:?} {mass} {step} {height}");
+                    }
+                    set_diff_drive_command(&mut sim, id, speed, 0.).unwrap();
+                }
+                assert!(height > 0.1 - sink, "{shapes:?} {mass} {step} {height}");
+                let odometry = sim.world().get::<DiffDriveSample>(entity).unwrap().pose;
+                let traveled = sim.world().get::<WorldPose>(entity).unwrap().translation[0];
+                let grip = traveled / odometry[0];
+                assert!(grip > 0.75, "{shapes:?} {mass} {step} {grip}");
+            }
         }
     }
 }

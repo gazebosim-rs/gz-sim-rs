@@ -350,14 +350,8 @@ impl IntegrationParameters {
         let fixed = &self.static_contact_softness;
         let mut fixed_cfm = SimdReal::splat(fixed.cfm_factor(self.dt));
         if stiffness.simd_ne(SimdReal::splat(1.0)).any() {
-            // Less compliance than this lets a heavy assembly on light bodies pump
-            // energy into its contacts. The ERP stays, or overlaps would eject them.
-            const LEAST_CFM: Real = 0.05;
-            let cfm = fixed.cfm_coeff(self.dt);
-            let stiffened = (SimdReal::splat(cfm) / stiffness)
-                .simd_max(SimdReal::splat(LEAST_CFM.min(cfm)));
             let one = SimdReal::splat(1.0);
-            fixed_cfm = one / (one + stiffened);
+            fixed_cfm = one / (one + SimdReal::splat(fixed.cfm_coeff(self.dt)) / stiffness);
         }
         let blend = |dynamic: Real, fixed: SimdReal| {
             let dynamic = SimdReal::splat(dynamic);
