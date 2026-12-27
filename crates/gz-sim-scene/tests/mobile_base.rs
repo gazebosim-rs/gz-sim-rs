@@ -213,19 +213,26 @@ fn a_limited_base_turns_as_an_unlimited_one_does() {
     }
 }
 
-#[test]
-fn a_limited_base_holds_and_climbs_a_slope() {
-    // The top of the ramp passes through the origin, and rises along x.
+/// The base on a ramp whose top passes through the origin and rises along x.
+fn on_a_slope() -> Simulation {
     let slope: f64 = 0.17;
     let (sin, cos) = slope.sin_cos();
     let pose_on = |height: f64| {
         let (x, z) = (-sin * height, cos * height);
         format!("{x} 0 {z} 0 {} 0", -slope)
     };
-    let ramp = still("ramp", &pose_on(-0.5), "60 4 1");
+    let ramp = still("ramp", &pose_on(-0.5), "60 60 1");
     let base = BASE.replace("0 0 0.1 0 0 0<", &format!("{}<", pose_on(0.1)));
-    let xml = format!("{base}{ramp}");
-    let mut sim = load(PhysicsEngine::MultiFidelity, 0.002, &xml);
+    load(
+        PhysicsEngine::MultiFidelity,
+        0.002,
+        &format!("{base}{ramp}"),
+    )
+}
+
+#[test]
+fn a_limited_base_holds_and_climbs_a_slope() {
+    let mut sim = on_a_slope();
     let base = id(&sim, "w::base");
     let hold = BaseCommand {
         velocity: [0.0, 0.0],
@@ -247,6 +254,79 @@ fn a_limited_base_holds_and_climbs_a_slope() {
     assert_near(velocity(&sim).linear[0], 0.45, 0.05);
     sim.step_exact(1000).unwrap();
     assert_near(velocity(&sim).linear[0], 1.0, 0.03);
+
+    // Braking keeps to about the limit too, though gravity helps.
+    command_base(&mut sim, base, hold).unwrap();
+    sim.step_exact(500).unwrap();
+    assert_near(velocity(&sim).linear[0], 0.47, 0.05);
+}
+
+#[test]
+fn a_limited_base_drives_across_and_down_a_slope() {
+    let mut sim = on_a_slope();
+    let base = id(&sim, "w::base");
+    let across = BaseCommand {
+        velocity: [0.0, 1.0],
+        linear_acceleration: 0.5,
+        ..AT_ONCE
+    };
+    command_base(&mut sim, base, across).unwrap();
+    let start = pose(&sim).0[0];
+    sim.step_exact(2500).unwrap();
+    // 1 m to get up to speed, and 3 m at it.
+    let [x, y, _] = pose(&sim).0;
+    assert_near(x, start, 0.08);
+    assert_near(y, 4.0, 0.05);
+
+    let mut sim = on_a_slope();
+    let down = BaseCommand {
+        velocity: [-2.0, 0.0],
+        ..across
+    };
+    command_base(&mut sim, base, down).unwrap();
+    sim.step_exact(1000).unwrap();
+    assert_near(velocity(&sim).linear[0], -1.05, 0.06);
+}
+
+#[test]
+fn a_wall_off_centre_stops_a_base_too() {
+    // It overlaps 0.2 m of the base's front, whose mass is ahead of its origin.
+    let wall = still("wall", "1.5 0.5 0.5 0 0 0", "0.2 0.8 1");
+    for angular_acceleration in [f64::INFINITY, 20.0] {
+        let mut sim = world(0.002, &format!("{BASE}{wall}"));
+        let base = id(&sim, "w::base");
+        let forward = BaseCommand {
+            velocity: [0.5, 0.0],
+            linear_acceleration: 1.0,
+            angular_acceleration,
+            ..AT_ONCE
+        };
+        command_base(&mut sim, base, forward).unwrap();
+        sim.step_exact(5000).unwrap();
+        let ([x, y, _], yaw) = pose(&sim);
+        assert_near(x, 1.0, 0.02);
+        assert_near(y, 0.0, 0.1);
+        assert_near(yaw, 0.0, 0.1);
+    }
+}
+
+#[test]
+fn a_tilted_base_in_the_air_has_no_slope_to_hold_it() {
+    for sign in [-1.0, 1.0] {
+        let tilted = BASE.replace("0 0 0.1 0 0 0<", "0 0 20 0 0.5 0<");
+        let mut sim = world(0.002, &tilted);
+        let base = id(&sim, "w::base");
+        let command = BaseCommand {
+            velocity: [sign, 0.0],
+            linear_acceleration: 0.5,
+            ..AT_ONCE
+        };
+        command_base(&mut sim, base, command).unwrap();
+        sim.step_exact(100).unwrap();
+        let [x, _, z] = velocity(&sim).linear;
+        assert_near(x, sign * 0.1, 2e-3);
+        assert_near(z, -9.81 * 0.2, 2e-2);
+    }
 }
 
 #[test]
