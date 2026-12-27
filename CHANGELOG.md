@@ -21,6 +21,8 @@ Added:
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- A model may have several `JointStatePublisher` systems that name different
+  joints. Each sends its own message, on the topic and at the rate they share.
 
 Changed:
 

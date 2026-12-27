@@ -65,11 +65,11 @@ fn closed_configuration_filters_deduplicates_defaults_and_truncates_native_rate(
     assert_eq!(plan.topic, "/world/default/model/arm/joint_state");
     assert_eq!(plan.period, Duration::ZERO);
     assert_eq!(
-        plan.names.into_iter().collect::<Vec<_>>(),
+        plan.names.into_keys().collect::<Vec<_>>(),
         ["base_hinge", "tip_hinge"]
     );
     let plan = parse(&configured("<joint_name>tip_hinge</joint_name><joint_name>tip_hinge</joint_name><update_rate>3</update_rate><topic>/custom/state</topic>")).unwrap().unwrap();
-    assert_eq!(plan.names.into_iter().collect::<Vec<_>>(), ["tip_hinge"]);
+    assert_eq!(plan.names.into_keys().collect::<Vec<_>>(), ["tip_hinge"]);
     assert_eq!(plan.period, Duration::from_nanos(333_333_333));
     assert_eq!(plan.topic, "/custom/state");
     assert_eq!(period(2e9), Some(Duration::ZERO));
@@ -448,7 +448,7 @@ fn joint_state_publication_requires_a_live_measurement_on_either_physical_owner(
         &format!(
             "{}::{}",
             model.scoped_name,
-            plan.names.iter().next().unwrap()
+            plan.names.keys().next().unwrap()
         ),
     )
     .0;
@@ -481,7 +481,7 @@ fn a_dual_axis_wrist_requires_two_fresh_finite_measurements_from_its_own_backend
         .find(|m| m.name == "gripper")
         .unwrap();
     let mut plan = parse(model).unwrap().unwrap();
-    plan.names.retain(|name| name == "wrist");
+    plan.names.retain(|name, _| name == "wrist");
     let mut sim = load_world_with_sdf_step(
         &xml,
         "wrist.sdf",

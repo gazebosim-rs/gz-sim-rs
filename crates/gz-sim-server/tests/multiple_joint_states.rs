@@ -742,3 +742,56 @@ fn duplicate_remapped_reserved_endpoints_ninth_owner_and_global_terminal_reset_r
         clock
     );
 }
+
+#[test]
+fn publishers_of_one_model_each_send_their_own_joints() {
+    let network = Network::new();
+    let options = network.options();
+    let text = xml(1);
+    let begin = text.find("    <plugin ").unwrap();
+    let end = begin + text[begin..].find("</plugin>").unwrap() + "</plugin>".len();
+    let naming = |joint: &str| {
+        let named = format!("<joint_name>{joint}</joint_name></plugin>");
+        text[begin..end].replace("</plugin>", &named)
+    };
+    let plugins = naming("tip_hinge") + &naming("base_hinge");
+    let sim = load(&text.replace(&text[begin..end], &plugins));
+    let mut server = network.server(sim, options.clone()).unwrap();
+    let route = Route::message::<Model>(
+        options.topic_key("/m57/joint0").unwrap(),
+        "gz.msgs.Model",
+        None,
+        65536,
+        |message| message.header.as_ref(),
+    );
+    let mut peer = Peer::new(network.clients.clone(), vec![route.allow_equal_stamps()]);
+    peer.ready(&server.zenoh_session());
+    peer.start_recording(0);
+    for _ in 0..10 {
+        server.apply_local_control(WorldControl {
+            pause: true,
+            multi_step: 1,
+            ..Default::default()
+        });
+        server.update().unwrap();
+    }
+    assert_eq!(server.counters().joint_states_queued, 2);
+    peer.drain(0, 2);
+    let messages = [(); 2].map(|()| Model::decode(peer.packet(0).as_slice()).unwrap());
+    let names = |message: &Model| -> Vec<_> {
+        message
+            .joint
+            .iter()
+            .map(|joint| joint.name.clone())
+            .collect()
+    };
+    assert_eq!(
+        messages.each_ref().map(names),
+        [["tip_hinge"], ["base_hinge"]]
+    );
+    assert_eq!(messages[0].header, messages[1].header);
+    assert_eq!(
+        (&messages[0].name, messages[0].id, &messages[0].pose),
+        (&messages[1].name, messages[1].id, &messages[1].pose)
+    );
+}

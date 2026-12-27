@@ -15,6 +15,7 @@ fn metadata() -> JointStatePublication {
         model_name: "arm".into(),
         topic: "/m18/joint_state".into(),
         joints: vec![JointStateJointPublication {
+            publisher: 0,
             kind: gz_sim_scene::JointStateKind::Revolute,
             id: 11,
             name: "hinge".into(),
