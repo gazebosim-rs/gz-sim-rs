@@ -1329,8 +1329,7 @@ fn paired_submission_owns_a_distinct_mode_and_refuses_invalid_size_before_enqueu
     let (client, rx) = client();
     let mut invalid = rgbd_snapshot(0);
     if let Request::CalibratedRgbdShapeSnapshot { camera, .. } = &mut invalid {
-        camera.width = 320;
-        camera.height = 240;
+        camera.width = 4097;
     }
     assert!(matches!(
         client.try_send(invalid),
