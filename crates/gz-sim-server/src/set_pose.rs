@@ -10,40 +10,21 @@ use gz_sim_proto::{
     prost::Message,
 };
 use gz_sim_scene::{EntityKind, LocalName, ModelState};
-use std::{collections::BTreeMap, sync::mpsc};
-
-/// A request, and the poses it asks for unless it is malformed.
-type Asked = (ControlRequest, Option<Vec<Pose>>);
-
-pub(super) struct PoseRequests {
-    single: mpsc::Receiver<ControlRequest>,
-    vector: mpsc::Receiver<ControlRequest>,
-}
-
-impl PoseRequests {
-    pub(super) fn new([single, vector]: [mpsc::Receiver<ControlRequest>; 2]) -> Self {
-        Self { single, vector }
-    }
-
-    fn next(&self) -> Result<Option<Asked>, Error> {
-        if let Some(request) = ControlRequest::next(&self.single)? {
-            let pose = Pose::decode(request.payload.as_slice()).ok();
-            return Ok(Some((request, pose.map(|pose| vec![pose]))));
-        }
-        Ok(ControlRequest::next(&self.vector)?.map(|request| {
-            let poses = PoseV::decode(request.payload.as_slice()).ok();
-            (request, poses.map(|poses| poses.pose))
-        }))
-    }
-}
+use std::collections::BTreeMap;
 
 impl Server {
     pub(super) fn poll_set_pose(&mut self) -> Result<(), Error> {
         for _ in 0..self.command_budget.get() {
-            let Some((request, poses)) = self.pose_requests.next()? else {
+            let Some(request) = ControlRequest::next(&self.pose_requests)? else {
                 break;
             };
-            let set = poses.is_some_and(|poses| self.set_poses(&poses));
+            let payload = request.payload.as_slice();
+            let poses = if request.service == 0 {
+                Pose::decode(payload).map(|pose| vec![pose])
+            } else {
+                PoseV::decode(payload).map(|poses| poses.pose)
+            };
+            let set = poses.is_ok_and(|poses| self.set_poses(&poses));
             if !set {
                 self.counters.pose_requests_rejected += 1;
             }
@@ -88,6 +69,10 @@ impl Server {
         position: [f64; 3],
         orientation: [f64; 4],
     ) -> bool {
+        // Its carrier would take it back on the next step.
+        if gz_sim_scene::payload_carrier(&self.simulation, model).is_some() {
+            return false;
+        }
         let Ok(now) = gz_sim_scene::model_state(&self.simulation, model) else {
             return false;
         };

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
 use crate::ServerOptions;
-use crate::tests::{ask, isolated_server, public_id};
+use crate::tests::{isolated_server, public_id};
 use gz_sim_core::EntityId;
 use gz_sim_proto::{
-    msgs::{Pose, Twist, Vector3d},
+    msgs::{Boolean, Entity, Pose, Twist, Vector3d},
     prost::{Message, Name as _},
 };
 use gz_sim_scene::{PhysicsEngine, Velocity, WorldPose};
@@ -96,8 +96,13 @@ fn a_run_given_another_runs_inputs_repeats_it() {
         first.schedule_input(input);
     }
     let twist = first.options().topic_key("/model/robot/cmd_vel").unwrap();
+    let [set_pose, remove] = ["set_pose", "remove"].map(|service| {
+        let topic = format!("/world/default/{service}");
+        first.options().topic_key(&topic).unwrap()
+    });
     let session = first.zenoh_session();
     let mut states = Vec::new();
+    let mut replies = Vec::new();
     for step in 0..400 {
         if step == 20 || step == 300 {
             let command = Twist {
@@ -110,7 +115,8 @@ fn a_run_given_another_runs_inputs_repeats_it() {
             let publication = session.put(twist.clone(), command.encode_to_vec());
             publication.attachment(Twist::full_name()).wait().unwrap();
         }
-        if step == 100 {
+        // On the way out of a step that no test decides, as a client would.
+        if step == 100 || step == 320 {
             let pose = Pose {
                 name: "b".into(),
                 position: Some(Vector3d {
@@ -121,17 +127,27 @@ fn a_run_given_another_runs_inputs_repeats_it() {
                 }),
                 ..Default::default()
             };
-            assert!(ask(
-                &mut first,
-                "set_pose",
-                pose.encode_to_vec(),
-                Server::poll_set_pose
-            ));
+            let query = session.get(set_pose.clone());
+            replies.push(query.payload(pose.encode_to_vec()).wait().unwrap());
+        }
+        if step == 350 {
+            let entity = Entity {
+                id: b,
+                ..Default::default()
+            };
+            let query = session.get(remove.clone());
+            replies.push(query.payload(entity.encode_to_vec()).wait().unwrap());
         }
         first.update().unwrap();
         states.push(state(&first));
-        // Time for what was published to arrive, on a step no test decides.
+        // Time for what was sent to arrive.
         std::thread::sleep(Duration::from_micros(200));
+    }
+    for reply in replies {
+        let reply = reply.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let sample = reply.into_result().unwrap();
+        let bytes = sample.payload().to_bytes();
+        assert!(Boolean::decode(bytes.as_ref()).unwrap().data);
     }
     let log = first.take_recorded_inputs();
     assert!(first.take_recorded_inputs().is_empty());
@@ -147,8 +163,20 @@ fn a_run_given_another_runs_inputs_repeats_it() {
     let poses = log
         .iter()
         .filter(|t| matches!(t.input, Input::SetPose { model, .. } if model == b));
-    assert_eq!(poses.count(), 1);
-    assert_eq!(log.len(), 9, "{log:?}");
+    assert_eq!(poses.count(), 2);
+    // The first removal was scheduled, and a reset undid it.
+    let removals = log
+        .iter()
+        .filter(|t| matches!(t.input, Input::RemoveModel { model } if model == b));
+    let times: Vec<_> = removals.map(|t| (t.epoch, t.time)).collect();
+    assert_eq!(times.len(), 2);
+    assert_eq!(times[0], (0, Duration::from_millis(200)));
+    // Steps 351 on, after 261 steps of the first epoch and its reset.
+    assert!(
+        times[1].0 == 1 && times[1].1 >= Duration::from_millis(89),
+        "{times:?}"
+    );
+    assert_eq!(log.len(), 11, "{log:?}");
 
     let mut second = server("inputs-second");
     second.record_inputs();
@@ -351,4 +379,23 @@ fn inputs_read_back_from_text() {
     ] {
         assert_eq!(line.parse::<TimedInput>(), Err(InvalidInput), "{line:?}");
     }
+}
+
+#[test]
+fn an_input_after_a_reset_of_the_same_time_waits_for_it() {
+    let mut server = server("inputs-after-reset");
+    server.record_inputs();
+    let a = public_id(&server, "default::a");
+    server.schedule_input(at(0, 5, Input::Reset));
+    server.schedule_input(at(0, 5, Input::RemoveModel { model: a }));
+    for _ in 0..8 {
+        server.update().unwrap();
+    }
+    assert_eq!(server.simulation().epoch(), 1);
+    let expected = [
+        at(0, 5, Input::Reset),
+        at(1, 0, Input::RemoveModel { model: a }),
+    ];
+    assert_eq!(server.take_recorded_inputs(), expected);
+    assert!(gz_sim_core::entity_by_id(server.simulation().world(), a).is_none());
 }

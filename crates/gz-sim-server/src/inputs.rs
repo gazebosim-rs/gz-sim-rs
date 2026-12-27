@@ -229,7 +229,7 @@ impl Server {
         take(&mut self.simulation)
     }
 
-    /// Apply `input` at the end of the first step at or after its time, or in the
+    /// Apply `input` at the end of the first tick at or after its time, or in the
     /// next `prepare_io` if that has passed. Inputs of one time keep the order
     /// they are given in. The step does not depend on the real-time factor, on
     /// pauses or on stepping, so a run given another run's recorded inputs repeats it.
@@ -241,7 +241,10 @@ impl Server {
     }
 
     pub(super) fn apply_scheduled_inputs(&mut self) {
-        while let Some(due) = self.scheduled_inputs.inputs.first_entry() {
+        // What follows a reset waits until it has been carried out.
+        while !self.pending_reset
+            && let Some(due) = self.scheduled_inputs.inputs.first_entry()
+        {
             let (epoch, time, _) = *due.key();
             if (epoch, time) > (self.simulation.epoch(), self.simulation.elapsed()) {
                 break;
@@ -279,7 +282,8 @@ impl Server {
             }
             Input::RemoveModel { model } => gz_sim_scene::remove_model(sim, model).is_ok(),
             Input::ImuRate { sensor, rate } => {
-                gz_sim_scene::set_imu_rate(sim, sensor, rate).is_ok()
+                let change = gz_sim_scene::set_imu_rate(sim, sensor, rate);
+                matches!(change, Ok(gz_sim_scene::RateChange::Applied))
             }
             Input::JointForce { joint, force } => {
                 gz_sim_scene::set_joint_force(sim, joint, force).is_ok()

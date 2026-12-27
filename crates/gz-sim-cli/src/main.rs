@@ -101,7 +101,7 @@ struct Args {
     )]
     replay_inputs: Option<PathBuf>,
     /// Present a finalized local recording read-only; no native world is created.
-    #[arg(long, requires = "web_viewer", conflicts_with_all = ["web_lifecycle", "camera_worker", "run", "iterations", "step_ns", "resource_path", "fuel_cache_path", "fuel_download"])]
+    #[arg(long, requires = "web_viewer", conflicts_with_all = ["web_lifecycle", "camera_worker", "record_inputs", "replay_inputs", "run", "iterations", "step_ns", "resource_path", "fuel_cache_path", "fuel_download"])]
     replay: bool,
     /// Trusted absolute offscreen worker executable (requires the rgb-camera build feature).
     #[arg(long, requires = "server")]

@@ -1430,7 +1430,7 @@ pub struct Server {
     pose_rate: poses::PublicationRate,
     interest_policy: InterestPolicy,
     removals: removals::Removals,
-    pose_requests: set_pose::PoseRequests,
+    pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     real_time_factor: f64,
     scheduled_inputs: inputs::Scheduled,
@@ -1752,21 +1752,17 @@ impl Server {
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
         let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
-        let [
-            remove,
-            remove_blocking,
-            set_pose,
-            set_poses,
-            physics_requests,
-        ] = world_io.service_inputs([
-            (service("remove")?, "gz.msgs.Entity"),
-            (service("remove/blocking")?, "gz.msgs.Entity"),
-            (service("set_pose")?, "gz.msgs.Pose"),
-            (service("set_pose_vector")?, "gz.msgs.Pose_V"),
-            (service("set_physics")?, "gz.msgs.Physics"),
-        ])?;
+        let [remove, remove_blocking, pose_requests, physics_requests] =
+            world_io.service_inputs([
+                vec![(service("remove")?, "gz.msgs.Entity")],
+                vec![(service("remove/blocking")?, "gz.msgs.Entity")],
+                vec![
+                    (service("set_pose")?, "gz.msgs.Pose"),
+                    (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+                ],
+                vec![(service("set_physics")?, "gz.msgs.Physics")],
+            ])?;
         let removals = removals::Removals::new([remove, remove_blocking]);
-        let pose_requests = set_pose::PoseRequests::new([set_pose, set_poses]);
         let real_time_factor = gz_sim_scene::declared_real_time_factor(&simulation);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
@@ -2640,6 +2636,8 @@ impl Server {
         }
         self.poll_diff_drive()?;
         self.poll_joint_controllers()?;
+        // Where those over the wire take effect.
+        self.apply_scheduled_inputs();
         Ok(info)
     }
 

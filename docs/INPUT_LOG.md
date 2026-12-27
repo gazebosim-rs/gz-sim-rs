@@ -48,12 +48,13 @@ and how many it did not reach. A refused input means a different world.
 The log leaves out what was refused, pauses, steps and the real-time factor, since
 none of them changes where the world goes. It also leaves out edits from the
 browser viewer and link impulses on the GPU engine, so a run with those does not
-repeat.
+repeat. Noise on a lidar or an IMU is drawn only while something subscribes to it, so
+noisy readings repeat only with the same subscribers.
 
 ## In a program
 
 `Server::record_inputs` starts recording and `take_recorded_inputs` returns what
 took effect since it was last called. `schedule_input` applies a `TimedInput` at
-the end of the first step at or after its time, which also serves to script a run.
+the end of the first tick at or after its time, which also serves to script a run.
 What an application changes by calling `Server` itself is not recorded, except a
 reset.
