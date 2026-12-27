@@ -30,7 +30,7 @@ step 0 21000000 8c1f0a52b9d3e477
 The first line is the reset epoch, the simulation time in nanoseconds and a hash
 of the lines below it. Each of those is an entity id, a field, its values and the
 entity's name. Links have a pose and velocities, joints their coordinates and
-rates, models their battery's charge, and deformables each particle's position
+rates, models their battery's charge, percentage, voltage and current, and deformables each particle's position
 and velocity by index. Values read back to the same 64-bit floats.
 
 It holds no sensor readings, contacts, commands or controller state. Runs that
@@ -39,4 +39,5 @@ differ only there match until the difference moves something.
 ## In a program
 
 `write_state` writes the block for the last completed step, `state_hash` gives
-its hash alone, and `first_state_difference` compares two logs.
+its hash alone, and `first_state_difference` compares two logs. A
+simulation that failed within a step has no state to write.

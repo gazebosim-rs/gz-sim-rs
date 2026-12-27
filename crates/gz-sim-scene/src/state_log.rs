@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a simulation holds at a step, as text, to find where two runs part.
 use super::*;
-use crate::linear_battery::Battery;
 use gz_sim_core::EntityId;
 use sha2::{Digest, Sha256};
 use std::{
@@ -15,8 +14,12 @@ const STEP: &str = "step ";
 /// Write what moves at the last completed step: a line
 /// `step EPOCH TIME_NS HASH`, then `ENTITY_ID FIELD VALUES.. NAME` for every
 /// link, joint and battery, and for every particle of a deformable. The values
-/// read back to the same `f64`s.
+/// read back to the same `f64`s. A simulation that failed within a step is an
+/// error: it has moved part of what the step moves.
 pub fn write_state(sim: &Simulation, out: &mut impl Write) -> io::Result<()> {
+    if sim.is_faulted() {
+        return Err(io::Error::other("the simulation failed within a step"));
+    }
     let rows = rows(sim);
     writeln!(
         out,
@@ -28,7 +31,8 @@ pub fn write_state(sim: &Simulation, out: &mut impl Write) -> io::Result<()> {
     out.write_all(rows.as_bytes())
 }
 
-/// The hash [`write_state`] gives this step. Equal states hash equal.
+/// The hash [`write_state`] gives this step. Equal states hash equal. It means
+/// nothing once the simulation has failed.
 pub fn state_hash(sim: &Simulation) -> u64 {
     hash(&rows(sim))
 }
@@ -48,6 +52,7 @@ fn rows(sim: &Simulation) -> String {
     let mut rows = String::new();
     for (id, entity) in entities {
         let name = entity.get::<Name>().map_or("", |name| &name.0);
+        let name = &one_line(name);
         let mut row = |field: &str, values: &[f64]| push(&mut rows, id, field, values, name);
         if entity.get::<EntityKind>() == Some(&EntityKind::Link) {
             if let Some(pose) = entity.get::<WorldPose>() {
@@ -71,11 +76,15 @@ fn rows(sim: &Simulation) -> String {
             row("joint_position", &state.position);
             row("joint_velocity", &state.velocity);
         }
-        if let Some(battery) = entity.get::<Battery>() {
-            row("battery_charge", &[battery.reading().charge]);
+        if let Ok(battery) = battery_state(sim, id) {
+            row("battery_charge", &[battery.charge]);
+            row("battery_percentage", &[battery.percentage]);
+            row("battery_voltage", &[battery.voltage]);
+            row("battery_current", &[battery.current]);
         }
     }
     for (name, body) in deformable::bodies(sim) {
+        let name = &one_line(name);
         for (index, particle) in body.particles().iter().enumerate() {
             let index = index as u64;
             push(
@@ -97,6 +106,19 @@ fn rows(sim: &Simulation) -> String {
     rows
 }
 
+/// A name without the line breaks that would end its row.
+fn one_line(name: &str) -> String {
+    let mut line = String::with_capacity(name.len());
+    for c in name.chars() {
+        if c.is_control() {
+            line.extend(c.escape_default());
+        } else {
+            line.push(c);
+        }
+    }
+    line
+}
+
 fn push(rows: &mut String, id: u64, field: &str, values: &[f64], name: &str) {
     write!(rows, "{id} {field}").expect("a String takes any text");
     for value in values {
@@ -116,20 +138,33 @@ pub struct StateDifference {
 }
 
 /// Walk two logs that [`write_state`] wrote to the first line that differs.
-/// They have to be of the same steps.
+/// They have to be of the same steps. A hash that differs over equal lines is a
+/// difference too, and text that is no state log is an error.
 pub fn first_state_difference(
     first: impl BufRead,
     second: impl BufRead,
 ) -> io::Result<Option<StateDifference>> {
     let (mut first, mut second) = (first.lines(), second.lines());
     let mut step = String::new();
+    let mut heads = [None, None];
     loop {
         let lines = [first.next().transpose()?, second.next().transpose()?];
         let steps = [0, 1].map(|i| lines[i].as_deref().and_then(step_of));
+        if heads[0].is_none() && steps.contains(&None) {
+            let error = "a state log starts with a step line";
+            return Err(io::Error::new(io::ErrorKind::InvalidData, error));
+        }
+        let ended = |&i: &usize| lines[i].is_none() || steps[i].is_some();
         match (&lines, steps) {
+            // The rows, had they differed, would have said what the hash is about.
+            _ if heads[0] != heads[1] && [0, 1].iter().all(ended) => {
+                return Ok(Some(StateDifference { step, lines: heads }));
+            }
             ([None, None], _) => return Ok(None),
-            // The rows below say what a differing hash is about.
-            (_, [Some(a), Some(b)]) if a == b => a.clone_into(&mut step),
+            (_, [Some(a), Some(b)]) if a == b => {
+                a.clone_into(&mut step);
+                heads = lines;
+            }
             ([a, b], _) if a == b => {}
             _ => return Ok(Some(StateDifference { step, lines })),
         }
