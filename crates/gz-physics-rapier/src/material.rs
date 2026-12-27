@@ -53,6 +53,8 @@ impl Restitution {
 pub(super) struct PrimitiveSurface {
     pub(super) friction: Option<IsotropicFriction>,
     pub(super) restitution: Option<Restitution>,
+    /// The body gets no collider.
+    pub(super) absent: bool,
 }
 
 impl PrimitiveSurface {
@@ -63,6 +65,7 @@ impl PrimitiveSurface {
         if let Some(restitution) = self.restitution {
             restitution.apply(shape);
         }
+        shape.set_enabled(!self.absent);
     }
 }
 
@@ -105,6 +108,7 @@ impl RapierBackend {
             PrimitiveSurface {
                 friction,
                 restitution: Some(restitution),
+                ..Default::default()
             },
             &[],
         )

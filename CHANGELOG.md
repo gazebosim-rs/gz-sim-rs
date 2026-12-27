@@ -33,6 +33,11 @@ Added:
   that ROS map servers read. See [OCCUPANCY_MAP.md](docs/OCCUPANCY_MAP.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- A jointed link may have no collisions, or only ones masked out, on the multifidelity
+  engine, such as a lift platform that only shows. It moves and weighs as authored,
+  and nothing touches it. Models with `ReducedScalarJoints` or
+  `SwitchableArticulation` still need one on every link. `spawn_untouchable_link`
+  makes such a link on the engine.
 
 Changed:
 
