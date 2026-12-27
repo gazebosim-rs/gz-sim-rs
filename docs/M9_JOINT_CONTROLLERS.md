@@ -79,12 +79,22 @@ A `JointPositionController` without `use_velocity_commands` is upstream's force
 PID: `p_gain`, `i_gain`, `d_gain`, `i_min`, `i_max`, `cmd_min`, `cmd_max` and
 `cmd_offset`, with the joint's effort limit as the last clamp. On the multifidelity
 engine a model may have up to 32 of them (`MAX_MODEL_CONTROLLERS`), and a world
-64 in eight models, each on its own revolute or prismatic joint. They cannot share a model with controllers that command a
-velocity, and `set_model_fidelity` refuses to prescribe a model that has them. The engine
+64 in eight models, each on its own revolute or prismatic joint. `set_model_fidelity` refuses to prescribe a model that has them. The engine
 enforces the joint's `<velocity>` limit. A relative
 `<topic>` counts from the root, as upstream. A topic that upstream would rewrite, such as one
 with a space, is refused, and so are two controllers on one topic. Upstream's
 other fields, among them `sub_topic` and `use_actuator_msg`, are refused.
+
+## Velocity commands on the multifidelity engine
+
+`JointController`, and `JointPositionController` with `use_velocity_commands`, set the
+velocity motor of a revolute, prismatic, screw or universal joint there, as strong as the
+joint's `<effort>`. A model may mix them with force controllers, within the same counts,
+and is solved as one robot. A position is commanded as upstream does it: the velocity
+that ends on the target after one step, up to `cmd_max`. The joints of a loaded arm keep
+a small error that grows with the step: a six-joint arm of 36 kg held its targets to
+0.04 mrad at 1 ms and to 4 mrad at 10 ms, while its joints reported up to 0.005 and
+0.05 rad/s.
 
 ## Runnable accepted example
 
