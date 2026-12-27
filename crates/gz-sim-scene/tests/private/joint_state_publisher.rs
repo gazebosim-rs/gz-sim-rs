@@ -400,6 +400,30 @@ fn plan_domain_and_configuration_resource_bounds_are_explicit() {
     };
     assert_eq!(parse(&many(128)).unwrap().unwrap().names.len(), 128);
     assert!(parse(&many(129)).is_err());
+    let mut split = many(129);
+    let names: Vec<_> = split
+        .joints
+        .iter()
+        .map(|joint| joint.name.clone())
+        .collect();
+    let mut plugins = Vec::new();
+    for names in names.chunks(65) {
+        let mut plugin = split.plugins[0].clone();
+        let fields: String = names
+            .iter()
+            .map(|name| format!("<joint_name>{name}</joint_name>"))
+            .collect();
+        plugin.xml = plugin.xml.replace("</plugin>", &(fields + "</plugin>"));
+        plugins.push(plugin);
+    }
+    split.plugins = plugins;
+    let error = parse(&split).err().unwrap().to_string();
+    assert!(error.contains("joint-state joint count"), "{error}");
+    split.joints.pop();
+    split.plugins[1].xml = split.plugins[1]
+        .xml
+        .replace(&format!("<joint_name>{}</joint_name>", names[128]), "");
+    assert_eq!(parse(&split).unwrap().unwrap().names.len(), 128);
     let mut no_joints = configured("");
     no_joints.joints.clear();
     assert!(parse(&no_joints).is_err());

@@ -23,6 +23,7 @@ Added:
   rays, answered from several threads exactly as `cast_ray` answers them.
 - A model may have several `JointStatePublisher` systems that name different
   joints. Each sends its own message, on the topic and at the rate they share.
+  `JointStateJointPublication` gains `plugin`.
 
 Changed:
 

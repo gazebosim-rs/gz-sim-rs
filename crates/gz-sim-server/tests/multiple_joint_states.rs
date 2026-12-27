@@ -745,8 +745,6 @@ fn duplicate_remapped_reserved_endpoints_ninth_owner_and_global_terminal_reset_r
 
 #[test]
 fn publishers_of_one_model_each_send_their_own_joints() {
-    let network = Network::new();
-    let options = network.options();
     let text = xml(1);
     let begin = text.find("    <plugin ").unwrap();
     let end = begin + text[begin..].find("</plugin>").unwrap() + "</plugin>".len();
@@ -754,36 +752,49 @@ fn publishers_of_one_model_each_send_their_own_joints() {
         let named = format!("<joint_name>{joint}</joint_name></plugin>");
         text[begin..end].replace("</plugin>", &named)
     };
-    let plugins = naming("tip_hinge") + &naming("base_hinge");
-    let sim = load(&text.replace(&text[begin..end], &plugins));
-    let mut server = network.server(sim, options.clone()).unwrap();
-    let route = Route::message::<Model>(
-        options.topic_key("/m57/joint0").unwrap(),
-        "gz.msgs.Model",
-        None,
-        65536,
-        |message| message.header.as_ref(),
-    );
-    let mut peer = Peer::new(network.clients.clone(), vec![route.allow_equal_stamps()]);
-    peer.ready(&server.zenoh_session());
-    peer.start_recording(0);
-    for _ in 0..10 {
-        server.apply_local_control(WorldControl {
-            pause: true,
-            multi_step: 1,
-            ..Default::default()
-        });
-        server.update().unwrap();
-    }
-    assert_eq!(server.counters().joint_states_queued, 2);
-    peer.drain(0, 2);
-    let messages = [(); 2].map(|()| Model::decode(peer.packet(0).as_slice()).unwrap());
-    let all = canonical(&readings(&server)[&0]);
-    let expected = ["tip_hinge", "base_hinge"].map(|name| {
+    let plugins = naming("base_hinge") + &naming("tip_hinge");
+    let world = text.replace(&text[begin..end], &plugins);
+    let send = |max_message_bytes, count| {
+        let network = Network::new();
+        let mut options = network.options();
+        options.max_message_bytes = max_message_bytes;
+        let mut server = network.server(load(&world), options.clone()).unwrap();
+        let route = Route::message::<Model>(
+            options.topic_key("/m57/joint0").unwrap(),
+            "gz.msgs.Model",
+            None,
+            65536,
+            |message| message.header.as_ref(),
+        );
+        let mut peer = Peer::new(network.clients.clone(), vec![route.allow_equal_stamps()]);
+        peer.ready(&server.zenoh_session());
+        peer.start_recording(0);
+        for _ in 0..10 {
+            server.apply_local_control(WorldControl {
+                pause: true,
+                multi_step: 1,
+                ..Default::default()
+            });
+            server.update().unwrap();
+        }
+        let counters = server.counters();
+        assert_eq!(counters.joint_states_queued, count as u64);
+        assert_eq!(counters.joint_state_failures, 2 - count as u64);
+        peer.drain(0, count);
+        let messages: Vec<_> = (0..count).map(|_| peer.packet(0)).collect();
+        (messages, canonical(&readings(&server)[&0]))
+    };
+    let (packets, all) = send(65536, 2);
+    let expected = ["base_hinge", "tip_hinge"].map(|name| {
         let mut message = all.clone();
         message.joint.retain(|joint| joint.name == name);
         assert_eq!(message.joint.len(), 1);
         message
     });
-    assert_eq!(messages, expected);
+    let decode = |bytes: &Vec<u8>| Model::decode(bytes.as_slice()).unwrap();
+    assert_eq!(packets.iter().map(decode).collect::<Vec<_>>(), expected);
+    // One that is too large does not hold back the next.
+    let [first, second] = [0, 1].map(|n| packets[n].len());
+    assert!(first > second);
+    assert_eq!(send(second, 1).0, packets[1..]);
 }
