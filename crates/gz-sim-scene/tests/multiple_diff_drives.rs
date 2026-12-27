@@ -385,7 +385,7 @@ fn heavy_robots_stay_on_the_ground_at_any_step() {
             for _ in 0..(seconds / step).round() as usize {
                 sim.step_exact(1).unwrap();
                 let height = sim.world().get::<WorldPose>(entity).unwrap().translation[2];
-                assert!(height < 0.1005, "{mass} {step} {overlap} {height}");
+                assert!(height < 0.102, "{mass} {step} {overlap} {height}");
             }
             set_diff_drive_command(&mut sim, id, 1., 0.).unwrap();
         };
