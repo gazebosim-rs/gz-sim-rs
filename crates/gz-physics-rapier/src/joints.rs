@@ -94,7 +94,7 @@ enum AngularConstraint {
 enum JointMotion {
     Angular,
     Prismatic,
-    Screw { lead: f64, effort_limit: f64 },
+    Screw { lead: f64 },
     Ball,
     Universal(universal::UniversalSettings),
 }
@@ -131,11 +131,7 @@ struct Construction {
 }
 impl Construction {
     fn admits_effort(self, effort: f64) -> bool {
-        let limit = match self.motion {
-            JointMotion::Screw { effort_limit, .. } => effort_limit,
-            _ => self.effort_limit,
-        };
-        effort.is_finite() && effort.abs() <= limit
+        effort.is_finite() && effort.abs() <= self.effort_limit
     }
 
     fn authored_weld(self) -> bool {
@@ -889,15 +885,16 @@ impl RapierBackend {
             spring: None,
             friction: 0.,
             speed_limit: None,
-            effort_limit: f64::INFINITY,
+            effort_limit: match constraint {
+                AngularConstraint::Screw { effort_limit, .. } => effort_limit,
+                _ => f64::INFINITY,
+            },
             additional_pgs_iterations: 0,
             mounted_guide_hz: None,
             pad_stiffness_n_m: None,
             motion: match constraint {
                 AngularConstraint::Prismatic(_) => JointMotion::Prismatic,
-                AngularConstraint::Screw {
-                    lead, effort_limit, ..
-                } => JointMotion::Screw { lead, effort_limit },
+                AngularConstraint::Screw { lead, .. } => JointMotion::Screw { lead },
                 AngularConstraint::Ball(_) => JointMotion::Ball,
                 AngularConstraint::Universal(_, limits) => JointMotion::Universal(limits),
                 _ => JointMotion::Angular,
