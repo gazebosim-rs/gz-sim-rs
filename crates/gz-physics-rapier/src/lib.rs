@@ -404,7 +404,11 @@ fn insert(
         }
         body = body.additional_mass_properties(inertia);
     }
-    let handle = world.insert(body, shape).0;
+    let handle = if shape.is_enabled() {
+        world.insert(body, shape).0
+    } else {
+        world.insert_body(body)
+    };
     // Impulses may arrive before the first step; initialize effective mass now.
     world.bodies[handle].recompute_mass_properties_from_colliders(&world.colliders);
     handle

@@ -89,6 +89,10 @@ Added:
   engine, such as frictionless castors on a chassis. It used to be refused, and still is
   on a model with `ReducedScalarJoints` or `SwitchableArticulation`, or a prescribed
   one. `spawn_mixed_friction_link`
+- A jointed link may have no collisions, or only ones masked out, on the multifidelity
+  engine, such as a lift platform that only shows. It moves and weighs as authored,
+  and nothing touches it. Models with `ReducedScalarJoints` or
+  `SwitchableArticulation` still need one on every link. `spawn_untouchable_link`
   makes such a link on the engine.
 
 Changed:

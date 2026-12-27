@@ -1847,6 +1847,22 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Create a dynamic link that nothing can touch and no ray meets, readied for the
+    /// joints of an articulation or not.
+    pub fn spawn_untouchable_link(
+        &mut self,
+        position: [f64; 3],
+        velocity: [f64; 3],
+        mass: f64,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        articulation: bool,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_untouchable_link(position, velocity, mass, rotation, inertia, articulation)
+            .map_err(engine_error)
+    }
+
     /// Use the local solver's 120 Hz fixed-body contact response.
     pub fn use_stiff_static_contacts(&mut self) {
         self.solver.use_stiff_static_contacts();

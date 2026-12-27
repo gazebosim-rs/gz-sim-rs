@@ -115,6 +115,40 @@ impl RapierBackend {
         )
     }
 
+    /// Create a dynamic link that nothing can touch and no ray meets, such as one that
+    /// only shows something or holds others together. `articulation` readies it for
+    /// joints as [`MaterialLinkMotion::Articulation`] does.
+    pub fn spawn_untouchable_link(
+        &mut self,
+        position: [f64; 3],
+        velocity: [f64; 3],
+        mass: f64,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        articulation: bool,
+    ) -> Result<BodyId, PhysicsError> {
+        self.spawn_primitive_geometry(
+            BodySpec {
+                shape: Shape::Sphere { radius: 1. },
+                position,
+                velocity,
+                mass: Some(mass),
+            },
+            rotation,
+            Some(inertia),
+            if articulation {
+                PrimitiveMode::Articulation
+            } else {
+                PrimitiveMode::Ordinary
+            },
+            PrimitiveSurface {
+                absent: true,
+                ..Default::default()
+            },
+            &[],
+        )
+    }
+
     /// Use a 120 Hz contact spring against fixed bodies and retain the solver’s damping ratio.
     pub fn use_stiff_static_contacts(&mut self) {
         self.world

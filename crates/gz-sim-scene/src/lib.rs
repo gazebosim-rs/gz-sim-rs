@@ -1590,9 +1590,20 @@ fn build_model(
         let collisions: Vec<_> = link.collisions.iter().filter(|c| solid(c)).collect();
         // Scenery such as a floor marking: it shows, and nothing can touch it.
         let scenery = is_static && local_engine && collisions.is_empty() && link.sensors.is_empty();
+        // A jointed link moves with its robot, whether or not anything can touch it.
+        // The tiers and the reduced solver of an articulation look at its colliders.
+        let untouchable = context.engine == PhysicsEngine::MultiFidelity
+            && !model.joints.is_empty()
+            && !is_static
+            && prescribed.is_none()
+            && collisions.is_empty()
+            && reduced_plan
+                .as_ref()
+                .is_none_or(|plan| !plan.scalar_robot && plan.switchable_root.is_none());
         require(
             observer
                 || scenery
+                || untouchable
                 || (gpu_arm && collisions.is_empty())
                 || collisions.len() == 1
                 || (context.contact_compounds && (1..=2).contains(&collisions.len()))
@@ -1823,7 +1834,9 @@ fn build_model(
             }
             None => {
                 let spec = BodySpec {
-                    shape: solids[0].shape,
+                    shape: solids
+                        .first()
+                        .map_or(Shape::Sphere { radius: 1. }, |part| part.shape),
                     position: pose.translation,
                     velocity: velocity.linear_at_com,
                     mass: (!is_static).then_some(link.inertial.mass),
@@ -1852,7 +1865,19 @@ fn build_model(
                                 rotation: part.orientation,
                             })
                         });
-                    let id = if compound && context.contact_compounds {
+                    let id = if untouchable {
+                        backend
+                            .downcast_mut::<MultiFidelityBackend>()
+                            .expect("robot joints need the multi-fidelity engine")
+                            .spawn_untouchable_link(
+                                pose.translation,
+                                velocity.linear_at_com,
+                                link.inertial.mass,
+                                rotation,
+                                inertia,
+                                reduced_plan.is_some(),
+                            )?
+                    } else if compound && context.contact_compounds {
                         backend
                             .downcast_mut::<gz_physics_rapier::RapierBackend>()
                             .expect("validated Rapier contact plan")
