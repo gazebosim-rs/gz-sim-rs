@@ -391,6 +391,12 @@ fn messages_without_a_field_ros_needs_are_rejected() {
         );
     }
 
+    let unstamped = Model {
+        header: None,
+        ..joints()
+    };
+    assert!(relayed(Relay::JointState, "JointState", &unstamped).is_none());
+
     let unstamped = header(&[("frame_id", "a"), ("child_frame_id", "b")]).map(|header| Header {
         stamp: None,
         ..header
@@ -471,8 +477,10 @@ fn covariances_gazebo_does_not_state_are_unknown() {
     assert_eq!(bytes.len(), 244 + 72);
 }
 
-/// The commands ROS nodes send, by relay and type, and what Gazebo gets for each.
-fn commands() -> [(Relay, &'static str, String, Vec<u8>); 4] {
+/// The relay and type of what a ROS node sends, and the label and message Gazebo gets.
+type Command = (Relay, &'static str, (String, Vec<u8>));
+
+fn commands() -> [Command; 4] {
     fn gz<M: Message + Name>(message: &M) -> (String, Vec<u8>) {
         (M::full_name(), message.encode_to_vec())
     }
@@ -495,7 +503,6 @@ fn commands() -> [(Relay, &'static str, String, Vec<u8>); 4] {
         (Relay::Bool, "Bool", gz(&bool)),
         (Relay::Float64, "Float64", gz(&number)),
     ]
-    .map(|(relay, name, (label, message))| (relay, name, label, message))
 }
 
 #[test]
@@ -527,7 +534,7 @@ fn ros_commands_reach_gazebo() {
     let gz = |name: &str| format!("@/gz@/{name}");
     let routes = commands().map(|(relay, name, ..)| route(relay, &gz(name), "/command", 0));
     let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
-    for (rejected, (_, name, label, expected)) in (1..).zip(commands()) {
+    for (rejected, (_, name, (label, expected))) in (1..).zip(commands()) {
         let (path, command) = ros(name);
         let (_gazebo, received) = listen(&session, &gz(name));
         let key = format!("0/command/{path}");
@@ -555,15 +562,6 @@ fn a_bool_that_is_neither_true_nor_false_is_rejected() {
     command[4] = 2;
     session.put(format!("0/on/{path}"), command).wait().unwrap();
     assert_eq!(bridge.rejected(), 1);
-}
-
-#[test]
-fn an_unstamped_joint_state_is_rejected() {
-    let unstamped = Model {
-        header: None,
-        ..joints()
-    };
-    assert!(relayed(Relay::JointState, "JointState", &unstamped).is_none());
 }
 
 #[test]

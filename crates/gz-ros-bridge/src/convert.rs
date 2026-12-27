@@ -103,8 +103,9 @@ pub(crate) fn joint_state(bytes: &[u8]) -> Option<Vec<u8>> {
     stamp(&mut out, model.header.as_ref()?.stamp.as_ref())?;
     // Joint states belong to no frame.
     out.string("")?;
-    let joints = model.joint.iter();
-    let joints: Vec<_> = joints
+    let joints: Vec<_> = model
+        .joint
+        .iter()
         .filter_map(|joint| Some((&joint.name, joint.axis1.as_ref()?)))
         .collect();
     out.length(joints.len())?;
