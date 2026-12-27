@@ -20,8 +20,8 @@ Added:
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
 - A static model's link may have no collisions, such as a floor marking (part of
-  FW6). It shows, and nothing can touch it. One with a sensor or in a model with
-  joints is still refused.
+  FW6). It shows, and nothing can touch it. Still refused: one with a sensor, in a
+  model with joints, in a world with contact sensors, or on the TPE engine.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
