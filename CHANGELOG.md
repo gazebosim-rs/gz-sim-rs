@@ -115,6 +115,11 @@ Added:
   its dynamics and loads the robot, unlike a payload of `attach_payload`. `Server`
   exposes both, and `touching_links` tells what a link touches. They need the
   multifidelity engine, and refuse links of reduced-coordinate models.
+- The multi-fidelity engine takes mesh collisions: a static link's single mesh as its
+  triangle surface, and any mesh that states `optimization="convex_hull"` as its convex
+  hull, beside other collisions of a link too. `--convex-hulls` and
+  `WorldRuntimeOptions::convex_hulls` ask for the hulls of all meshes of moving links.
+  `spawn_link_of_parts` and `spawn_material_mesh_link` do both on the engine.
 
 Changed:
 

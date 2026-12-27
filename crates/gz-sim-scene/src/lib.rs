@@ -207,8 +207,8 @@ pub use initial::{
 use bevy_ecs::prelude::*;
 use glam::{DQuat, DVec3};
 use gz_physics::{
-    BodyId, BodySpec, CollisionSpec, Inertia, MeshBodySpec, PhysicsBackend, PhysicsError,
-    PhysicsReset, PlaneSpec, RotationSpec, Shape,
+    BodyId, BodySpec, CollisionPart, CollisionSpec, Inertia, MeshBodySpec, PhysicsBackend,
+    PhysicsError, PhysicsReset, PlaneSpec, RotationSpec, Shape,
 };
 use gz_physics_multifidelity::{IsotropicFriction, MaterialLinkMotion, MultiFidelityBackend};
 use gz_physics_rapier::RapierBackend;
@@ -518,6 +518,7 @@ struct SceneContext<'a> {
     gpu_tool_scene: bool,
     sole_observers: bool,
     contact_compounds: bool,
+    convex_hulls: bool,
     world: &'a str,
     engine: PhysicsEngine,
     spherical_coordinates: Option<sdformat::SphericalCoordinates>,
@@ -769,6 +770,9 @@ pub struct WorldRuntimeOptions<'a> {
     pub stiff_static_contacts: bool,
     /// Apply the SDFormat friction coefficient when an inline collision omits its surface.
     pub sdf_default_friction: bool,
+    /// Collide with the convex hull of each mesh of a moving link in local multi-fidelity,
+    /// as if it stated `optimization="convex_hull"`. Such a mesh is refused otherwise.
+    pub convex_hulls: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
     /// SDF plugins the application implements; they load instead of failing admission.
@@ -820,6 +824,11 @@ fn load_world_with_automatic_owner(
         !runtime.stiff_static_contacts || options.engine == PhysicsEngine::MultiFidelity,
         world_name,
         "stiff static contacts require local multi-fidelity physics",
+    )?;
+    require(
+        !runtime.convex_hulls || options.engine == PhysicsEngine::MultiFidelity,
+        world_name,
+        "convex hulls require local multi-fidelity physics",
     )?;
     require(
         !runtime.rapier_axial_cap_impact
@@ -1014,6 +1023,7 @@ fn load_world_with_automatic_owner(
         gpu_tool_scene,
         sole_observers: sole_plan.is_some(),
         contact_compounds,
+        convex_hulls: runtime.convex_hulls,
         world: world_name,
         engine,
         spherical_coordinates: world.spherical_coordinates.clone(),
@@ -1642,13 +1652,31 @@ fn build_model(
                 name,
                 "collision surface parameters",
             )?;
-            if matches!(&collision.geometry, Geometry::Mesh(_)) {
-                require(
-                    backend.as_ref().is_some_and(|b| b.engine() == "rapier"),
-                    name,
-                    "collision geometry",
-                )?;
-            }
+            let hull = match &collision.geometry {
+                Geometry::Mesh(mesh) if context.engine == PhysicsEngine::MultiFidelity => {
+                    let moves = context.convex_hulls && !is_static;
+                    let hull = mesh.optimization == sdformat::MeshOptimization::ConvexHull || moves;
+                    require(
+                        hull || is_static,
+                        name,
+                        "mesh collision on a moving link without the convex_hull optimization",
+                    )?;
+                    hull.then_some(mesh)
+                }
+                Geometry::Mesh(_) => {
+                    require(
+                        backend.as_ref().is_some_and(|b| b.engine() == "rapier"),
+                        name,
+                        "collision geometry",
+                    )?;
+                    None
+                }
+                _ => None,
+            };
+            let mesh_error = |source| LoadError::Mesh {
+                entity: name.clone(),
+                source,
+            };
             let local = sdf.resolve_pose(&collision.pose, &model.scoped_name, name, name)?;
             require(
                 identity(local)
@@ -1662,17 +1690,21 @@ fn build_model(
                                 | Geometry::Cylinder { .. }
                                 | Geometry::Capsule { .. }
                         ))
-                    || (matches!(&collision.geometry, Geometry::Mesh(_))
-                        && backend.as_ref().is_some_and(|b| b.engine() == "rapier")),
+                    || matches!(&collision.geometry, Geometry::Mesh(_)),
                 name,
                 "offset collision pose",
             )?;
+            if let Some(mesh) = hull {
+                solids.push(CollisionPart::ConvexHull {
+                    points: gz_assets::mesh::load_hull_points(mesh).map_err(mesh_error)?,
+                    position: local.translation,
+                    orientation: local.rotation,
+                });
+                continue;
+            }
             if let Geometry::Mesh(mesh) = &collision.geometry {
                 require(collisions.len() == 1, name, "compound mesh collision")?;
-                let geometry = gz_assets::mesh::load(mesh).map_err(|source| LoadError::Mesh {
-                    entity: name.clone(),
-                    source,
-                })?;
+                let geometry = gz_assets::mesh::load(mesh).map_err(mesh_error)?;
                 mesh_collision = Some((geometry, local));
                 continue;
             }
@@ -1701,11 +1733,11 @@ fn build_model(
                     });
                 }
             };
-            solids.push(CollisionSpec {
+            solids.push(CollisionPart::Primitive(CollisionSpec {
                 shape,
                 position: local.translation,
                 orientation: local.rotation,
-            });
+            }));
         }
         let mixed_friction = frictions.iter().any(|friction| *friction != frictions[0]);
         require(
@@ -1808,26 +1840,30 @@ fn build_model(
                 let backend = backend
                     .as_mut()
                     .expect("mesh backend admitted before asset IO");
-                let id = backend.spawn_mesh_link(
-                    MeshBodySpec {
-                        vertices: &geometry.vertices,
-                        triangles: &geometry.triangles,
-                        collision_position: local.translation,
-                        collision_orientation: local.rotation,
-                        position: pose.translation,
-                        velocity: [0.0; 3],
-                        mass: (!is_static).then_some(link.inertial.mass),
-                    },
-                    RotationSpec {
-                        orientation: pose.rotation,
-                        ..Default::default()
-                    },
-                    Some(Inertia {
-                        center: inertial_pose.translation,
-                        orientation: inertial_pose.rotation,
-                        tensor: link.inertial.inertia,
-                    }),
-                )?;
+                let spec = MeshBodySpec {
+                    vertices: &geometry.vertices,
+                    triangles: &geometry.triangles,
+                    collision_position: local.translation,
+                    collision_orientation: local.rotation,
+                    position: pose.translation,
+                    velocity: [0.0; 3],
+                    mass: (!is_static).then_some(link.inertial.mass),
+                };
+                let rotation = RotationSpec {
+                    orientation: pose.rotation,
+                    ..Default::default()
+                };
+                let inertia = Some(Inertia {
+                    center: inertial_pose.translation,
+                    orientation: inertial_pose.rotation,
+                    tensor: link.inertial.inertia,
+                });
+                let id = match backend.downcast_mut::<MultiFidelityBackend>() {
+                    Some(local) => {
+                        local.spawn_material_mesh_link(spec, rotation, inertia, local_friction)?
+                    }
+                    None => backend.spawn_mesh_link(spec, rotation, inertia)?,
+                };
                 if !model.joints.is_empty() || (top_level && model.links.len() > 1) {
                     let group = sim
                         .world()
@@ -1840,9 +1876,11 @@ fn build_model(
             }
             None => {
                 let spec = BodySpec {
-                    shape: solids
-                        .first()
-                        .map_or(Shape::Sphere { radius: 1. }, |part| part.shape),
+                    shape: match solids.first() {
+                        Some(CollisionPart::Primitive(part)) => part.shape,
+                        // The parts give a link with a hull its shape.
+                        _ => Shape::Sphere { radius: 1. },
+                    },
                     position: pose.translation,
                     velocity: velocity.linear_at_com,
                     mass: (!is_static).then_some(link.inertial.mass),
@@ -1865,11 +1903,12 @@ fn build_model(
                         )?;
                     }
                     let compound = solids.len() > 1
-                        || solids.first().is_some_and(|part| {
-                            !identity(Transform {
+                        || solids.first().is_some_and(|part| match part {
+                            CollisionPart::Primitive(part) => !identity(Transform {
                                 translation: part.position,
                                 rotation: part.orientation,
-                            })
+                            }),
+                            CollisionPart::ConvexHull { .. } => true,
                         });
                     let id = if untouchable {
                         backend
@@ -1885,7 +1924,7 @@ fn build_model(
                         backend
                             .downcast_mut::<gz_physics_rapier::RapierBackend>()
                             .expect("validated Rapier contact plan")
-                            .spawn_compound_link(
+                            .spawn_link_of_parts(
                                 &solids,
                                 spec,
                                 rotation,
@@ -1913,7 +1952,7 @@ fn build_model(
                                 &solids, spec, rotation, inertia, motion, &frictions,
                             )?
                         } else {
-                            native.spawn_compound_link(
+                            native.spawn_link_of_parts(
                                 &solids,
                                 spec,
                                 rotation,
