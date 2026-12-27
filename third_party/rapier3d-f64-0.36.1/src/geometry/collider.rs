@@ -18,6 +18,11 @@ use parry::transformation::voxelization::FillMode;
 #[cfg(feature = "dim3")]
 use parry::utils::Array2;
 
+#[cfg(feature = "serde-serialize")]
+pub(super) fn unit_stiffness() -> Real {
+    1.0
+}
+
 #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug)]
 /// The collision shape attached to a rigid body that defines what it can collide with.
@@ -59,6 +64,9 @@ pub struct Collider {
     /// The friction of each part of a compound shape, in place of the material's.
     #[cfg_attr(feature = "serde-serialize", serde(skip))]
     part_friction: Option<alloc::sync::Arc<[Real]>>,
+    /// How much stiffer the contacts with fixed bodies are than the default.
+    #[cfg_attr(feature = "serde-serialize", serde(default = "unit_stiffness"))]
+    pub(crate) support_stiffness: Real,
     pub(crate) flags: ColliderFlags,
     contact_skin: Real,
     contact_force_event_threshold: Real,
@@ -180,6 +188,7 @@ impl Collider {
             pos,
             material,
             part_friction,
+            support_stiffness,
             flags,
             contact_force_event_threshold,
             user_data,
@@ -196,6 +205,7 @@ impl Collider {
         self.mprops = mprops.clone();
         self.material = *material;
         self.part_friction = part_friction.clone();
+        self.support_stiffness = *support_stiffness;
         self.contact_force_event_threshold = *contact_force_event_threshold;
         self.user_data = *user_data;
         self.flags = *flags;
@@ -291,6 +301,15 @@ impl Collider {
             .as_ref()
             .and_then(|parts| parts.get(part as usize).copied())
             .unwrap_or(self.material.friction)
+    }
+
+    /// Make contacts with fixed bodies stiffer than the default by this factor.
+    ///
+    /// A contact is as stiff as the mass of its own body warrants. A light body that
+    /// carries a heavy one through a joint, such as a wheel under a chassis, would
+    /// yield far more than the heavy body's own contacts and leave them the load.
+    pub fn set_support_stiffness(&mut self, factor: Real) {
+        self.support_stiffness = factor;
     }
 
     /// The combine rule used by this collider to combine its friction
@@ -1533,6 +1552,7 @@ impl ColliderBuilder {
             mprops: self.mass_properties.clone(),
             material,
             part_friction: None,
+            support_stiffness: 1.0,
             parent: None,
             changes,
             pos,

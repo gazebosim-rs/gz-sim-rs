@@ -132,6 +132,11 @@ Changed:
   native rendering, and the element has no effect on visuals.
   `LidarSample` gains `intensities`, and backends gain `cast_ray_hit`, which
   names the body and collision a ray meets.
+- The wheels of a `DiffDrive` carry their share of the robot's weight beside castors
+  that are part of its chassis. The ground yielded under light wheels, which left the
+  weight to the castors, so a heavy robot slipped. Loaded drives of either local
+  engine move slightly differently for it. `set_carried_mass` does the same for any
+  body on the engine.
 
 ## 2.6.0 — repeatable warehouse operations
 

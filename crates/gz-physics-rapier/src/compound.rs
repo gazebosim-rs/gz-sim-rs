@@ -147,6 +147,27 @@ impl RapierBackend {
         )
     }
 
+    /// Make the contacts of a dynamic body with fixed ones as stiff as if it also had
+    /// the mass it carries, as a wheel does under a chassis. A contact is otherwise as
+    /// stiff as its own body's mass warrants, so light wheels yield and leave the
+    /// weight to castors that belong to the chassis.
+    pub fn set_carried_mass(&mut self, id: BodyId, carried: f64) -> Result<(), PhysicsError> {
+        if !carried.is_finite() || carried < 0. {
+            return Err(PhysicsError::InvalidValue);
+        }
+        let entry = self.bodies.get_mut(&id).ok_or(PhysicsError::MissingBody)?;
+        let body = &self.world.bodies[entry.0];
+        if !body.is_dynamic() {
+            return Err(PhysicsError::InvalidValue);
+        }
+        let factor = 1. + carried / body.mass();
+        entry.1.collider.set_support_stiffness(factor);
+        for &collider in body.colliders() {
+            self.world.colliders[collider].set_support_stiffness(factor);
+        }
+        Ok(())
+    }
+
     /// Use a 120 Hz contact spring against fixed bodies and retain the solver’s damping ratio.
     pub fn use_stiff_static_contacts(&mut self) {
         self.world

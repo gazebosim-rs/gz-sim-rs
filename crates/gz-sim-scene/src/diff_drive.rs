@@ -106,11 +106,38 @@ fn set_motor(
     backend.set_joint_velocity_servo(joint, motor)
 }
 
+/// Make the ground push back on the wheels as on the whole robot, so that they keep
+/// their share of its weight, and their grip, beside castors that are part of the chassis.
+fn support_on_wheels(
+    model: &Model,
+    backend: &mut PhysicsBackend,
+    plan: &Plan,
+    joints: [JointId; 2],
+) -> Result<(), PhysicsError> {
+    let mass: f64 = model.links.iter().map(|link| link.inertial.mass).sum();
+    for (name, joint) in plan.names().zip(joints) {
+        let wheel = model
+            .joints
+            .iter()
+            .find(|joint| joint.name == name)
+            .and_then(|joint| model.links.iter().find(|link| link.name == joint.child))
+            .expect("validated wheel");
+        let body = backend.joint_child(joint).expect("loaded wheel joint");
+        let carried = mass - wheel.inertial.mass;
+        if let Some(local) = backend.downcast_mut::<MultiFidelityBackend>() {
+            local.set_carried_mass(body, carried)?;
+        } else if let Some(local) = backend.downcast_mut::<RapierBackend>() {
+            local.set_carried_mass(body, carried)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn build(
     sim: &mut Simulation,
     model: &Model,
     entity: Entity,
-    backend: &PhysicsBackend,
+    backend: &mut PhysicsBackend,
     plan: &Plan,
 ) -> Result<(), LoadError> {
     let parameters = &plan.0;
@@ -129,6 +156,7 @@ pub(super) fn build(
         ids.push(handle.id());
     }
     let joints = [ids[0], ids[1]];
+    support_on_wheels(model, backend, plan, joints)?;
     for (joint, force) in joints.into_iter().zip(parameters.wheel_force) {
         validate_motor(
             backend,
