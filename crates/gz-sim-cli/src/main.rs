@@ -4,10 +4,15 @@ use gz_sim_cli::{live, with_fault};
 
 use clap::Parser;
 
-use gz_sim_scene::{EntityKind, MapSlice, Name, PhysicsEngine, WorldPose, occupancy_map};
+use gz_sim_core::Simulation;
+use gz_sim_scene::{
+    EntityKind, MapSlice, Name, PhysicsEngine, StateDifference, WorldPose, first_state_difference,
+    occupancy_map, write_state,
+};
 use std::{
     error::Error,
-    io::{self, Write},
+    fs::File,
+    io::{self, BufReader, BufWriter, Write},
     num::NonZeroU64,
     path::{Path, PathBuf},
     process::ExitCode,
@@ -57,7 +62,7 @@ impl MapArgs {
 #[derive(Parser)]
 #[command(name = "gz-sim-rs", version)]
 struct Args {
-    /// Local SDF world file/directory, explicit URDF file with --urdf, or recording with --replay.
+    /// Local SDF world file/directory, explicit URDF file with --urdf, recording with --replay, or state log with --compare-state-log.
     file: PathBuf,
     /// Import the locked, bounded URDF subset; ordinary SDF and includes stay SDF-only.
     #[arg(long, conflicts_with_all = ["replay", "web_lifecycle"])]
@@ -108,7 +113,7 @@ struct Args {
     #[arg(short = 'r', long, requires = "server")]
     run: bool,
     /// Write the world's occupancy map, map.pgm and map.yaml, to this directory and exit.
-    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["server", "run", "web_viewer", "camera_worker", "record_scene", "iterations", "replay"])]
+    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["server", "run", "web_viewer", "camera_worker", "record_scene", "iterations", "replay", "state_log", "compare_state_log"])]
     export_map: Option<PathBuf>,
     #[command(flatten)]
     map: MapArgs,
@@ -143,6 +148,69 @@ struct Args {
     /// Publish an organized six-field XYZ+RGB cloud from the same RGBD capture.
     #[arg(long, requires = "camera_rgbd_pair", conflicts_with_all = ["camera_mixed_pair", "web_lifecycle", "record_scene", "replay"])]
     camera_xyzrgb_topic: Option<String>,
+    /// Write what moves, at the start and as the run goes, to a new file.
+    #[arg(long, value_name = "LOG", conflicts_with_all = ["server", "replay"])]
+    state_log: Option<PathBuf>,
+    /// Steps between the states written; the last one always is.
+    #[arg(
+        long,
+        value_name = "STEPS",
+        default_value = "1",
+        requires = "state_log"
+    )]
+    state_log_every: NonZeroU64,
+    /// Compare FILE, a state log, with this one instead of running a world.
+    /// Names the first step and value that differ, and then fails.
+    #[arg(long, value_name = "LOG", conflicts_with_all = ["server", "replay", "urdf", "state_log"])]
+    compare_state_log: Option<PathBuf>,
+}
+
+/// Step `count` times, writing the state to a new file at `path` before the
+/// first step, after every `every`th and after the last.
+fn step_logged(
+    simulation: &mut Simulation,
+    count: u64,
+    path: &Path,
+    every: NonZeroU64,
+) -> Result<(), Box<dyn Error>> {
+    let named = |error: io::Error| format!("state log {}: {error}", path.display());
+    let mut log = BufWriter::new(File::create_new(path).map_err(named)?);
+    write_state(simulation, &mut log).map_err(named)?;
+    let mut left = count;
+    while left > 0 {
+        let steps = left.min(every.get());
+        let result = simulation.step_exact(steps);
+        if let Err(error) = result {
+            log.flush().map_err(named)?;
+            return Err(with_fault(simulation, error));
+        }
+        write_state(simulation, &mut log).map_err(named)?;
+        left -= steps;
+    }
+    Ok(log.flush().map_err(named)?)
+}
+
+/// Fail with where the state logs at `paths` first differ.
+fn compare_state_logs(paths: [&Path; 2]) -> Result<(), Box<dyn Error>> {
+    let open = |path: &Path| {
+        let file = File::open(path);
+        let file = file.map_err(|error| format!("state log {}: {error}", path.display()))?;
+        Ok::<_, String>(BufReader::new(file))
+    };
+    let [first, second] = paths;
+    let difference = first_state_difference(open(first)?, open(second)?)?;
+    let Some(StateDifference { step, lines }) = difference else {
+        println!("no difference");
+        return Ok(());
+    };
+    let [a, b] = lines.map(|line| line.unwrap_or_else(|| "(the log ends)".into()));
+    let at = if step.is_empty() {
+        "before any common step".into()
+    } else {
+        format!("at step {step} (epoch, ns)")
+    };
+    let (first, second) = (first.display(), second.display());
+    Err(format!("the runs differ {at}\n{first}: {a}\n{second}: {b}").into())
 }
 
 /// Accepts short names and the upstream `gz sim --physics-engine` plugin names.
@@ -157,6 +225,9 @@ fn parse_engine(value: &str) -> Result<PhysicsEngine, String> {
 }
 
 fn run(args: Args) -> Result<(), Box<dyn Error>> {
+    if let Some(other) = &args.compare_state_log {
+        return compare_state_logs([&args.file, other]);
+    }
     let engine = args.physics_engine;
     if args.urdf && !args.file.is_file() {
         return Err("--urdf requires an explicit local file".into());
@@ -314,9 +385,13 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         result.1
     } else {
         let count = args.iterations.unwrap_or(1000);
-        simulation
-            .step_exact(count)
-            .map_err(|error| with_fault(&simulation, error))?;
+        if let Some(path) = &args.state_log {
+            step_logged(&mut simulation, count, path, args.state_log_every)?;
+        } else {
+            simulation
+                .step_exact(count)
+                .map_err(|error| with_fault(&simulation, error))?;
+        }
         count
     };
     let elapsed = simulation.elapsed().as_nanos();

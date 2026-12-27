@@ -976,3 +976,47 @@ fn export_map_writes_what_stands_at_the_height_asked() {
     let yaml = std::fs::read_to_string(maps.join("map.yaml")).unwrap();
     assert!(yaml.contains("\norigin: [-1.5, -2, 0]\n"), "{yaml}");
 }
+
+/// Same world, same log; one other step length, and the comparison says where.
+#[test]
+fn state_logs_compare_two_runs() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = |name: &str| directory.path().join(name).to_str().unwrap().to_owned();
+    let run = |log: &str, extra: &[&str]| {
+        let mut args = vec![fixture(), "--state-log", log];
+        args.extend(["--state-log-every", "4", "--iterations", "10"]);
+        args.extend(extra);
+        command(&args)
+    };
+    let logs = ["a", "b", "c"].map(path);
+    for (log, extra) in logs.iter().zip([&[][..], &[], &["--step-ns", "2000000"]]) {
+        let output = run(log, extra);
+        assert!(output.status.success(), "{output:?}");
+    }
+    let steps: Vec<_> = std::fs::read_to_string(&logs[0])
+        .unwrap()
+        .lines()
+        .filter_map(|line| Some(line.strip_prefix("step 0 ")?.split(' ').next()?.to_owned()))
+        .collect();
+    assert_eq!(steps, ["0", "4000000", "8000000", "10000000"]);
+
+    let same = command(&[&logs[0], "--compare-state-log", &logs[1]]);
+    assert!(same.status.success(), "{same:?}");
+    assert_eq!(same.stdout, b"no difference\n");
+    let other = command(&[&logs[0], "--compare-state-log", &logs[2]]);
+    assert_eq!(other.status.code(), Some(1), "{other:?}");
+    let message = String::from_utf8(other.stderr).unwrap();
+    assert!(
+        message.contains("differ at step 0 0 (epoch, ns)"),
+        "{message}"
+    );
+    assert!(message.contains("step 0 8000000 "), "{message}");
+
+    // A log is never written over.
+    let again = run(&logs[0], &[]);
+    assert_eq!(again.status.code(), Some(1), "{again:?}");
+    let missing = command(&[&logs[0], "--compare-state-log", &path("none")]);
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    let serving = command(&[fixture(), "--server", "--state-log", &path("d")]);
+    assert_eq!(serving.status.code(), Some(2), "{serving:?}");
+}

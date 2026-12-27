@@ -32,6 +32,12 @@ Added:
   (`mobile_base_fleet COUNT`). `Server` exposes it.
 - `OdometryPublisher` loads on the multifidelity engine, and on up to
   `MAX_ODOMETRY_PUBLISHERS` (256) models instead of eight.
+- State logs (FW21): `write_state` writes every link, joint, battery and
+  deformable particle at a step, with a hash, as text that reads back exactly;
+  `state_hash` gives the hash alone and `first_state_difference` finds the first
+  step and value where two logs part. `gz-sim-rs WORLD --state-log LOG` and
+  `gz-sim-rs LOG --compare-state-log LOG` do both. See
+  [STATE_LOG.md](docs/STATE_LOG.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

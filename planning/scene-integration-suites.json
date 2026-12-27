@@ -75,6 +75,7 @@
       "crates/gz-sim-scene/tests/scheduled_link_force.rs",
       "crates/gz-sim-scene/tests/sensor_schedule.rs",
       "crates/gz-sim-scene/tests/sliding_vertex.rs",
+      "crates/gz-sim-scene/tests/state_log.rs",
       "crates/gz-sim-scene/tests/tpe.rs",
       "crates/gz-sim-scene/tests/upstream_double_pendulum.rs",
       "crates/gz-sim-scene/tests/urdf_loading.rs"
