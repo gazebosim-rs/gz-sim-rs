@@ -74,20 +74,21 @@ fn run(world: &mut RapierBackend, link: BodyId) -> ([f64; 3], [f64; 3]) {
     for _ in 0..40 {
         world.step(Duration::from_millis(1)).unwrap();
     }
-    let turn = world.state(link).unwrap().angular_velocity;
-    (world.state(link).unwrap().velocity, turn)
+    let state = world.state(link).unwrap();
+    (state.velocity, state.angular_velocity)
 }
 
 #[test]
 fn castors_side_by_side_brake_with_their_own_friction() -> Result<(), PhysicsError> {
     let castors =
         [(0.02, 0.2), (-0.02, 0.2), (0.02, -0.2), (-0.02, -0.2)].map(|(x, y)| castor(x, y));
-    // A part without friction of its own has the engine's 0.5.
-    for (friction, left, right) in [
-        ([Some(0.), Some(0.4)], 0., 0.4),
-        ([Some(0.4), Some(0.)], 0.4, 0.),
-        ([None, Some(0.1)], 0.5, 0.1),
+    for friction in [
+        [Some(0.), Some(0.4)],
+        [Some(0.4), Some(0.)],
+        [None, Some(0.1)],
     ] {
+        // A part without friction of its own has the engine's 0.5.
+        let [left, right] = friction.map(|mu| mu.unwrap_or(0.5));
         let (mut world, link) = slide(
             &castors,
             &[friction[0], friction[0], friction[1], friction[1]],

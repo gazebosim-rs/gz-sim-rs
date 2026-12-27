@@ -62,12 +62,12 @@ fn collisions_of_one_link_keep_their_own_friction() {
         let end = world.rfind("</model>").unwrap();
         format!("{}{mast}{}", &world[..end], &world[end..])
     };
-    for (sides, turns, robotic) in [
-        ([0., 1.], -1., false),
-        ([1., 0.], 1., false),
-        ([1., 1.], 0., false),
-        ([0., 1.], -1., true),
-        ([1., 1.], 0., true),
+    for (sides, robotic) in [
+        ([0., 1.], false),
+        ([1., 0.], false),
+        ([1., 1.], false),
+        ([0., 1.], true),
+        ([1., 1.], true),
     ] {
         let source = if robotic { robot(sides) } else { world(sides) };
         let mut sim = load(&source, PhysicsEngine::MultiFidelity).unwrap();
@@ -81,6 +81,8 @@ fn collisions_of_one_link_keep_their_own_friction() {
             })
             .map(|e| 2. * e.get::<gz_sim_scene::WorldPose>().unwrap().rotation[2])
             .unwrap();
+        // The side with more friction holds the body back.
+        let turns: f64 = sides[0] - sides[1];
         assert!(
             yaw * turns > 1e-3 || turns == 0. && yaw.abs() < 1e-4,
             "{sides:?}: {yaw}"

@@ -1631,9 +1631,9 @@ fn build_model(
             !mixed_friction
                 || context.engine == PhysicsEngine::MultiFidelity
                     && prescribed.is_none()
-                    && reduced_plan
+                    && !reduced_plan
                         .as_ref()
-                        .is_none_or(|plan| !plan.scalar_robot && plan.switchable_root.is_none()),
+                        .is_some_and(joints::ReducedPlan::needs_uniform_links),
             name,
             "mixed materials on one compound collider",
         )?;
