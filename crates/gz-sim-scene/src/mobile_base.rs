@@ -15,9 +15,10 @@ pub struct BaseCommand {
     pub velocity: [f64; 2],
     /// About the world's vertical, in rad/s.
     pub yaw_rate: f64,
-    /// Most the drive speeds up or slows the base, in m/s². It also bounds the
-    /// push on what stands in the way, at the base's mass times this. Infinite
-    /// for at once, and for a push that grows as the step shrinks.
+    /// Most the drive speeds up or slows the base, in m/s², besides what holds it
+    /// on a slope. It also bounds the push on what stands in the way, at the
+    /// base's mass times this. Infinite for at once, and for a push that grows as
+    /// the step shrinks.
     pub linear_acceleration: f64,
     /// Most the yaw rate changes, in rad/s². Infinite for at once.
     pub angular_acceleration: f64,
@@ -38,9 +39,24 @@ pub enum BaseError {
     NotCommanded,
 }
 
-/// Model id to its command. Runtime only: reset drops every command.
+/// Model id to its drive. Runtime only: reset drops every command.
 #[derive(Resource, Default)]
-struct Bases(BTreeMap<u64, BaseCommand>);
+struct Bases(BTreeMap<u64, Drive>);
+
+struct Drive {
+    command: BaseCommand,
+    /// What it gave the body for the last step.
+    given: Option<Given>,
+}
+
+#[derive(Clone, Copy)]
+struct Given {
+    /// Of the centre of mass.
+    velocity: DVec3,
+    angular: DVec3,
+    /// The velocity a force took from the slide down a slope, over the step.
+    hold: DVec3,
+}
 
 /// Move `model` at `command` from the next step on, until another command,
 /// [`release_base`] or a reset. Friction with the floor slows a base as it does
@@ -63,10 +79,14 @@ pub fn command_base(
         sim.add_systems(Phase::PreStep, drive);
         sim.add_systems(Phase::Reset, |mut bases: ResMut<Bases>| bases.0.clear());
     }
-    sim.world_mut()
-        .resource_mut::<Bases>()
-        .0
-        .insert(model, command);
+    let bases = &mut sim.world_mut().resource_mut::<Bases>().0;
+    bases
+        .entry(model)
+        .and_modify(|drive| drive.command = command)
+        .or_insert(Drive {
+            command,
+            given: None,
+        });
     Ok(())
 }
 
@@ -80,7 +100,8 @@ pub fn release_base(sim: &mut Simulation, model: u64) -> Result<(), BaseError> {
 /// The command a base is moving at, if any.
 pub fn base_command(sim: &Simulation, model: u64) -> Option<BaseCommand> {
     entity_by_id(sim.world(), model)?;
-    sim.world().get_resource::<Bases>()?.0.get(&model).copied()
+    let bases = sim.world().get_resource::<Bases>()?;
+    bases.0.get(&model).map(|drive| drive.command)
 }
 
 /// The body of a model that can be a base, and its centre of mass in the link.
@@ -98,7 +119,6 @@ fn base(world: &World, model: u64) -> Option<(BodyId, DVec3)> {
         && backend.engine() == "multifidelity"
         && world_edit::supports_model_edits(world, backend)
         && backend.is_dynamic(body) == Some(true)
-        && backend.is_kinematic(body) == Some(false)
         && backend.is_jointed(body) == Some(false))
     .then(|| {
         let center = world.get::<LinkCenterOfMass>(link);
@@ -115,7 +135,7 @@ struct BaseFault {
 
 fn drive(world: &mut World) {
     let info = world.resource::<UpdateInfo>();
-    if info.paused || info.dt.is_zero() {
+    if info.dt.is_zero() {
         return;
     }
     let dt = info.dt.as_secs_f64();
@@ -123,7 +143,7 @@ fn drive(world: &mut World) {
     let gravity = gravity.map_or(DVec3::ZERO, |g| DVec3::from_array(g.0));
     world.resource_scope(|world, mut bases: Mut<Bases>| {
         // A removed model takes its command with it.
-        bases.0.retain(|&model, command| {
+        bases.0.retain(|&model, drive| {
             let Some((body, center)) = base(world, model) else {
                 return false;
             };
@@ -131,8 +151,15 @@ fn drive(world: &mut World) {
             let Some(state) = backend.state(body) else {
                 return false;
             };
-            let (linear, angular) = next_velocity(&state, center, gravity, command, dt);
-            if let Err(error) = backend.set_world_velocity(body, linear, angular) {
+            let next = next_velocity(&state, center, gravity, drive, dt);
+            drive.given = Some(next);
+            let [linear, angular] = [next.velocity, next.angular].map(|v| v.to_array());
+            let given = inverse_mass(&backend, body).and_then(|inverse_mass| {
+                let force = next.hold / (inverse_mass * dt);
+                backend.set_world_velocity(body, linear, angular)?;
+                backend.add_world_wrench(body, force.to_array(), [0.0; 3])
+            });
+            if let Err(error) = given {
                 world
                     .resource::<StepFault>()
                     .report(BaseFault { model, error });
@@ -142,42 +169,77 @@ fn drive(world: &mut World) {
     });
 }
 
-/// The body's velocity at its centre of mass for the step of `dt` ahead.
+/// The engine's own, read off what an impulse of one would do.
+fn inverse_mass(backend: &PhysicsBackend, body: BodyId) -> Result<f64, PhysicsError> {
+    let engine = backend.downcast_ref::<MultiFidelityBackend>();
+    let engine = engine.expect("a base is on the multifidelity engine");
+    let velocity = |impulse| engine.velocity_after_impulse(body, [0.0, 0.0, impulse], [0.0; 3]);
+    Ok(velocity(1.0)?.0[2] - velocity(0.0)?.0[2])
+}
+
+/// What to give the body for the step of `dt` ahead.
 fn next_velocity(
     state: &gz_physics::BodyState,
     center: DVec3,
     gravity: DVec3,
-    command: &BaseCommand,
+    drive: &Drive,
     dt: f64,
-) -> ([f64; 3], [f64; 3]) {
+) -> Given {
+    let command = &drive.command;
     let orientation = DQuat::from_array(state.orientation);
     let arm = orientation * center;
+    let velocity = DVec3::from_array(state.velocity);
     let mut angular = DVec3::from_array(state.angular_velocity);
     let turned = |v: DVec2, yaw: f64| DVec2::from_angle(yaw).rotate(v);
+    let given_yaw = drive.given.map_or(angular.z, |given| given.angular.z);
 
-    // The body still has the velocity set halfway through the last step.
-    let last_arm = DQuat::from_rotation_z(-angular.z * dt / 2.0) * arm;
-    let origin = DVec3::from_array(state.velocity) - angular.cross(last_arm);
+    // How fast the centre of mass goes about the link's origin at a yaw rate.
+    let tilting = angular;
+    let about = |yaw_rate: f64, arm: DVec3| tilting.with_z(yaw_rate).cross(arm);
+
+    // The body still has the velocity set halfway through the last step. A contact
+    // that turned it since pushed its centre of mass, and not its origin.
     let last_turn = angular.z * dt / 2.0;
+    let last_arm = DQuat::from_rotation_z(-last_turn) * arm;
+    let origin = velocity - about(given_yaw, last_arm);
 
     let limit = command.angular_acceleration * dt;
-    angular.z += (command.yaw_rate - angular.z).clamp(-limit, limit);
+    let steered = |from: f64| from + (command.yaw_rate - from).clamp(-limit, limit);
+    angular.z = steered(angular.z);
 
     // Halfway through this step, so that an arc closes on itself.
     let turn = angular.z * dt / 2.0;
+    let halfway_arm = DQuat::from_rotation_z(turn) * arm;
+    let swing = about(angular.z, halfway_arm);
     let forward = (orientation * DVec3::X).truncate().normalize_or(DVec2::X);
     let wanted = turned(forward.rotate(DVec2::from_array(command.velocity)), turn);
+    let wanted = wanted + swing.truncate();
     // A base's velocity turns with it, as wheels make it.
-    let current = turned(origin.truncate(), last_turn + turn);
+    let current = turned(origin.truncate(), last_turn + turn)
+        + about(steered(given_yaw), halfway_arm).truncate();
 
-    // The limit is what a slope leaves of it: the drive also holds the base there.
+    // On a slope the drive also holds the base there, against as much of the slide
+    // as the last step had: a base that something else holds too slides less. In
+    // the air nothing holds it.
     let up = orientation * DVec3::Z;
-    let downhill = (gravity - up * gravity.dot(up)).truncate();
-    let change = wanted - current;
-    let limit = command.linear_acceleration - downhill.dot(change.normalize_or_zero());
-    let planar = current + change.clamp_length_max(limit.max(0.0) * dt);
+    let fall = gravity * dt;
+    let slide = fall - up * fall.dot(up);
+    let hold = drive.given.map_or(DVec3::ZERO, |given| {
+        let gained = velocity - given.velocity;
+        let borne = (gained - fall).dot(up) > fall.length() / 2.0;
+        let share = (gained - given.hold).dot(slide) / slide.length_squared();
+        if borne && share > 0.0 {
+            -slide * share.min(1.0)
+        } else {
+            DVec3::ZERO
+        }
+    });
 
-    let halfway_arm = DQuat::from_rotation_z(turn) * arm;
-    let linear = planar.extend(origin.z) + angular.cross(halfway_arm);
-    (linear.to_array(), angular.to_array())
+    let limit = command.linear_acceleration * dt;
+    let planar = current + (wanted - current).clamp_length_max(limit);
+    Given {
+        velocity: planar.extend(velocity.z - about(tilting.z, last_arm).z + swing.z),
+        angular,
+        hold,
+    }
 }
