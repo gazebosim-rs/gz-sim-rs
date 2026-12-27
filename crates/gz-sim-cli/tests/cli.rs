@@ -974,7 +974,7 @@ fn state_logs_compare_two_runs() {
     std::fs::write(path("other"), "not a log\n").unwrap();
     for (name, expected) in [
         ("short", "(the log ends)"),
-        ("other", "the runs differ before any common step"),
+        ("other", "a state log starts with a step line"),
     ] {
         let output = command(&[&logs[0], "--compare-state-log", &path(name)]);
         assert_eq!(output.status.code(), Some(1), "{output:?}");
