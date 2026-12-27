@@ -1562,7 +1562,7 @@ fn build_model(
         let mut plane = None;
         let mut mesh_collision = None;
         let mut local_friction = None;
-        for collision in collisions.iter().copied() {
+        for &collision in &collisions {
             if context.engine == PhysicsEngine::MultiFidelity || context.gpu_tool_scene {
                 let material = if use_sdf_default && !explicit_surface(&collision.surface) {
                     Some(IsotropicFriction::new(collision.surface.friction.ode.mu)?)
@@ -1914,7 +1914,7 @@ fn build_model(
         sim.world_mut()
             .entity_mut(link_entity)
             .insert(LinkProperties(link.properties));
-        if let Some(retros) = lidar::LaserRetros::of(collisions.iter().copied()) {
+        if let Some(retros) = lidar::LaserRetros::of(collisions) {
             sim.world_mut().entity_mut(link_entity).insert(retros);
         }
         sim.world_mut().entity_mut(link_entity).insert(Velocity {
