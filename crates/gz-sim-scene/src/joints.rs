@@ -640,9 +640,17 @@ pub(super) fn build(
                         motion,
                         spring,
                     )
-                    .map_err(|_| LoadError::Unsupported {
-                        entity: name.clone(),
-                        feature: "a hinge's spring needs stops within half a turn of its reference",
+                    .map_err(|error| match error {
+                        gz_physics::PhysicsError::InvalidValue
+                            if joint.kind == sdformat::JointKind::Revolute
+                                && spring.stiffness != 0. =>
+                        {
+                            LoadError::Unsupported {
+                                entity: name.clone(),
+                                feature: "a hinge's spring needs stops within half a turn of its reference",
+                            }
+                        }
+                        error => error.into(),
                     })?
             } else {
                 local.add_robot_joint(parent_body, body, pose.translation, motion)?

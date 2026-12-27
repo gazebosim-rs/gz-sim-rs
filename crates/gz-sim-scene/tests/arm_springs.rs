@@ -128,9 +128,10 @@ fn a_preloaded_rotary_spring_must_retain_its_restoring_direction_across_the_arm_
     assert!(load(&shoulder(-1.4)).is_ok());
     assert!(matches!(
         load(&shoulder(-1.6)),
-        Err(gz_sim_scene::LoadError::Physics(
-            gz_physics::PhysicsError::InvalidValue
-        ))
+        Err(gz_sim_scene::LoadError::Unsupported {
+            feature: "a hinge's spring needs stops within half a turn of its reference",
+            ..
+        })
     ));
 }
 
