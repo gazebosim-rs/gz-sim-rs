@@ -655,6 +655,20 @@ fn groups_with_default_values_beside_friction_load_as_omitted_ones() {
     let torsion = "<torsional><coefficient>0</coefficient></torsional></friction>";
     let zero_torsion = world("").replace("</friction>", torsion);
     assert_eq!(landed(&zero_torsion, engine), omitted);
+    // Zero torsion does not hide the friction from an engine that ignores it.
+    let refused = |xml: &str, engine| {
+        matches!(
+            load_on(xml, engine),
+            Err(LoadError::Unsupported {
+                feature: "collision surface parameters",
+                ..
+            })
+        )
+    };
+    assert!(refused(&zero_torsion, PhysicsEngine::Rapier));
+    assert!(refused(&zero_torsion, PhysicsEngine::Tpe));
+    let bullet = "<bullet><friction>0.3</friction></bullet></friction>";
+    assert!(refused(&world("").replace("</friction>", bullet), engine));
 
     for (groups, refused) in [
         (
@@ -680,22 +694,30 @@ fn groups_with_default_values_beside_friction_load_as_omitted_ones() {
 #[test]
 fn a_plugin_does_not_replace_a_stated_absence_of_bounce() {
     let friction = "<friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction>";
-    let bouncy = |bounce: &str, value: f64| {
+    let bouncy = |bounce: &str, value: f64, beside: bool| {
         let plugin = format!(
             "<plugin name='gz::sim::systems::ContactMaterial' filename='gz-sim-contact-material-system'>\
              <restitution link='body'>{value}</restitution></plugin><link name=\"body\">"
         );
         let xml = with_surface(&format!("<surface>{friction}{bounce}</surface>"));
-        let xml = xml.replace("<link name=\"body\">", &plugin);
+        let mut xml = xml.replace("<link name=\"body\">", &plugin);
         assert!(xml.contains(&plugin));
+        if beside {
+            let other = "<collision name='other'><geometry><sphere><radius>0.1</radius></sphere></geometry>\
+                         <surface><friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction></surface></collision>";
+            let body = xml.find(&plugin).unwrap() + plugin.len();
+            xml.insert_str(body, other);
+        }
         load_on(&xml, PhysicsEngine::MultiFidelity)
     };
-    assert!(bouncy("", 0.8).is_ok());
-    assert!(bouncy("<bounce/>", 0.0).is_ok());
-    assert!(matches!(
-        bouncy("<bounce/>", 0.8),
-        Err(LoadError::Unsupported { feature, .. }) if feature.contains("<bounce>")
-    ));
+    assert!(bouncy("", 0.8, true).is_ok());
+    assert!(bouncy("<bounce/>", 0.0, false).is_ok());
+    for beside in [false, true] {
+        assert!(matches!(
+            bouncy("<bounce/>", 0.8, beside),
+            Err(LoadError::Unsupported { feature, .. }) if feature.contains("<bounce>")
+        ));
+    }
 }
 
 #[test]

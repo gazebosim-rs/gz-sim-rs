@@ -81,7 +81,7 @@ not see. Parsing a value is not a promise to execute it.
 
 Before constructing a simulation, the consumer rejects direct world lights,
 world joints and opaque extensions; nonzero world wind, a nondefault world
-magnetic field and explicit atmosphere; model wind, any retained namespace and
+magnetic field or atmosphere; model wind, any retained namespace and
 opaque extensions; link lights, emitters and projectors; explicit collision density;
 joint physics metadata, axis mimic, and the newly parsed ball, gearbox and screw
 joint kinds; empty collision geometry; and sensor plugins, opaque extensions,
