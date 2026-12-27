@@ -19,7 +19,7 @@ fn load(xml: &str, engine: PhysicsEngine) -> Result<Simulation, LoadError> {
 }
 
 #[test]
-fn any_explicit_bounce_group_is_rejected_before_backend_lowering() {
+fn a_bounce_that_states_a_restitution_is_rejected_before_backend_lowering() {
     let friction = "<friction><ode><mu>0.5</mu><mu2>0.5</mu2></ode></friction>";
     assert!(
         load(
@@ -31,9 +31,15 @@ fn any_explicit_bounce_group_is_rejected_before_backend_lowering() {
         )
         .is_ok()
     );
-    for bounce in [
-        "<bounce><restitution_coefficient>1</restitution_coefficient></bounce>",
-        "<bounce><restitution_coefficient>0.4</restitution_coefficient><threshold>-2</threshold></bounce>",
+    for (bounce, stated) in [
+        (
+            "<bounce><restitution_coefficient>1</restitution_coefficient></bounce>",
+            (1., 100000.),
+        ),
+        (
+            "<bounce><restitution_coefficient>0.4</restitution_coefficient><threshold>-2</threshold></bounce>",
+            (0.4, -2.),
+        ),
     ] {
         for material in [String::new(), friction.into()] {
             let model = MODEL.replace(
@@ -57,11 +63,6 @@ fn any_explicit_bounce_group_is_rejected_before_backend_lowering() {
                 };
                 let retained = link.collisions[0].surface.bounce.as_ref().unwrap();
                 assert_eq!(retained.source.as_ref().unwrap().uri, "r6.sdf");
-                let stated = if bounce.contains("0.4") {
-                    (0.4, -2.)
-                } else {
-                    (1., 100000.)
-                };
                 assert_eq!(
                     (retained.restitution_coefficient, retained.threshold),
                     stated

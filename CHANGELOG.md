@@ -28,6 +28,7 @@ Changed:
   default masks and its `<bounce>` with a coefficient of zero load as omitted
   ones. Both used to be refused. Such a `<bounce>` conflicts with a `ContactMaterial`
   that gives the link a restitution.
+- An `<atmosphere>` with the default values loads. It used to be refused.
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same

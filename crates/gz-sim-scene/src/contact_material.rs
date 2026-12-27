@@ -55,11 +55,9 @@ pub(super) fn parse(
             return Err(invalid());
         }
         let link = node.attribute("link").ok_or_else(invalid)?;
-        let collisions = model.links.iter().find(|l| l.name == link);
-        let collisions = collisions.map_or(&[][..], |l| &l.collisions);
-        if collisions.is_empty() {
-            return Err(invalid());
-        }
+        let mut links = model.links.iter();
+        let link_model = links.find(|l| l.name == link && !l.collisions.is_empty());
+        let collisions = &link_model.ok_or_else(invalid)?.collisions;
         let value = node
             .text()
             .unwrap_or("")
