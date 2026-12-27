@@ -1244,13 +1244,28 @@ fn retain_visual_geometry(
 #[derive(Resource)]
 struct SdfDefaultFriction;
 
+/// Whether a surface states no bounce. Its threshold is the speed below which
+/// a bounce is ignored, so with no bounce it says nothing.
+fn bounceless(surface: &sdformat::Surface) -> bool {
+    let bounce = surface.bounce.as_ref();
+    bounce.is_none_or(|bounce| bounce.restitution_coefficient == 0.)
+}
+
+/// Whether a surface keeps the masks of an omitted `<contact>`.
+fn default_masks(surface: &sdformat::Surface) -> bool {
+    let default = sdformat::Contact::default().collide_bitmask;
+    let contact = &surface.contact;
+    contact.collide_bitmask == default
+        && contact.category_bitmask.is_none_or(|mask| mask == default)
+}
+
 /// Whether a collision states surface parameters an engine must honour. A
 /// surface that only zeroes torsional friction says what every engine already
 /// does, since none models it, so it loads as an omitted one.
 fn explicit_surface(surface: &sdformat::Surface) -> bool {
     let law = &surface.friction;
-    let zero_torsion_only = surface.bounce.is_none()
-        && surface.contact.source.is_none()
+    let zero_torsion_only = bounceless(surface)
+        && default_masks(surface)
         && law.ode.source.is_none()
         && law.bullet.is_none()
         && law.torsional.as_ref().is_some_and(|t| t.coefficient == 0.);
@@ -1265,14 +1280,14 @@ fn local_isotropic_friction(surface: &sdformat::Surface) -> Option<IsotropicFric
     let law = &surface.friction;
     let ode = &law.ode;
     (ode.source.is_some()
-        && surface.bounce.is_none()
+        && bounceless(surface)
         && ode.mu == ode.mu2
         && ode.fdir1 == [0.; 3]
         && ode.slip1 == 0.
         && ode.slip2 == 0.
         && law.bullet.is_none()
         && law.torsional.is_none()
-        && surface.contact.source.is_none())
+        && default_masks(surface))
     .then(|| IsotropicFriction::new(ode.mu).ok())
     .flatten()
 }

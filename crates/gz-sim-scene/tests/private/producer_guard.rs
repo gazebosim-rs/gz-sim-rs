@@ -376,6 +376,12 @@ fn typed_default_source_less_bounce_is_not_generic_surface_or_isotropic_friction
     assert!(crate::local_isotropic_friction(&collision.surface).is_some());
     collision.surface.bounce = Some(sdformat::Bounce::default());
     assert!(collision.surface.source.is_none());
-    assert!(crate::local_isotropic_friction(&collision.surface).is_none());
-    failure(&value, "collision bounce metadata");
+    assert!(crate::local_isotropic_friction(&collision.surface).is_some());
+    assert!(validate(&value, false, false).is_ok());
+    for coefficient in [0.4, f64::NAN] {
+        let surface = &mut value.models[0].links[0].collisions[0].surface;
+        surface.bounce.as_mut().unwrap().restitution_coefficient = coefficient;
+        assert!(crate::local_isotropic_friction(surface).is_none());
+        failure(&value, "collision bounce metadata");
+    }
 }

@@ -30,11 +30,12 @@ Use an unused port and preserve existing demos. The server starts paused and
 uses the existing controls and loaded-world reset. Manual demos have no automatic
 session expiry and remain running until the owner confirms stop.
 
-Adopting the producer changes more than its tree importer. All explicit typed
-`Surface.bounce` groups are refused before backend construction, including bare
-and default-valued groups combined with otherwise supported isotropic friction.
+Adopting the producer changes more than its tree importer. A typed
+`Surface.bounce` group that states a restitution is refused before backend
+construction, also when combined with otherwise supported isotropic friction.
+One with a coefficient of zero, the default, loads as an omitted group.
 The recursive guard covers nested models. Clone-template preparation also
-refuses caller-supplied Bounce metadata independently of backend or source marker,
+refuses caller-supplied restitution independently of backend or source marker,
 and the friction helper cannot credit it as a supported isotropic material.
 There is no new restitution behavior or interpretation of the threshold field.
 The public Surface construction audit found no owned SDFormat struct literal

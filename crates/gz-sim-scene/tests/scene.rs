@@ -613,6 +613,70 @@ fn zero_torsional_friction_loads_as_an_omitted_surface_on_every_engine() {
 }
 
 #[test]
+fn contact_and_bounce_groups_with_default_values_load_as_omitted_ones() {
+    let friction = "<friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction>";
+    let world = |groups: &str| {
+        let surface = format!("<surface>{friction}{groups}</surface>");
+        WORLD
+            .replace(
+                "</geometry></collision>",
+                &format!("</geometry>{surface}</collision>"),
+            )
+            .replace("<gravity>0 0 -", "<gravity>1 0 -")
+    };
+    let load = |groups: &str| {
+        load_world_with_engine(
+            &world(groups),
+            "surface.sdf",
+            "default",
+            Duration::from_millis(1),
+            &NoResources,
+            PhysicsEngine::MultiFidelity,
+        )
+    };
+    let ball = |groups: &str| {
+        let mut sim = load(groups).unwrap();
+        sim.step_exact(1500).unwrap();
+        sim.world_mut()
+            .query::<(&Name, &WorldPose)>()
+            .iter(sim.world())
+            .find(|(n, _)| n.0 == "default::ball::body")
+            .map(|(_, p)| (p.translation, p.rotation))
+            .unwrap()
+    };
+    let omitted = ball("");
+    for groups in [
+        "<contact/>",
+        "<contact><collide_bitmask>255</collide_bitmask></contact>",
+        "<contact><category_bitmask>255</category_bitmask></contact>",
+        "<bounce/>",
+        "<bounce><restitution_coefficient>0</restitution_coefficient><threshold>0</threshold></bounce>",
+        "<contact/><bounce/>",
+    ] {
+        assert_eq!(ball(groups), omitted, "{groups}");
+    }
+    for (groups, refused) in [
+        (
+            "<contact><collide_bitmask>1</collide_bitmask></contact>",
+            "collision surface parameters",
+        ),
+        (
+            "<contact><category_bitmask>1</category_bitmask></contact>",
+            "collision surface parameters",
+        ),
+        (
+            "<bounce><restitution_coefficient>0.1</restitution_coefficient></bounce>",
+            "collision bounce metadata",
+        ),
+    ] {
+        assert!(
+            matches!(load(groups), Err(LoadError::Unsupported { feature, .. }) if feature == refused),
+            "{groups}"
+        );
+    }
+}
+
+#[test]
 fn explicit_fluid_added_mass_is_rejected_for_static_and_dynamic_links() {
     for matrix in [
         "<fluid_added_mass/>",
