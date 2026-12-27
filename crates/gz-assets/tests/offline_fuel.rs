@@ -306,6 +306,7 @@ fn a_fuel_world_is_read_from_the_cache_and_downloaded_only_when_allowed() {
     );
 }
 
+#[test]
 fn meshes_of_a_cached_fuel_model_are_local_files() {
     let temp = TempDir::new().unwrap();
     let cache = temp.path().join("cache");
