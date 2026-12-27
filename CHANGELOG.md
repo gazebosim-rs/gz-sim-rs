@@ -76,6 +76,10 @@ Added:
   `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
   Such a robot cannot be parked while friction holds a load.
   `set_robot_joint_friction` sets friction on the engine.
+- On the multifidelity engine, a model with a `DiffDrive` may have other links and
+  joints of the kinds that engine loads, such as a lift or sprung castors. Only one
+  ball caster was admitted. A fixed joint or damping still needs a joint in the model
+  that is neither fixed nor revolute.
 
 Changed:
 
