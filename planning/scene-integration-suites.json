@@ -20,13 +20,13 @@
       "crates/gz-sim-scene/tests/obj_collisions.rs",
       "crates/gz-sim-scene/tests/odometry_3d.rs",
       "crates/gz-sim-scene/tests/payload_carry.rs",
-      "crates/gz-sim-scene/tests/weld.rs",
       "crates/gz-sim-scene/tests/plugin_claims.rs",
       "crates/gz-sim-scene/tests/pose_publication.rs",
       "crates/gz-sim-scene/tests/prescribed_motion.rs",
       "crates/gz-sim-scene/tests/primary_contact.rs",
       "crates/gz-sim-scene/tests/rigid_dynamics_qualification.rs",
-      "crates/gz-sim-scene/tests/upstream_joint_position.rs"
+      "crates/gz-sim-scene/tests/upstream_joint_position.rs",
+      "crates/gz-sim-scene/tests/weld.rs"
     ],
     "scene_suite_01": [
       "crates/gz-sim-scene/tests/edge_slip_restart.rs",
