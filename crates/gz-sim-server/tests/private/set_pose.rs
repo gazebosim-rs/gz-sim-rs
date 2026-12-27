@@ -3,13 +3,9 @@
 use super::*;
 use crate::tests::isolated_server;
 use crate::{Error, ServerOptions};
-use gz_sim_proto::msgs::{Boolean, Quaternion, Vector3d};
+use gz_sim_proto::msgs::{Quaternion, Vector3d};
 use gz_sim_scene::model_state;
-use std::{
-    num::NonZeroUsize,
-    time::{Duration, Instant},
-};
-use zenoh::Wait;
+use std::{num::NonZeroUsize, time::Duration};
 
 /// Two boxes that slide in a world without gravity.
 fn server(partition: &str) -> Server {
@@ -57,24 +53,8 @@ fn id(sim: &Simulation, name: &str) -> u64 {
     target(sim, &named(name)).unwrap()
 }
 
-/// Ask `service` and tick until it replies.
 fn ask(server: &mut Server, service: &str, payload: Vec<u8>) -> bool {
-    let key = server
-        .options()
-        .topic_key(&format!("/world/default/{service}"))
-        .unwrap();
-    let session = server.zenoh_session();
-    let replies = session.get(key).payload(payload).wait().unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        assert!(Instant::now() < deadline, "no reply from {service}");
-        server.poll_set_pose().unwrap();
-        if let Ok(Some(reply)) = replies.recv_timeout(Duration::from_millis(2)) {
-            let sample = reply.into_result().unwrap();
-            let bytes = sample.payload().to_bytes();
-            return Boolean::decode(bytes.as_ref()).unwrap().data;
-        }
-    }
+    crate::tests::ask(server, service, payload, Server::poll_set_pose)
 }
 
 fn at(name: &str, x: f64) -> Pose {

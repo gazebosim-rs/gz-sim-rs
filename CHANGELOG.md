@@ -19,6 +19,9 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `/world/<name>/set_physics` sets the real-time factor a world runs at (part of
+  FW8). It refuses another step size or gravity, which cannot change in a run.
+  An embedder paces by `Server::real_time_factor`.
 - `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
   while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
   whether they were put there; upstream's says only that the request was queued.
