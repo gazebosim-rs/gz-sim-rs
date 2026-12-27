@@ -174,6 +174,10 @@ pub(super) fn parse_for_engine(
             && !right.contains("::")
             // With the one parent per link that joint admission asks for, one free tree.
             && model.links.len() == model.joints.len() + 1
+            && model
+                .joints
+                .iter()
+                .all(|joint| model.links.iter().any(|link| link.name == joint.parent))
             && (local || model.links.len() == 3)
             && model
                 .links

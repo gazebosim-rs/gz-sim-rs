@@ -324,11 +324,31 @@ fn a_drive_moves_a_robot_that_has_other_joints() {
             .into_iter()
             .chain(odometry)
     };
-    for (value, alone) in drive(&lifting_robot()).zip(drive(COURSE)) {
-        assert!(
-            alone > 0.1 && (value - alone).abs() < 0.05 * alone,
-            "{value} {alone}"
+    let plugin = "<plugin filename=\"gz-sim-diff-drive-system\"";
+    let hinged = |parent: &str| {
+        let mast = format!(
+            "<link name='mast'><pose>0 0 0.2 0 0 0</pose><inertial><mass>0.1</mass><inertia>\
+             <ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial>\
+             <collision name='c'><geometry><sphere><radius>0.05</radius></sphere></geometry>\
+             </collision></link><joint name='mast_joint' type='revolute'>\
+             <parent>{parent}</parent><child>mast</child><axis><xyz>0 0 1</xyz></axis></joint>"
         );
+        XML.replacen(plugin, &(mast + plugin), 1)
+    };
+    for (robot, alone) in [(lifting_robot(), COURSE), (hinged("base_link"), XML)] {
+        for (value, alone) in drive(&robot).zip(drive(alone)) {
+            assert!(
+                alone > 0.1 && (value - alone).abs() < 0.05 * alone,
+                "{value} {alone}"
+            );
+        }
+    }
+    for (world, engine) in [
+        (hinged("base_link"), PhysicsEngine::Rapier),
+        (hinged("world"), PhysicsEngine::MultiFidelity),
+    ] {
+        let error = load(&world, engine).err().unwrap().to_string();
+        assert!(error.contains("DiffDrive wheel pair"), "{error}");
     }
 
     let left = "<parent>base_link</parent><child>left_wheel</child>";
