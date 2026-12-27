@@ -21,6 +21,13 @@ Added:
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- The multifidelity engine applies the `<friction>` of a revolute or prismatic
+  joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
+  joint of a kind other than revolute and fixed. It used to be refused.
+  A joint that friction holds against a load still creeps, by a few mm/s where the
+  solver stops short of converging; `<additional_pgs_iterations>` of the
+  `SwitchableArticulation` system reduces that. `set_robot_joint_friction` sets
+  friction on the engine.
 
 Changed:
 

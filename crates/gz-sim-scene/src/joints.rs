@@ -111,6 +111,7 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
                 (joint.kind == sdformat::JointKind::Prismatic
                     || axis.lower == f64::NEG_INFINITY && axis.upper == f64::INFINITY)
                     && axis.dynamics.damping == 0.
+                    && axis.dynamics.friction == 0.
                     && axis.dynamics.spring_stiffness == 0.
             })
         })
@@ -417,7 +418,13 @@ fn validate_axis(
     )?;
     let dynamics = &axis.dynamics;
     require(
-        dynamics.friction == 0.0
+        (dynamics.friction == 0.0
+            || allow_spring
+                && matches!(
+                    kind,
+                    sdformat::JointKind::Revolute | sdformat::JointKind::Prismatic
+                )
+                && dynamics.friction > 0.0)
             && if allow_spring {
                 dynamics.damping.is_finite()
                     && dynamics.damping >= 0.
@@ -572,6 +579,10 @@ pub(super) fn build(
             } else {
                 local.add_robot_joint(parent_body, body, pose.translation, motion)?
             };
+            let friction = joint.axis.as_ref().map_or(0., |a| a.dynamics.friction);
+            if friction != 0. {
+                local.set_robot_joint_friction(id, friction)?;
+            }
             let limits = [joint.axis.as_ref(), joint.axis2.as_ref()]
                 .map(|axis| axis.map(|a| a.velocity).filter(|v| v.is_finite()));
             if matches!(

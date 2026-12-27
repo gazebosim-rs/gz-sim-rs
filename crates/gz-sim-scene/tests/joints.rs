@@ -288,3 +288,38 @@ fn semantic_joint_frame_axis_and_rotated_world_variants_preserve_the_constraint(
     let expected = glam::DQuat::from_rotation_z(0.7) * glam::DVec3::from_array(a.translation);
     assert!((expected - glam::DVec3::from_array(b.translation)).length() < 1e-10);
 }
+
+#[test]
+fn sdf_joint_friction_holds_a_lift_until_a_load_exceeds_it() {
+    let world = |friction: &str| {
+        format!(
+            "<sdf version='1.12'><world name='default'><gravity>0 0 -10</gravity><model name='lift'>\
+             <link name='post'><inertial><mass>5</mass></inertial><collision name='c'><geometry>\
+             <box><size>0.1 0.1 0.1</size></box></geometry></collision></link>\
+             <joint name='mount' type='fixed'><parent>world</parent><child>post</child></joint>\
+             <link name='plate'><pose>1 0 0 0 0 0</pose><inertial><mass>2</mass></inertial>\
+             <collision name='c'><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>\
+             </link><joint name='slide' type='prismatic'><parent>post</parent><child>plate</child>\
+             <axis><xyz>0 0 1</xyz><dynamics><friction>{friction}</friction></dynamics></axis>\
+             </joint></model></world></sdf>"
+        )
+    };
+    let fall = |friction: &str| {
+        let mut sim = load(&world(friction), PhysicsEngine::MultiFidelity).unwrap();
+        sim.step_exact(100).unwrap();
+        let joint = named(&sim, "default::lift::slide");
+        sim.world()
+            .get::<JointSample>(joint)
+            .unwrap()
+            .state
+            .velocity
+    };
+    for (friction, velocity) in [("0", -1.0), ("5", -0.75), ("30", 0.0)] {
+        let actual = fall(friction);
+        assert!((actual - velocity).abs() < 5e-3, "{friction}: {actual}");
+    }
+    let error = load(&world("-1"), PhysicsEngine::MultiFidelity)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("joint dynamics"), "{error}");
+}
