@@ -40,7 +40,10 @@ Control polling has a finite per-tick budget. Pause is always applied. Nonzero
 multi_step overrides step; pending iterations are added only when pause=true.
 They pause the server on completion; an intervening pause preserves the count.
 Overflow is checked before changing state. Replies acknowledge command acceptance.
-Seed changes and run_to_sim_time return a successful service response with
+run_to_sim_time lets an unpaused world run to the first step at or past that time
+and pauses it there. As upstream, a time already reached asks for nothing, and the
+next accepted control replaces the target; with a reset, the time counts from zero.
+A malformed time or a seed change returns a successful service response with
 Boolean.data=false. Loaded-scene all/time_only reset is queued for the next tick;
 model_only is ignored and acknowledged. See [SERVER_RESET.md](SERVER_RESET.md)
 for control overwrite, pending iteration, stream and cancellation boundaries.

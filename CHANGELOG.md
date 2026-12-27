@@ -38,6 +38,8 @@ Added:
   step and value where two logs part. `gz-sim-rs WORLD --state-log LOG` and
   `gz-sim-rs LOG --compare-state-log LOG` do both. See
   [STATE_LOG.md](docs/STATE_LOG.md).
+- `run_to_sim_time` in `/world/<name>/control` runs to a simulation time and pauses
+  there, as upstream (part of FW8).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
