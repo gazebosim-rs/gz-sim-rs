@@ -100,7 +100,7 @@ pub enum Request {
         visuals: Vec<ShapeVisual>,
         camera: Box<Camera>,
     },
-    /// One coincident 64×64 color/depth cut; scalar and independent modes are unchanged.
+    /// One coincident color/depth cut; scalar and independent modes are unchanged.
     CalibratedRgbdShapeSnapshot {
         request_id: u64,
         stamp: Stamp,
@@ -161,10 +161,12 @@ pub enum Reply {
         #[serde(with = "plane")]
         metres_le: Vec<u8>,
     },
-    /// Both planes from one completed 64×64 render, never independent exposures.
+    /// Both planes from one completed render, never independent exposures.
     RgbdFrame {
         request_id: u64,
         stamp: Stamp,
+        width: u32,
+        height: u32,
         #[serde(with = "plane")]
         rgba: Vec<u8>,
         #[serde(with = "plane")]
@@ -341,7 +343,6 @@ impl Request {
             } => {
                 valid_shape_snapshot(*request_id, stamp, origin, visuals)
                     && valid_camera(camera)
-                    && (camera.width, camera.height) == (64, 64)
                     && camera.skew == 0.0
                     && camera.tx == 0.0
                     && camera.ty == 0.0
@@ -354,9 +355,10 @@ impl Request {
 impl Reply {
     pub fn dimensions(&self) -> Option<[u32; 2]> {
         match self {
-            Self::Frame { .. } | Self::DepthFrame { .. } | Self::RgbdFrame { .. } => Some([64, 64]),
+            Self::Frame { .. } | Self::DepthFrame { .. } => Some([64, 64]),
             Self::SizedFrame { width, height, .. }
-            | Self::SizedDepthFrame { width, height, .. } => Some([*width, *height]),
+            | Self::SizedDepthFrame { width, height, .. }
+            | Self::RgbdFrame { width, height, .. } => Some([*width, *height]),
             _ => None,
         }
     }
@@ -408,13 +410,15 @@ impl Reply {
             Self::RgbdFrame {
                 request_id,
                 stamp,
+                width,
+                height,
                 rgba,
                 metres_le,
             } => {
                 *request_id != 0
                     && valid_stamp(stamp)
-                    && rgba.len() == PIXELS
-                    && metres_le.len() == PIXELS
+                    && valid_plane(rgba, *width, *height)
+                    && valid_plane(metres_le, *width, *height)
             }
             Self::SizedFrame {
                 request_id,

@@ -36,7 +36,7 @@ while True:
         waiting = fields["request_id"]
         if fault in (11, 12):
             continue
-        frame = {"request_id": waiting, "stamp": dict(stamp),
+        frame = {"request_id": waiting, "stamp": dict(stamp), "width": 64, "height": 64,
                  "rgba": [17, 34, 51, 255] * 4096,
                  "metres_le": list(struct.pack("<f", 1.25)) * 4096}
         reply = "RgbdFrame"
@@ -67,7 +67,7 @@ while True:
         send({"CancelAccepted": {"request_id": waiting}})
         send({"Cancelled": {"request_id": waiting}})
         if accepted[1] == 12:
-            send({"RgbdFrame": {"request_id": waiting, "stamp": accepted[0],
+            send({"RgbdFrame": {"request_id": waiting, "stamp": accepted[0], "width": 64, "height": 64,
                                 "rgba": [17, 34, 51, 255] * 4096,
                                 "metres_le": list(struct.pack("<f", 1.25)) * 4096}})
         waiting = None

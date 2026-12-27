@@ -776,7 +776,13 @@ impl CameraServer {
         // Raw topic/known lower budget checks precede a possibly committed reset.
         // Full five-key/envelope admission uses the actually restored scene below.
         let cloud = cloud_options
-            .map(|settings| synchronized_rgbd::resolve_cloud(self.server.options(), settings))
+            .map(|settings| {
+                synchronized_rgbd::resolve_cloud(
+                    self.server.simulation(),
+                    self.server.options(),
+                    settings,
+                )
+            })
             .transpose()?;
         let cloud_peer = if self.xyz_cloud_mode && !self.shared_server_session {
             Some(synchronized_rgbd::xyz_cloud_peer_config(&options.zenoh)?)

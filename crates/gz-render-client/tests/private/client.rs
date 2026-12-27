@@ -1398,6 +1398,8 @@ fn live_pair_reply_preserves_both_planes_and_releases_only_the_capture_slot() {
             Reply::RgbdFrame {
                 request_id: id,
                 stamp,
+                width: 64,
+                height: 64,
                 rgba: [17, 34, 51, 255].repeat(4096),
                 metres_le: 1.25_f32.to_le_bytes().repeat(4096),
             }

@@ -2610,32 +2610,19 @@ fn rgbd_admission_is_effect_free_and_the_real_dual_copy_retains_one_shared_slot(
         assert!(!renderer.rgbd_snapshot);
         assert_eq!(renderer.dimensions(), [64, 64]);
     }
-    // These scalar calibrations are valid; R11's narrower paired mode must
-    // refuse them without changing the accepted renderer state.
-    for case in 0..2 {
-        let mut bad = config;
-        match case {
-            0 => {
-                bad.width = 320;
-                bad.height = 240;
-            }
-            1 => bad.skew = 0.25,
-            _ => unreachable!(),
-        }
-        let result = renderer.set_calibrated_rgbd_primitive_snapshot(
-            &snapshot,
-            Calibration::new(bad).unwrap(),
-            pose,
-        );
-        if case == 0 {
-            assert!(matches!(result, Err(RenderError::InvalidCameraDimensions)));
-        } else {
-            assert!(matches!(result, Err(RenderError::NoRgbdSnapshot)));
-        }
-        assert!(renderer.stamp.is_none());
-        assert!(!renderer.rgbd_snapshot);
-        assert_eq!(renderer.dimensions(), [64, 64]);
-    }
+    // Skew is valid for one camera; R11's narrower paired mode must
+    // refuse it without changing the accepted renderer state.
+    let mut skewed = config;
+    skewed.skew = 0.25;
+    let result = renderer.set_calibrated_rgbd_primitive_snapshot(
+        &snapshot,
+        Calibration::new(skewed).unwrap(),
+        pose,
+    );
+    assert!(matches!(result, Err(RenderError::NoRgbdSnapshot)));
+    assert!(renderer.stamp.is_none());
+    assert!(!renderer.rgbd_snapshot);
+    assert_eq!(renderer.dimensions(), [64, 64]);
     renderer
         .set_calibrated_rgbd_primitive_snapshot(&snapshot, depth_calibration(), pose)
         .unwrap();
@@ -2761,7 +2748,7 @@ fn rgbd_texture_admission_rejects_wrong_native_format_extent_and_copy_usage_befo
             (0, Duration::ZERO),
             calibration
         ),
-        Err(RenderError::InvalidCameraDimensions)
+        Err(RenderError::NotReady)
     ));
     for (format, width, height, samples, usage) in [
         (TextureFormat::Rgba8Unorm, 64, 64, 1, usage),

@@ -24,9 +24,8 @@ Added:
 
 Changed:
 
-- RGB and depth cameras, alone or as an independent pair, take images of any size
-  up to 4,000,000 pixels, not only 64×64 and 320×240. Synchronized RGBD and point
-  clouds stay at 64×64. Pixels leave the render worker as raw bytes, protocol
+- RGB and depth cameras, alone, as a pair or synchronized with a point cloud, take
+  images of any size up to 4,000,000 pixels, not only 64×64 and 320×240. Pixels leave the render worker as raw bytes, protocol
   version 10: rebuild `gz-render-worker` with the simulator.
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one

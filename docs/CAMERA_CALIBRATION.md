@@ -84,9 +84,10 @@ update scheduler.
 
 ## Image sizes
 
-A camera, or each of two independent cameras, takes any size with sides up to
-4,096 and at most 4,000,000 pixels (`gz_sensors::supports_image_size`).
-Synchronized RGBD and point clouds take 64×64 only. Pixels cross from the worker
+A camera takes any size with sides up to 4,096 and at most 4,000,000 pixels
+(`gz_sensors::supports_image_size`). A synchronized pair and its point cloud have
+one size. A cloud with colors takes 15 bytes a pixel, so the default 16 MiB
+message holds one of 1,118,000 pixels. Pixels cross from the worker
 as raw bytes after their message, so a frame costs four bytes a pixel on the
 pipe. Version 10 of the worker protocol introduced this: build the simulator and
 `gz-render-worker` from the same source.

@@ -1680,19 +1680,21 @@ fn rgbd_v9_preserves_one_cut_and_both_complete_planes_within_existing_caps() {
             seconds: u64::MAX,
             nanoseconds: 999_999_999,
         },
-        rgba: vec![255; PIXELS],
-        metres_le: f32::INFINITY.to_le_bytes().repeat(64 * 64),
+        width: 101,
+        height: 67,
+        rgba: vec![255; 101 * 67 * 4],
+        metres_le: f32::INFINITY.to_le_bytes().repeat(101 * 67),
     };
     wire.clear();
     write_reply(&mut wire, &reply).unwrap();
-    assert!(wire.len() - 2 * PIXELS < 300);
-    assert_eq!(reply.dimensions(), Some([64, 64]));
+    assert!(wire.len() - 2 * 101 * 67 * 4 < 300);
+    assert_eq!(reply.dimensions(), Some([101, 67]));
     assert_eq!(read_reply(&mut wire.as_slice()).unwrap(), Some(reply));
 }
 
 #[test]
-fn rgbd_wire_rejects_larger_skewed_offset_nonfinite_or_overfull_snapshots() {
-    for case in 0..10 {
+fn rgbd_wire_rejects_skewed_offset_nonfinite_or_overfull_snapshots() {
+    for case in 0..8 {
         let mut request = rgbd_snapshot();
         if let Request::CalibratedRgbdShapeSnapshot {
             request_id,
@@ -1706,13 +1708,11 @@ fn rgbd_wire_rejects_larger_skewed_offset_nonfinite_or_overfull_snapshots() {
                 0 => *request_id = 0,
                 1 => stamp.nanoseconds = 1_000_000_000,
                 2 => origin[0] = f64::NAN,
-                3 => camera.width = 320,
-                4 => camera.height = 240,
-                5 => camera.skew = 0.5,
-                6 => camera.tx = 0.25,
-                7 => camera.ty = -0.25,
-                8 => camera.fx = f64::INFINITY,
-                9 => *visuals = vec![visuals[0].clone(); 129],
+                3 => camera.skew = 0.5,
+                4 => camera.tx = 0.25,
+                5 => camera.ty = -0.25,
+                6 => camera.fx = f64::INFINITY,
+                7 => *visuals = vec![visuals[0].clone(); 129],
                 _ => unreachable!(),
             }
         }
@@ -1724,7 +1724,7 @@ fn rgbd_wire_rejects_larger_skewed_offset_nonfinite_or_overfull_snapshots() {
 
 #[test]
 fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
-    for case in 0..10 {
+    for case in 0..11 {
         let mut reply = Reply::RgbdFrame {
             request_id: 7,
             stamp: Stamp {
@@ -1732,14 +1732,18 @@ fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
                 seconds: 2,
                 nanoseconds: 1,
             },
+            width: 64,
+            height: 64,
             rgba: vec![255; PIXELS],
             metres_le: 1.25f32.to_le_bytes().repeat(64 * 64),
         };
         if let Reply::RgbdFrame {
             request_id,
             stamp,
+            width,
             rgba,
             metres_le,
+            ..
         } = &mut reply
         {
             match case {
@@ -1756,6 +1760,7 @@ fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
                 6..=9 => metres_le[..4].copy_from_slice(
                     &[0.0f32, -1.0, f32::NAN, f32::NEG_INFINITY][case - 6].to_le_bytes(),
                 ),
+                10 => *width = 63,
                 _ => unreachable!(),
             }
         }
@@ -1769,7 +1774,7 @@ fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
         raw_wire.extend(reply.planes().concat());
         assert!(read_reply(&mut raw_wire.as_slice()).is_err());
     }
-    let raw = br#"{"RgbdFrame":{"request_id":7,"stamp":{"epoch":0,"seconds":0,"nanoseconds":0},"rgba":[],"rgba":[],"metres_le":[]}}"#;
+    let raw = br#"{"RgbdFrame":{"request_id":7,"stamp":{"epoch":0,"seconds":0,"nanoseconds":0},"width":0,"height":0,"rgba":0,"rgba":0,"metres_le":0}}"#;
     let mut wire = (raw.len() as u32).to_le_bytes().to_vec();
     wire.extend(raw);
     assert!(read_reply(&mut wire.as_slice()).is_err());

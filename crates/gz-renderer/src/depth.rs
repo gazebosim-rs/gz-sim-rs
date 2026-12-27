@@ -92,11 +92,11 @@ pub(super) fn decode_at_size(
 }
 
 /// The bytes of one copied row, which wgpu wants aligned.
-fn padded_row(width: u32) -> u32 {
+pub(super) fn padded_row(width: u32) -> u32 {
     (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
 }
 
-fn without_padding(copied: &[u8], width: u32) -> Vec<u8> {
+pub(super) fn without_padding(copied: &[u8], width: u32) -> Vec<u8> {
     let row = width as usize * 4;
     copied
         .chunks_exact(padded_row(width) as usize)

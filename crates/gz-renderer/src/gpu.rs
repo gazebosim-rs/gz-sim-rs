@@ -228,13 +228,11 @@ pub enum RenderError {
     ReadbackPoisoned,
     #[error("no scene snapshot is installed")]
     NoSnapshot,
-    #[error("RGBD cameras need images of 64 by 64")]
-    InvalidCameraDimensions,
     #[error("metric depth requires every box strictly beyond the calibrated near plane")]
     DepthNearClip,
     #[error("no calibrated metric-depth snapshot is installed")]
     NoDepthSnapshot,
-    #[error("no synchronized 64 by 64 RGBD snapshot is installed")]
+    #[error("no synchronized RGBD snapshot is installed")]
     NoRgbdSnapshot,
 }
 
@@ -959,9 +957,6 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         let config = calibration.config();
-        if (config.width, config.height) != (64, 64) {
-            return Err(RenderError::InvalidCameraDimensions);
-        }
         if config.skew != 0.0 || config.tx != 0.0 || config.ty != 0.0 {
             return Err(RenderError::NoRgbdSnapshot);
         }

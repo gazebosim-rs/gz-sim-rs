@@ -91,8 +91,6 @@ pub(crate) fn synchronized_rgbd_ids(sim: &Simulation) -> Result<[u64; 2], Snapsh
             &sensor.frame_id
         };
         if k != p
-            || k.width != 64
-            || k.height != 64
             || k.skew != 0.0
             || p.skew != 0.0
             || calibration.projection_offsets != [0.0; 2]
@@ -206,7 +204,9 @@ fn preflight_cloud(
     cloud: Option<&XyzCloudConfig>,
     format: CloudFormat,
 ) -> Result<(), CameraOutputError> {
-    extract_synchronized_rgbd(sim, ids, 1, configs[0].origin)?;
+    let size = extract_synchronized_rgbd(sim, ids, 1, configs[0].origin)?
+        .dimensions()
+        .ok_or(CameraOutputError::Protocol)?;
     if configs[0].origin != configs[1].origin
         || configs[0].worker_path != configs[1].worker_path
         || configs[0].frame_id.is_empty()
@@ -220,10 +220,9 @@ fn preflight_cloud(
     // Maximum supported protobuf seconds/ns and sequence envelope, not a
     // fabricated acquisition. All payload lengths are fixed for this mode.
     let time = Duration::new(i64::MAX as u64, 999_999_999);
-    let rgba = vec![0; 64 * 64 * 4];
-    let depth: Vec<_> = (0..64 * 64)
-        .flat_map(|_| f32::INFINITY.to_le_bytes())
-        .collect();
+    let pixels = (size[0] * size[1]) as usize;
+    let rgba = vec![0; pixels * 4];
+    let depth = f32::INFINITY.to_le_bytes().repeat(pixels);
     for (index, config) in configs.into_iter().enumerate() {
         for (key, message) in [
             (&config.image_key, gz_sim_proto::msgs::Image::full_name()),
@@ -249,20 +248,12 @@ fn preflight_cloud(
             .get::<CameraSensor>(entity)
             .ok_or(CameraOutputError::OwnerInvalid)?;
         SensorSchedule::new(sensor.0.update_rate)?;
-        let c = camera_calibrations(&sensor.0, ids[index])?
-            .intrinsics
-            .config();
-        let k = IntrinsicValues {
-            fx: c.fx,
-            fy: c.fy,
-            cx: c.cx,
-            cy: c.cy,
-        };
-        let info = camera_info_packet_at_size(time, &config.frame_id, k, k, 0.0, 0.0, [64, 64])?;
+        let k = intrinsics(sensor, ids[index])?.0;
+        let info = camera_info_packet_at_size(time, &config.frame_id, k, k, 0.0, 0.0, size)?;
         let image = if index == 0 {
-            image_packet_at_size(&rgba, time, &config.frame_id, u64::MAX, [64, 64])?
+            image_packet_at_size(&rgba, time, &config.frame_id, u64::MAX, size)?
         } else {
-            depth_image_packet_at_size(&depth, time, &config.frame_id, u64::MAX, [64, 64])?
+            depth_image_packet_at_size(&depth, time, &config.frame_id, u64::MAX, size)?
         };
         for size in [info.encoded_len(), image.encoded_len()] {
             if size > config.max_message_bytes.get() {
@@ -289,7 +280,6 @@ fn preflight_cloud(
                 entity_by_id(sim.world(), ids[1]).ok_or(CameraOutputError::OwnerInvalid)?,
             )
             .ok_or(CameraOutputError::OwnerInvalid)?;
-        let c = camera_calibrations(&sensor.0, ids[1])?.intrinsics.config();
         let mut packet = cloud_packet(
             format,
             &rgba,
@@ -297,12 +287,7 @@ fn preflight_cloud(
             time,
             &configs[1].frame_id,
             u64::MAX,
-            IntrinsicValues {
-                fx: c.fx,
-                fy: c.fy,
-                cx: c.cx,
-                cy: c.cy,
-            },
+            intrinsics(sensor, ids[1])?,
         )?;
         // Size the maximum envelope, never publish it. Proto3 omits false,
         // whereas an all-finite cloud encodes the true density flag as two bytes.
@@ -324,6 +309,21 @@ struct Bound {
     parent: Entity,
     local: gz_sim_scene::WorldPose,
 }
+/// The calibration and image size of one camera of the pair.
+fn intrinsics(
+    sensor: &CameraSensor,
+    id: u64,
+) -> Result<(IntrinsicValues, [u32; 2]), SnapshotError> {
+    let c = camera_calibrations(&sensor.0, id)?.intrinsics.config();
+    let k = IntrinsicValues {
+        fx: c.fx,
+        fy: c.fy,
+        cx: c.cx,
+        cy: c.cy,
+    };
+    Ok((k, [c.width, c.height]))
+}
+
 fn cloud_packet(
     format: CloudFormat,
     rgba: &[u8],
@@ -331,23 +331,25 @@ fn cloud_packet(
     acquisition: Duration,
     frame_id: &str,
     sequence: u64,
-    intrinsics: IntrinsicValues,
+    (intrinsics, size): (IntrinsicValues, [u32; 2]),
 ) -> Result<gz_sim_proto::msgs::PointCloudPacked, CameraMessageError> {
     match format {
-        CloudFormat::Xyz => crate::xyz_cloud_messages::xyz_cloud_packet(
+        CloudFormat::Xyz => crate::xyz_cloud_messages::xyz_cloud_packet_at_size(
             metres_le,
             acquisition,
             frame_id,
             sequence,
             intrinsics,
+            size,
         ),
-        CloudFormat::XyzRgb => crate::xyz_cloud_messages::xyz_rgb_cloud_packet(
+        CloudFormat::XyzRgb => crate::xyz_cloud_messages::xyz_rgb_cloud_packet_at_size(
             rgba,
             metres_le,
             acquisition,
             frame_id,
             sequence,
             intrinsics,
+            size,
         ),
     }
 }
@@ -731,15 +733,7 @@ impl SynchronizedRgbdOutput {
             .iter()
             .zip(&self.endpoints)
             .map(|(bound, e)| {
-                let c = camera_calibrations(&bound.sensor.0, self.ids[0])?
-                    .intrinsics
-                    .config();
-                let k = IntrinsicValues {
-                    fx: c.fx,
-                    fy: c.fy,
-                    cx: c.cx,
-                    cy: c.cy,
-                };
+                let (k, size) = intrinsics(&bound.sensor, self.ids[0])?;
                 let packet = camera_info_packet_at_size(
                     Duration::new(stamp.seconds, stamp.nanoseconds),
                     &e.frame,
@@ -747,7 +741,7 @@ impl SynchronizedRgbdOutput {
                     k,
                     0.0,
                     0.0,
-                    [64, 64],
+                    size,
                 )?;
                 if packet.encoded_len() > e.limit.get() {
                     return Err(CameraOutputError::PublicationTooLarge {
@@ -862,6 +856,7 @@ impl SynchronizedRgbdOutput {
                             stamp,
                             rgba,
                             metres_le,
+                            ..
                         }) if !snapshot && request_id == a.capture_id && stamp == a.stamp => {
                             a.phase = PairPhase::Publish { rgba, metres_le };
                             self.acquisition = Some(a);
@@ -922,19 +917,14 @@ impl SynchronizedRgbdOutput {
             return Err(CameraOutputError::Protocol);
         }
         let time = Duration::new(stamp.seconds, stamp.nanoseconds);
-        let rgb = image_packet_at_size(
-            rgba,
-            time,
-            &self.endpoints[0].frame,
-            self.sequence,
-            [64, 64],
-        )?;
+        let (k, size) = intrinsics(&self.bound[1].sensor, self.ids[1])?;
+        let rgb = image_packet_at_size(rgba, time, &self.endpoints[0].frame, self.sequence, size)?;
         let depth = depth_image_packet_at_size(
             metres_le,
             time,
             &self.endpoints[1].frame,
             self.sequence,
-            [64, 64],
+            size,
         )?;
         if selected.images {
             for (packet, e) in [&rgb, &depth].into_iter().zip(&self.endpoints) {
@@ -948,9 +938,6 @@ impl SynchronizedRgbdOutput {
         }
         let cloud = if selected.cloud {
             let e = self.cloud.as_ref().ok_or(CameraOutputError::Protocol)?;
-            let c = camera_calibrations(&self.bound[1].sensor.0, self.ids[1])?
-                .intrinsics
-                .config();
             let packet = cloud_packet(
                 e.format,
                 rgba,
@@ -958,12 +945,7 @@ impl SynchronizedRgbdOutput {
                 time,
                 &self.endpoints[1].frame,
                 self.sequence,
-                IntrinsicValues {
-                    fx: c.fx,
-                    fy: c.fy,
-                    cx: c.cx,
-                    cy: c.cy,
-                },
+                (k, size),
             )?;
             if packet.encoded_len() > e.config.max_message_bytes.get() {
                 return Err(CameraOutputError::PublicationTooLarge {
