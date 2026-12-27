@@ -99,7 +99,7 @@ pub(super) fn collider(
 
 /// Build the convex hull of points in meters, which may repeat or lie inside it.
 pub(super) fn hull(points: &[[f64; 3]]) -> Result<ColliderBuilder, PhysicsError> {
-    if points.len() > MAX_VERTICES || points.iter().flatten().any(|v| !v.is_finite()) {
+    if points.len() > MAX_VERTICES || !points.iter().copied().all(super::finite) {
         return Err(invalid(
             "hull points must be finite and within their budget",
         ));

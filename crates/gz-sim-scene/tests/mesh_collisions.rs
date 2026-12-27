@@ -266,8 +266,7 @@ fn load_multifidelity(
     let options = WorldLoadOptions {
         engine: PhysicsEngine::MultiFidelity,
         step: Some(Duration::from_millis(1)),
-        noise_seed: [0; 32],
-        gpu_worker: None,
+        ..Default::default()
     };
     let runtime = WorldRuntimeOptions {
         convex_hulls,

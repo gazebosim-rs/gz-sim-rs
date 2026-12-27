@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Retain the exact SDF part transforms on one native rigid link.
 use super::*;
-use gz_physics::{CollisionPart, CollisionSpec};
+use gz_physics::{CollisionGeometry, CollisionPart, CollisionSpec};
 
 pub(super) fn collider_for_link(
     parts: &[CollisionPart],
@@ -15,19 +15,13 @@ pub(super) fn collider_for_link(
     let mut low = Vector::splat(f64::INFINITY);
     let mut high = Vector::splat(f64::NEG_INFINITY);
     for part in parts {
-        let (shape, position, orientation) = match part {
-            CollisionPart::Primitive(part) => {
-                (collider(part.shape)?, part.position, part.orientation)
-            }
-            CollisionPart::ConvexHull {
-                points,
-                position,
-                orientation,
-            } => (mesh::hull(points)?, *position, *orientation),
-        };
-        let shape = shape.build();
-        let local =
-            Pose::from_parts(Vector::from(position), rotation(orientation)?) * *shape.position();
+        let shape = match &part.geometry {
+            CollisionGeometry::Primitive(shape) => collider(*shape)?,
+            CollisionGeometry::ConvexHull(points) => mesh::hull(points)?,
+        }
+        .build();
+        let local = Pose::from_parts(Vector::from(part.position), rotation(part.orientation)?)
+            * *shape.position();
         let aabb = shape.shape().compute_aabb(&(body_pose * local));
         if !local.translation.is_finite()
             || !aabb.mins.is_finite()
@@ -69,11 +63,7 @@ impl RapierBackend {
         motion: MaterialLinkMotion,
         friction: Option<IsotropicFriction>,
     ) -> Result<BodyId, PhysicsError> {
-        let parts: Vec<_> = parts
-            .iter()
-            .copied()
-            .map(CollisionPart::Primitive)
-            .collect();
+        let parts: Vec<_> = parts.iter().copied().map(CollisionPart::from).collect();
         self.spawn_link_of_parts(&parts, body, rotation, inertia, motion, friction)
     }
 
@@ -271,7 +261,7 @@ mod tests {
         });
         assert!(
             collider_for_link(
-                &parts.map(CollisionPart::Primitive),
+                &parts.map(CollisionPart::from),
                 spec,
                 Rotation::IDENTITY,
                 Vector::ZERO
@@ -285,7 +275,7 @@ mod tests {
         };
         assert!(
             collider_for_link(
-                &[CollisionPart::Primitive(part)],
+                &[CollisionPart::from(part)],
                 spec,
                 Rotation::IDENTITY,
                 Vector::splat(1e155)
