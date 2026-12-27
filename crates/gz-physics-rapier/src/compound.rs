@@ -80,6 +80,45 @@ impl RapierBackend {
         )
     }
 
+    /// Create a free or fixed link as [`Self::spawn_compound_link`] does, whose parts
+    /// each have their own friction. A part without one gets the engine's default.
+    pub fn spawn_mixed_friction_link(
+        &mut self,
+        parts: &[CollisionSpec],
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        friction: &[Option<IsotropicFriction>],
+    ) -> Result<BodyId, PhysicsError> {
+        if parts.is_empty() || parts.len() != friction.len() {
+            return Err(PhysicsError::InvalidValue);
+        }
+        let friction: std::sync::Arc<[f64]> = friction
+            .iter()
+            .map(|mu| {
+                mu.map_or_else(
+                    ColliderBuilder::default_friction,
+                    IsotropicFriction::coefficient,
+                )
+            })
+            .collect();
+        // Code that asks for the friction of the whole link must not find it smoother
+        // than its roughest part.
+        let roughest = friction.iter().copied().fold(0., f64::max);
+        self.spawn_primitive_geometry(
+            body,
+            rotation,
+            Some(inertia),
+            PrimitiveMode::Ordinary,
+            PrimitiveSurface {
+                friction: Some(IsotropicFriction::new(roughest)?),
+                part_friction: Some(friction),
+                ..Default::default()
+            },
+            parts,
+        )
+    }
+
     /// Use a 120 Hz contact spring against fixed bodies and retain the solver’s damping ratio.
     pub fn use_stiff_static_contacts(&mut self) {
         self.world

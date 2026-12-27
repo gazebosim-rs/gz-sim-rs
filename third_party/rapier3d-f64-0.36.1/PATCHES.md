@@ -57,3 +57,9 @@ extra synchronization or heap buffer. The simulator admits only one ideal,
 unactuated, unlimited world-mounted revolute and validates a complete interval;
 this is not a general multibody or contact wrench interface.
 [Implementation and retained Rust controls](../../crates/gz-physics-rapier/src/joints/reaction.rs)
+
+`Collider::set_part_friction` gives each part of a compound shape its own friction.
+The narrow phase looks it up by the manifold's subshape and does not cluster the
+contacts of such a collider. Without it, contacts are generated as before. The
+field is not serialized.
+[Links with mixed friction](../../crates/gz-physics-rapier/src/compound.rs) use it.

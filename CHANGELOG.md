@@ -21,6 +21,10 @@ Added:
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- The collisions of one link may have different `<friction>` on the multifidelity
+  engine, such as frictionless castors on a chassis. It used to be refused, and still is
+  on a link of a `ReducedScalarJoints` or prescribed model. `spawn_mixed_friction_link`
+  makes such a link on the engine.
 
 Changed:
 

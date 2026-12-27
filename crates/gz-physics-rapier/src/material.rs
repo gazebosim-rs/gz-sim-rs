@@ -52,6 +52,8 @@ impl Restitution {
 #[derive(Default)]
 pub(super) struct PrimitiveSurface {
     pub(super) friction: Option<IsotropicFriction>,
+    /// Of each part of a compound.
+    pub(super) part_friction: Option<std::sync::Arc<[f64]>>,
     pub(super) restitution: Option<Restitution>,
 }
 
@@ -60,6 +62,7 @@ impl PrimitiveSurface {
         if let Some(friction) = self.friction {
             friction.apply(shape);
         }
+        shape.set_part_friction(self.part_friction);
         if let Some(restitution) = self.restitution {
             restitution.apply(shape);
         }
@@ -105,6 +108,7 @@ impl RapierBackend {
             PrimitiveSurface {
                 friction,
                 restitution: Some(restitution),
+                ..Default::default()
             },
             &[],
         )
