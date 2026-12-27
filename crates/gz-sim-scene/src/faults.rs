@@ -124,7 +124,6 @@ pub fn set_drive_stalled(
     let entity = entity_by_id(sim.world(), model)
         .filter(|&entity| sim.world().entity(entity).contains::<diff_drive::Drive>())
         .ok_or(FaultError::NoDrive)?;
-    install(sim);
     let mut entity = sim.world_mut().entity_mut(entity);
     if stalled {
         entity.insert(Stalled);
