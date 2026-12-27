@@ -20,6 +20,10 @@ which cannot state it. A hull fills hollows: nothing enters a hollow or slot of 
 mesh. Give such a link several convex collisions instead. Decomposition is refused.
 Contact cost grows with the vertices of a hull, so prefer collision meshes whose hull
 has at most a few hundred.
+Hulls are exact, also of thin plates and rods, except that a mesh whose points times
+its hull's faces exceed 2³⁰ is refused. Two hulls with faces of the same outline, exactly
+stacked, may shift by several millimeters before they rest. Models that are spawned while
+the simulation runs cannot have meshes.
 
 ## Reuse and missing semantics
 

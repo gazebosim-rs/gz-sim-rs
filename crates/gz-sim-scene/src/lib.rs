@@ -487,8 +487,9 @@ pub struct ImuPublication {
     pub topic: String,
 }
 
-/// The document that names a mesh file, the file and the bits of its scale.
-type MeshKey = (String, String, [u64; 3]);
+/// What a mesh's hull depends on: its document, URI, scale, submesh and whether that is
+/// centered, and whether it asks for a decomposition.
+type MeshKey = (String, String, [u64; 3], String, bool, bool);
 
 struct SceneContext<'a> {
     gpu_tool_scene: bool,
@@ -1619,6 +1620,9 @@ fn build_model(
                         mesh.source.uri.clone(),
                         mesh.uri.clone(),
                         mesh.scale.map(f64::to_bits),
+                        mesh.submesh.clone(),
+                        mesh.center_submesh,
+                        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
                     );
                     let points = match context.hull_points.entry(key) {
                         Entry::Occupied(points) => points.get().clone(),
