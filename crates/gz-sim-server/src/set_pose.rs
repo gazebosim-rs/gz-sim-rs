@@ -10,7 +10,7 @@ use gz_sim_proto::{
     prost::Message,
 };
 use gz_sim_scene::{EntityKind, LocalName, ModelState};
-use std::sync::mpsc;
+use std::{collections::BTreeMap, sync::mpsc};
 
 /// A request, and the poses it asks for unless it is malformed.
 type Asked = (ControlRequest, Option<Vec<Pose>>);
@@ -26,22 +26,14 @@ impl PoseRequests {
     }
 
     fn next(&self) -> Result<Option<Asked>, Error> {
-        match self.single.try_recv() {
-            Ok(request) => {
-                let pose = Pose::decode(request.payload.as_slice()).ok();
-                return Ok(Some((request, pose.map(|pose| vec![pose]))));
-            }
-            Err(mpsc::TryRecvError::Disconnected) => return Err(Error::WorldClosed),
-            Err(mpsc::TryRecvError::Empty) => {}
+        if let Some(request) = ControlRequest::next(&self.single)? {
+            let pose = Pose::decode(request.payload.as_slice()).ok();
+            return Ok(Some((request, pose.map(|pose| vec![pose]))));
         }
-        match self.vector.try_recv() {
-            Ok(request) => {
-                let poses = PoseV::decode(request.payload.as_slice()).ok();
-                Ok(Some((request, poses.map(|poses| poses.pose))))
-            }
-            Err(mpsc::TryRecvError::Disconnected) => Err(Error::WorldClosed),
-            Err(mpsc::TryRecvError::Empty) => Ok(None),
-        }
+        Ok(ControlRequest::next(&self.vector)?.map(|request| {
+            let poses = PoseV::decode(request.payload.as_slice()).ok();
+            (request, poses.map(|poses| poses.pose))
+        }))
     }
 }
 
@@ -51,23 +43,30 @@ impl Server {
             let Some((request, poses)) = self.pose_requests.next()? else {
                 break;
             };
-            // As upstream, the poses before one that cannot be set stay set.
-            let set = poses.is_some_and(|poses| poses.iter().all(|pose| self.set_pose(pose)));
+            let set = poses.is_some_and(|poses| self.set_poses(&poses));
             if !set {
                 self.counters.pose_requests_rejected += 1;
             }
-            if self.world_io.reply_boolean(request, set).is_err() {
-                self.counters.response_failures += 1;
-            }
+            crate::removals::respond(&self.world_io, request, set, &mut self.counters);
         }
         Ok(())
     }
 
-    /// Put a model at `pose`, moving as it moves now.
-    fn set_pose(&mut self, pose: &Pose) -> bool {
-        let Some(model) = target(&self.simulation, pose) else {
-            return false;
-        };
+    /// As upstream, the poses before one that cannot be set stay set.
+    fn set_poses(&mut self, poses: &[Pose]) -> bool {
+        if poses.is_empty() {
+            return true;
+        }
+        let models = targets(&self.simulation, poses);
+        self.admit_world_edit().is_ok()
+            && poses
+                .iter()
+                .zip(models)
+                .all(|(pose, model)| model.is_some_and(|model| self.set_pose(model, pose)))
+    }
+
+    /// Put a model at `pose`, moving as it moves now, in a world that admits edits.
+    fn set_pose(&mut self, model: u64, pose: &Pose) -> bool {
         let Ok(now) = gz_sim_scene::model_state(&self.simulation, model) else {
             return false;
         };
@@ -87,30 +86,35 @@ impl Server {
             rotation,
             ..now
         };
-        let set = self.set_model_state(model, state).is_ok();
+        let set = gz_sim_scene::set_model_state(&mut self.simulation, model, state).is_ok();
         self.counters.poses_set += u64::from(set);
         set
     }
 }
 
-/// The model `pose` names: by id if it has one, or else by its name in the world.
-fn target(sim: &Simulation, pose: &Pose) -> Option<u64> {
-    if pose.id != 0 {
-        return Some(pose.id.into());
-    }
+/// The models `poses` name: by id if they have one, or else by name in the world.
+fn targets(sim: &Simulation, poses: &[Pose]) -> Vec<Option<u64>> {
     let world = sim.world();
-    let mut named = world.iter_entities().filter(|entity| {
-        entity.get::<EntityKind>() == Some(&EntityKind::Model)
-            && entity.get::<LocalName>().is_some_and(|n| n.0 == pose.name)
-            && entity.get::<ChildOf>().is_some_and(|parent| {
-                world.get::<EntityKind>(parent.parent()) == Some(&EntityKind::World)
-            })
-    });
-    let model = named.next()?;
-    named
-        .next()
-        .is_none()
-        .then_some(model.get::<EntityId>()?.get())
+    let mut named = BTreeMap::new();
+    if poses.iter().any(|pose| pose.id == 0) {
+        for entity in world.iter_entities() {
+            if entity.get::<EntityKind>() == Some(&EntityKind::Model)
+                && let Some(parent) = entity.get::<ChildOf>()
+                && world.get::<EntityKind>(parent.parent()) == Some(&EntityKind::World)
+                && let Some(name) = entity.get::<LocalName>()
+            {
+                let id = entity.get::<EntityId>().map(|id| id.get());
+                // A name that two models have is no target.
+                let same = named.entry(name.0.as_str());
+                same.and_modify(|id| *id = None).or_insert(id);
+            }
+        }
+    }
+    let target = |pose: &Pose| match pose.id {
+        0 => *named.get(pose.name.as_str())?,
+        id => Some(id.into()),
+    };
+    poses.iter().map(target).collect()
 }
 
 #[cfg(test)]

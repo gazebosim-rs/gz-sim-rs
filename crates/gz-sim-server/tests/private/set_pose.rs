@@ -50,7 +50,7 @@ fn named(name: &str) -> Pose {
 }
 
 fn id(sim: &Simulation, name: &str) -> u64 {
-    target(sim, &named(name)).unwrap()
+    targets(sim, &[named(name)])[0].unwrap()
 }
 
 fn ask(server: &mut Server, service: &str, payload: Vec<u8>) -> bool {
