@@ -179,7 +179,7 @@ pub struct CollisionSpec {
 
 /// The surface of one collision, in its own frame.
 #[derive(Debug, Clone)]
-pub enum CollisionGeometry {
+pub enum PartGeometry {
     Primitive(Shape),
     /// The convex hull of these points.
     ConvexHull(std::sync::Arc<[[f64; 3]]>),
@@ -188,7 +188,7 @@ pub enum CollisionGeometry {
 /// One collision in a link's local frame, as [`CollisionSpec`] with more geometries.
 #[derive(Debug, Clone)]
 pub struct CollisionPart {
-    pub geometry: CollisionGeometry,
+    pub geometry: PartGeometry,
     pub position: [f64; 3],
     pub orientation: [f64; 4],
 }
@@ -196,7 +196,7 @@ pub struct CollisionPart {
 impl From<CollisionSpec> for CollisionPart {
     fn from(spec: CollisionSpec) -> Self {
         Self {
-            geometry: CollisionGeometry::Primitive(spec.shape),
+            geometry: PartGeometry::Primitive(spec.shape),
             position: spec.position,
             orientation: spec.orientation,
         }

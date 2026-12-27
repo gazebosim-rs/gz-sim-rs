@@ -189,7 +189,7 @@ pub use initial::{
 use bevy_ecs::prelude::*;
 use glam::{DQuat, DVec3};
 use gz_physics::{
-    BodyId, BodySpec, CollisionGeometry, CollisionPart, Inertia, MeshBodySpec, PhysicsBackend,
+    BodyId, BodySpec, CollisionPart, Inertia, MeshBodySpec, PartGeometry, PhysicsBackend,
     PhysicsError, PhysicsReset, PlaneSpec, RotationSpec, Shape,
 };
 use gz_physics_multifidelity::{IsotropicFriction, MaterialLinkMotion, MultiFidelityBackend};
@@ -1628,7 +1628,7 @@ fn build_model(
                         }
                     };
                     solids.push(CollisionPart {
-                        geometry: CollisionGeometry::ConvexHull(points),
+                        geometry: PartGeometry::ConvexHull(points),
                         position: local.translation,
                         orientation: local.rotation,
                     });
@@ -1674,7 +1674,7 @@ fn build_model(
                 }
             };
             solids.push(CollisionPart {
-                geometry: CollisionGeometry::Primitive(shape),
+                geometry: PartGeometry::Primitive(shape),
                 position: local.translation,
                 orientation: local.rotation,
             });
@@ -1806,9 +1806,9 @@ fn build_model(
             None => {
                 let spec = BodySpec {
                     shape: match solids[0].geometry {
-                        CollisionGeometry::Primitive(shape) => shape,
+                        PartGeometry::Primitive(shape) => shape,
                         // The parts give a link with a hull its shape.
-                        CollisionGeometry::ConvexHull(_) => Shape::Sphere { radius: 1. },
+                        PartGeometry::ConvexHull(_) => Shape::Sphere { radius: 1. },
                     },
                     position: pose.translation,
                     velocity: velocity.linear_at_com,
@@ -1833,7 +1833,7 @@ fn build_model(
                     }
                     let compound = solids.len() > 1
                         || solids.first().is_some_and(|part| {
-                            matches!(part.geometry, CollisionGeometry::ConvexHull(_))
+                            matches!(part.geometry, PartGeometry::ConvexHull(_))
                                 || !identity(Transform {
                                     translation: part.position,
                                     rotation: part.orientation,
