@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Hardware faults set while a world runs: a sensor that falls silent, repeats
 //! itself or reads wrong, and a drive that stops turning. Each acts from the
-//! next step until it is cleared. `reset_loaded_world` replaces the entities that
+//! next step until it is cleared; a wrong or repeated reading, from the sensor's
+//! next sample. `reset_loaded_world` replaces the entities that
 //! hold faults, which clears them.
 use super::*;
 use gz_sim_core::entity_by_id;
@@ -40,9 +41,35 @@ pub enum FaultError {
 
 #[derive(Clone)]
 enum Reading {
-    /// Ranges and intensities.
-    Lidar(Vec<f64>, Vec<f64>),
+    Lidar {
+        world_pose: WorldPose,
+        ranges: Vec<f64>,
+        intensities: Vec<f64>,
+    },
     Imu(Result<gz_sensors::ImuReading, gz_sensors::InvalidImuInput>),
+}
+
+impl Reading {
+    fn lidar(sample: &LidarSample) -> Self {
+        Self::Lidar {
+            world_pose: sample.world_pose,
+            ranges: sample.ranges.clone(),
+            intensities: sample.intensities.clone(),
+        }
+    }
+
+    fn give_lidar(&self, sample: &mut LidarSample) {
+        if let Self::Lidar {
+            world_pose,
+            ranges,
+            intensities,
+        } = self
+        {
+            sample.world_pose = *world_pose;
+            sample.ranges.clone_from(ranges);
+            sample.intensities.clone_from(intensities);
+        }
+    }
 }
 
 #[derive(Component)]
@@ -50,6 +77,8 @@ struct Faulty {
     fault: SensorFault,
     /// What a frozen sensor repeats.
     held: Option<Reading>,
+    /// What the present sample reads without the fault.
+    sound: Option<Reading>,
 }
 
 /// On a model whose drive wheels hold still.
@@ -87,24 +116,31 @@ pub fn set_sensor_fault(
     if !valid {
         return Err(FaultError::InvalidOffset);
     }
-    let Some(fault) = fault else {
-        sim.world_mut().entity_mut(entity).remove::<Faulty>();
+    if sensor_fault(sim, sensor) == fault {
         return Ok(());
-    };
-    let held = match fault {
-        SensorFault::Freeze => match row.get::<Faulty>() {
-            // Frozen already: what it repeats stays.
-            Some(faulty) if faulty.fault == fault => faulty.held.clone(),
-            _ => row
-                .get::<LidarSample>()
-                .map(|s| Reading::Lidar(s.ranges.clone(), s.intensities.clone()))
-                .or_else(|| row.get::<ImuSample>().map(|s| Reading::Imu(s.reading))),
-        },
-        _ => None,
-    };
-    install(sim);
-    let mut entity = sim.world_mut().entity_mut(entity);
-    entity.insert(Faulty { fault, held });
+    }
+    if fault.is_some() {
+        install(sim);
+    }
+    let mut row = sim.world_mut().entity_mut(entity);
+    // The sample the old fault spoilt reads as it should again.
+    if let Some(sound) = row.take::<Faulty>().and_then(|faulty| faulty.sound) {
+        if let Some(mut sample) = row.get_mut::<LidarSample>() {
+            sound.give_lidar(&mut sample);
+        }
+        if let (Reading::Imu(reading), Some(mut sample)) = (&sound, row.get_mut::<ImuSample>()) {
+            sample.reading = *reading;
+        }
+    }
+    if let Some(fault) = fault {
+        let present = || {
+            let lidar = row.get::<LidarSample>().map(Reading::lidar);
+            lidar.or_else(|| row.get::<ImuSample>().map(|s| Reading::Imu(s.reading)))
+        };
+        let held = (fault == SensorFault::Freeze).then(present).flatten();
+        let sound = None;
+        row.insert(Faulty { fault, held, sound });
+    }
     Ok(())
 }
 
@@ -124,7 +160,6 @@ pub fn set_drive_stalled(
     let entity = entity_by_id(sim.world(), model)
         .filter(|&entity| sim.world().entity(entity).contains::<diff_drive::Drive>())
         .ok_or(FaultError::NoDrive)?;
-    install(sim);
     let mut entity = sim.world_mut().entity_mut(entity);
     if stalled {
         entity.insert(Stalled);
@@ -145,8 +180,8 @@ fn install(sim: &mut Simulation) {
         return;
     }
     sim.world_mut().insert_resource(Installed);
-    // After every sensor has sampled.
-    sim.add_systems(Phase::Publish, spoil);
+    let sampled = spoil.after(lidar::sample).after(sample_imus);
+    sim.add_systems(Phase::PostStep, sampled);
 }
 
 type Sensors<'w, 's> = Query<
@@ -165,7 +200,7 @@ fn spoil(time: Res<UpdateInfo>, mut sensors: Sensors, mut commands: Commands) {
         return;
     }
     for (entity, mut faulty, lidar, imu) in &mut sensors {
-        let Faulty { fault, held } = &mut *faulty;
+        let Faulty { fault, held, sound } = &mut *faulty;
         if *fault == SensorFault::Drop {
             let mut entity = commands.entity(entity);
             entity.remove::<(LidarSample, ImuSample)>();
@@ -173,6 +208,7 @@ fn spoil(time: Res<UpdateInfo>, mut sensors: Sensors, mut commands: Commands) {
         }
         // A sample stays until the next one, and is spoilt once.
         if let Some((mut sample, publication)) = lidar.filter(|l| l.0.time == time.sim_time) {
+            let read = Reading::lidar(&sample);
             match *fault {
                 SensorFault::LidarOffset(offset) => {
                     let config = &publication.config;
@@ -180,19 +216,14 @@ fn spoil(time: Res<UpdateInfo>, mut sensors: Sensors, mut commands: Commands) {
                         *range = (*range + offset).clamp(config.range_min, config.range_max);
                     }
                 }
-                _ => match held {
-                    Some(Reading::Lidar(ranges, intensities)) => {
-                        sample.ranges.clone_from(ranges);
-                        sample.intensities.clone_from(intensities);
-                    }
-                    _ => {
-                        let (ranges, intensities) = (&sample.ranges, &sample.intensities);
-                        *held = Some(Reading::Lidar(ranges.clone(), intensities.clone()));
-                    }
-                },
+                _ => held
+                    .get_or_insert_with(|| read.clone())
+                    .give_lidar(&mut sample),
             }
+            *sound = Some(read);
         }
         if let Some(mut sample) = imu.filter(|sample| sample.time == time.sim_time) {
+            *sound = Some(Reading::Imu(sample.reading));
             match *fault {
                 SensorFault::ImuOffset {
                     angular_velocity,
