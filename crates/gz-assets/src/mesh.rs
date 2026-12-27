@@ -119,7 +119,7 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
 /// Decode a default (otherwise first) glTF scene or an admitted STL/OBJ surface.
 /// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up.
 /// All formats apply the positive finite SDF scale once before the rigid pose.
-/// An OBJ may have materials and triangles that are lines, which are left out.
+/// Materials of an OBJ, and its triangles with two equal corners, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
 /// A mesh that asks for another surface than its own is refused.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
