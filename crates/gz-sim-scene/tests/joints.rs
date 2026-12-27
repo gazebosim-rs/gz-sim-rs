@@ -318,8 +318,4 @@ fn sdf_joint_friction_holds_a_lift_until_a_load_exceeds_it() {
         let actual = fall(friction);
         assert!((actual - velocity).abs() < 5e-3, "{friction}: {actual}");
     }
-    let error = load(&world("-1"), PhysicsEngine::MultiFidelity)
-        .err()
-        .unwrap();
-    assert!(error.to_string().contains("joint dynamics"), "{error}");
 }

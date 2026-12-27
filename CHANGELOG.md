@@ -25,8 +25,9 @@ Added:
   joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
   joint of a kind other than revolute and fixed. It used to be refused.
   A joint that friction holds against a load still creeps, by a few mm/s where the
-  solver stops short of converging; `<additional_pgs_iterations>` of the
-  `SwitchableArticulation` system reduces that. `set_robot_joint_friction` sets
+  solver stops short of converging; on a robot mounted to the
+  world, `<additional_pgs_iterations>` of its `SwitchableArticulation` system
+  reduces that. `set_robot_joint_friction` sets
   friction on the engine.
 
 Changed:

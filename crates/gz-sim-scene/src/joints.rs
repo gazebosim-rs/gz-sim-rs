@@ -418,25 +418,25 @@ fn validate_axis(
     )?;
     let dynamics = &axis.dynamics;
     require(
-        (dynamics.friction == 0.0
-            || allow_spring
-                && matches!(
-                    kind,
-                    sdformat::JointKind::Revolute | sdformat::JointKind::Prismatic
-                )
-                && dynamics.friction > 0.0)
-            && if allow_spring {
-                dynamics.damping.is_finite()
-                    && dynamics.damping >= 0.
-                    && dynamics.spring_stiffness.is_finite()
-                    && dynamics.spring_stiffness >= 0.
-                    && dynamics.spring_reference.is_finite()
-                    && (dynamics.spring_stiffness > 0. || dynamics.spring_reference == 0.)
-            } else {
-                dynamics.damping == 0.
-                    && dynamics.spring_reference == 0.
-                    && dynamics.spring_stiffness == 0.
-            },
+        if allow_spring {
+            (dynamics.friction == 0.
+                || dynamics.friction > 0.
+                    && matches!(
+                        kind,
+                        sdformat::JointKind::Revolute | sdformat::JointKind::Prismatic
+                    ))
+                && dynamics.damping.is_finite()
+                && dynamics.damping >= 0.
+                && dynamics.spring_stiffness.is_finite()
+                && dynamics.spring_stiffness >= 0.
+                && dynamics.spring_reference.is_finite()
+                && (dynamics.spring_stiffness > 0. || dynamics.spring_reference == 0.)
+        } else {
+            dynamics.friction == 0.
+                && dynamics.damping == 0.
+                && dynamics.spring_reference == 0.
+                && dynamics.spring_stiffness == 0.
+        },
         name,
         "joint dynamics",
     )?;

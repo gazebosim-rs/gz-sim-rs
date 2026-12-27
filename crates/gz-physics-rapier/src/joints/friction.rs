@@ -15,10 +15,8 @@ impl Construction {
             return None;
         }
         let axis = self.motor_axis();
-        let row = GenericJointBuilder::new(JointAxesMask::empty())
-            .local_frame1(self.frame1)
-            .local_frame2(self.frame2)
-            .contacts_enabled(false)
+        let row = self
+            .free_row()
             .motor_model(axis, MotorModel::AccelerationBased)
             // As for a servo, a zero gain makes the row rigid within its force.
             .motor_velocity(axis, 0., 0.)
@@ -41,33 +39,26 @@ impl RapierBackend {
         if !friction.is_finite() || friction < 0. {
             return Err(PhysicsError::InvalidValue);
         }
-        let joint = self
-            .joints
-            .records
-            .get_mut(&id)
-            .ok_or(PhysicsError::MissingJoint)?;
-        if !joint.initial.robot
-            || !matches!(joint.handle, Handle::Impulse(_))
-            || joint.initial.exact_lock
+        let joint = self.joints.records.get(&id);
+        let mut initial = joint.ok_or(PhysicsError::MissingJoint)?.initial;
+        if !initial.robot
+            || !matches!(initial.solver, Solver::Impulse)
+            || initial.exact_lock
             || !matches!(
-                joint.initial.motion,
+                initial.motion,
                 JointMotion::Angular | JointMotion::Prismatic
             )
         {
             return Err(PhysicsError::InvalidJoint);
         }
-        if let Some(row) = joint.friction.take() {
-            self.world.remove_impulse_joint(row);
+        initial.friction = friction;
+        let (parent, child) = self.joint_bodies(initial);
+        let row = initial.insert_friction(&mut self.world, parent, child);
+        let joint = self.joints.records.get_mut(&id).expect("checked joint");
+        joint.initial = initial;
+        if let Some(old) = std::mem::replace(&mut joint.friction, row) {
+            self.world.remove_impulse_joint(old);
         }
-        joint.initial.friction = friction;
-        let parent = joint.initial.parent.map_or_else(
-            || self.joints.anchor.expect("world joint anchor"),
-            |parent| self.bodies[&parent].0,
-        );
-        let child = self.bodies[&joint.initial.child].0;
-        joint.friction = joint
-            .initial
-            .insert_friction(&mut self.world, parent, child);
         Ok(())
     }
 }
