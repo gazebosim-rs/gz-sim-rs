@@ -26,6 +26,11 @@ Added:
   loads and touches nothing (part of FW6). Rays pass through it too, and it has no
   `CollisionGeometry`. Still refused: other masks, any mask in a world with contact
   sensors or on the TPE engine, and a dynamic link without another collision.
+- `CollisionGeometry` holds the shape each collision declares, on collision
+  entities, runtime clones included; reset restores it.
+- Occupancy map export (FW15): `gz-sim-rs WORLD --export-map DIRECTORY` and
+  `occupancy_map` cut a world's fixed collisions at a height into the PGM and YAML
+  that ROS map servers read. See [OCCUPANCY_MAP.md](docs/OCCUPANCY_MAP.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

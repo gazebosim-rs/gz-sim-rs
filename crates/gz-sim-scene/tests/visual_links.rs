@@ -4,8 +4,9 @@
 
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    BodyHandle, LidarSample, LoadError, Name, PhysicsEngine, WorldPose, load_world_with_sdf_step,
-    remove_model, reset_loaded_world,
+    BodyHandle, LidarSample, LoadError, MapSlice, Name, PhysicsEngine, WorldEditError, WorldPose,
+    load_world_with_sdf_step, model_state, occupancy_map, remove_model, reset_loaded_world,
+    set_model_state,
 };
 use sdformat::NoResources;
 
@@ -128,4 +129,83 @@ fn a_collision_with_any_mask_bits_is_still_refused() {
             assert!(refused, "{engine:?} {masks}: {error:?}");
         }
     }
+}
+
+const NO_MASK: &str = "<surface><contact><collide_bitmask>0</collide_bitmask></contact></surface>";
+
+/// A static model that shows a box and collides with nothing.
+fn only_a_ghost(name: &str) -> String {
+    let shape = "<geometry><box><size>1 1 1</size></box></geometry>";
+    format!(
+        "<model name='{name}'><static>true</static><pose>5 0 1 0 0 0</pose><link name='link'>\
+         <collision name='c'>{shape}{NO_MASK}</collision><visual name='v'>{shape}</visual>\
+         </link></model>"
+    )
+}
+
+#[test]
+fn a_link_of_only_such_collisions_has_no_body_and_admits_no_edits() {
+    for engine in ENGINES {
+        let mut sim = load(&only_a_ghost("ghost"), engine).unwrap();
+        for _ in 0..2 {
+            let link = id(&mut sim, "default::ghost::link").unwrap();
+            let link = entity_by_id(sim.world(), link).unwrap();
+            assert!(sim.world().get::<BodyHandle>(link).is_none());
+            let ghost = id(&mut sim, "default::ghost").unwrap();
+            let refused = |error| matches!(error, Some(WorldEditError::UnsupportedModel));
+            assert!(refused(model_state(&sim, ghost).err()), "{engine:?}");
+            let ball = id(&mut sim, "default::ball").unwrap();
+            if let Ok(state) = model_state(&sim, ball) {
+                assert!(refused(set_model_state(&mut sim, ghost, state).err()));
+            }
+            remove_model(&mut sim, ghost).unwrap();
+            assert!(id(&mut sim, "default::ghost::link::c").is_none());
+            reset_loaded_world(&mut sim, |_| ()).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_map_shows_only_what_can_be_touched() {
+    // One link with a post, and a wide shape around it that nothing meets.
+    let post = |shape: &str| {
+        format!(
+            "<model name='post'><static>true</static><pose>5 5 0 0 0 0</pose><link name='link'>\
+             <collision name='post'><geometry><box><size>1 1 2</size></box></geometry></collision>\
+             <collision name='wide'><geometry>{shape}</geometry>{NO_MASK}</collision></link></model>"
+        )
+    };
+    let slice = MapSlice {
+        height: 0.5,
+        half_thickness: 0.1,
+        resolution: 0.5,
+        padding: 0.5,
+    };
+    for engine in ENGINES {
+        for shape in [
+            "<box><size>3 3 2</size></box>",
+            "<mesh><uri>file:///missing.obj</uri></mesh>",
+            "<ellipsoid><radii>2 2 2</radii></ellipsoid>",
+        ] {
+            let mut sim = load(&post(shape), engine).unwrap();
+            for _ in 0..2 {
+                let map = occupancy_map(&sim, &slice).unwrap();
+                assert_eq!((map.width, map.height), (4, 4), "{engine:?} {shape}");
+                reset_loaded_world(&mut sim, |_| ()).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn a_world_with_contact_sensors_refuses_every_mask() {
+    let sensed = "<model name='pad'><static>true</static><pose>9 0 0.5 0 0 0</pose>\
+        <link name='link'><collision name='c'><geometry><box><size>1 1 1</size></box></geometry>\
+        </collision><sensor name='touch' type='contact'><topic>/touch</topic>\
+        <contact><collision>c</collision></contact></sensor></link></model>";
+    let engine = PhysicsEngine::Rapier;
+    load(sensed, engine).unwrap();
+    let error = load(&format!("{sensed}{}", only_a_ghost("ghost")), engine).err();
+    let refused = matches!(error, Some(LoadError::Unsupported { .. }));
+    assert!(refused, "{error:?}");
 }
