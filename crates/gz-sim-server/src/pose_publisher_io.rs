@@ -190,10 +190,13 @@ impl PosePublisherDeclarations {
         let Some(entry) = self.entries.get(&job.id) else {
             return Ok(false);
         };
-        if !Weak::ptr_eq(&entry.lease, &job.lease) || job.lease.strong_count() == 0 {
+        if !Weak::ptr_eq(&entry.lease, &job.lease) {
             return Ok(false);
         }
         for message in job.messages {
+            if job.lease.strong_count() == 0 {
+                return Ok(false);
+            }
             entry
                 .publisher
                 .put(message)

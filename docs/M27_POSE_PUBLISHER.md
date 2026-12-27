@@ -81,10 +81,9 @@ no partial vector or previous valid frame is substituted.
 
 ## Explicit limits and evidence
 
-Nested models, nested/visual/collision/sensor pose publication, static publisher
-or static frequency, individual-Pose mode, duplicate or unknown options,
-unsupported XML, multiple configured publishers and runtime plugin spawning are
-refused. Existing visual, collision and sensor entities may remain in the world;
+Nested models, nested/visual/collision/sensor pose publication, duplicate or
+unknown options, unsupported XML, several publishers on one model and runtime
+plugin spawning are refused. Existing visual, collision and sensor entities may remain in the world;
 they simply do not add records to this publisher. This adds no transform graph,
 transport protocol, dynamic plugin host, viewer behavior or physics capability.
 

@@ -871,8 +871,10 @@ fn a_publisher_without_vectors_sends_each_pose_on_its_own_on_both_engines() {
         }
         let one = |subscriber| {
             let pose: Pose = receive(subscriber);
-            assert_eq!(pose.header.as_ref().unwrap().data.len(), 2);
-            (pose.name.clone(), pose.position.unwrap())
+            let header = pose.header.unwrap();
+            assert_eq!(header.data.len(), 2);
+            assert_eq!(header.stamp.unwrap().nsec, 5_000_000);
+            (pose.name, pose.position.unwrap())
         };
         let (name, position) = one(&fixed);
         assert_eq!((name.as_str(), position.x, position.z), ("dock", 2.0, 0.5));
@@ -885,6 +887,20 @@ fn a_publisher_without_vectors_sends_each_pose_on_its_own_on_both_engines() {
         );
         assert!(moving.try_recv().unwrap().is_none());
         assert_eq!(server.counters().pose_publications_queued, 3);
+
+        // A reset keeps the endpoints and starts their clock again.
+        assert!(server.apply_local_control(WorldControl {
+            reset: Some(WorldReset {
+                all: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+        for _ in 0..6 {
+            server.update().unwrap();
+        }
+        let names = [one(&fixed).0, one(&rig).0, one(&rig).0];
+        assert_eq!(names, ["dock", "rig", "rig::body"]);
         assert_eq!(server.counters().invalid_pose_publication_samples, 0);
     }
 }

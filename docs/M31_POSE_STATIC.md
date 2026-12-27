@@ -72,7 +72,6 @@ that authoring Source alone has executed them.
 Pinned reference: Sim `71c60db31fddd5c98d2aa689e9a2cccb3548a0a3`,
 `src/systems/pose_publisher/PosePublisher.cc` SHA-256
 `e70f34969f0fa128da64e60803423d83327ab7a6e9ca9d1f6caf6761582e705b`.
-Nested models, sensor/visual/collision poses, individual Pose messages, multiple
-publishers, dynamic system plugins, native hash order and performance parity
+Nested models, sensor/visual/collision poses, dynamic system plugins, native hash order and performance parity
 remain outside this bounded feature. This is a Source feature increment, with
 no new installer/browser proof or change to the accepted M29 installed preview.
