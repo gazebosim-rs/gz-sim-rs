@@ -1236,6 +1236,10 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
         self.assertEqual(self.policy_calls,[(reuse.RECOVERY_PRODUCER_SHA,self.candidate)]*2)
         self.assertTrue(any('/attempts/2/jobs?' in path for path in self.paths))
 
+    def test_recovery_run_is_active_while_a_sibling_job_waits_for_a_runner(self):
+        self.current['status'] = 'queued'
+        self.assertEqual(self.authenticate()['run_id'], 10)
+
     def test_recovery_refuses_foreign_callers_partial_inputs_and_renewed_time(self):
         for key,value in [('GITHUB_EVENT_NAME','push'),('GITHUB_REF','refs/heads/main'),
                 ('GZ_CI_PRIOR_RUN_ATTEMPT',''),('GZ_CI_PRIOR_RUN_ID','20'),

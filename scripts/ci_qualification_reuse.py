@@ -47,7 +47,7 @@ ARTIFACTS = tuple(ROLE_ARTIFACTS.values())
 INPUT_ROLES = CHECKS[:9]
 COMPANION_INPUT_ROLES = CHECKS[9:13]
 
-# GitHub calls a run queued while any of its jobs waits for a runner, also when
+# GitHub can call a run queued while one of its jobs waits for a runner, though
 # others already run.
 ACTIVE_RUN = ('in_progress', 'queued')
 
