@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! A cup on a slide takes hold of the box it touches, lifts its weight and lets go.
+//! Links are welded together while a world runs, as a gripper takes hold of a box.
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    Name, PhysicsEngine, WeldError, WorldPose, links_welded, load_world_with_sdf_step,
-    release_weld, set_joint_force, touching_links, weld_links,
+    ArticulationTier, Name, PhysicsEngine, Velocity, WeldError, WorldPose, attach_payload,
+    links_welded, load_world_with_sdf_step, model_fidelity, queue_link_world_velocity,
+    release_weld, set_joint_force, set_model_fidelity, touching_links, weld_links,
 };
 use sdformat::NoResources;
 
@@ -83,4 +84,74 @@ fn a_cup_lifts_the_weight_of_the_box_it_touches_and_lets_go() {
         weld_links(&mut sim, slide, held),
         Err(WeldError::NotLink(_))
     ));
+}
+
+#[test]
+fn a_robot_stays_dynamic_while_it_holds_a_box_and_can_park_after() {
+    let arm = include_str!("../../../examples/local_manipulation_arm.sdf");
+    let engine = PhysicsEngine::MultiFidelity;
+    let mut sim =
+        load_world_with_sdf_step(arm, "arm.sdf", "default", &NoResources, engine).unwrap();
+    let [arm, palm, held] =
+        ["arm", "arm::palm", "parcel::box"].map(|name| id(&sim, &format!("default::{name}")));
+    sim.step_exact(100).unwrap();
+    let before = model_fidelity(&sim, arm).unwrap();
+    weld_links(&mut sim, palm, held).unwrap();
+    sim.step_exact(1).unwrap();
+    assert_eq!(model_fidelity(&sim, arm).unwrap(), before);
+    let parked = set_model_fidelity(&mut sim, arm, ArticulationTier::Prescribed);
+    let refused = parked.unwrap_err().to_string();
+    assert!(refused.contains("external or duplicate joint"), "{refused}");
+    release_weld(&mut sim, palm, held).unwrap();
+    assert_eq!(model_fidelity(&sim, arm).unwrap(), before);
+}
+
+#[test]
+fn a_weld_waits_for_queued_input_and_refuses_a_carried_link() {
+    let body = |name: &str, x: f64| {
+        format!(
+            "<model name='{name}'><pose>{x} 0 0 0 0 0</pose><link name='link'><inertial>\
+             <mass>1</mass></inertial><collision name='c'><geometry><sphere><radius>0.1</radius>\
+             </sphere></geometry></collision><visual name='v'><geometry><sphere><radius>0.1\
+             </radius></sphere></geometry></visual></link></model>"
+        )
+    };
+    // The fixed joint in the air has a solver of its own, which must not pass over welds.
+    let world = format!(
+        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>{}{}{}\
+         <model name='pair'><pose>0 5 0 0 0 0</pose>\
+         <link name='a'><collision name='c'><geometry><sphere><radius>0.1</radius></sphere>\
+         </geometry></collision></link><link name='b'><pose>0.5 0 0 0 0 0</pose>\
+         <collision name='c'><geometry><sphere><radius>0.1</radius></sphere></geometry>\
+         </collision></link><joint name='j' type='fixed'><parent>a</parent><child>b</child>\
+         </joint></model></world></sdf>",
+        body("a", 0.),
+        body("b", 1.),
+        body("c", 2.),
+    );
+    let engine = PhysicsEngine::MultiFidelity;
+    let mut sim =
+        load_world_with_sdf_step(&world, "pair.sdf", "default", &NoResources, engine).unwrap();
+    let [a, b, c] = ["a", "b", "c"].map(|name| id(&sim, &format!("default::{name}::link")));
+    let speed = |sim: &Simulation, link| {
+        let entity = entity_by_id(sim.world(), link).unwrap();
+        sim.world().get::<Velocity>(entity).unwrap().linear[0]
+    };
+    queue_link_world_velocity(&mut sim, a, [1., 0., 0.], [0.; 3]).unwrap();
+    for (parent, child) in [(a, b), (b, a)] {
+        let refused = weld_links(&mut sim, parent, child);
+        assert!(matches!(refused, Err(WeldError::PendingInput)));
+    }
+    sim.step_exact(1).unwrap();
+    assert_eq!([a, b].map(|link| speed(&sim, link)), [1., 0.]);
+    weld_links(&mut sim, a, b).unwrap();
+    sim.step_exact(10).unwrap();
+    for link in [a, b] {
+        assert!((speed(&sim, link) - 0.5).abs() < 1e-6);
+    }
+
+    let payload = id(&sim, "default::c");
+    attach_payload(&mut sim, a, payload, None).unwrap();
+    let refused = weld_links(&mut sim, b, c);
+    assert!(matches!(refused, Err(WeldError::Carried)));
 }

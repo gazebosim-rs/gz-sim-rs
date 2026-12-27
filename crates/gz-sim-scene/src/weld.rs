@@ -15,6 +15,10 @@ pub enum WeldError {
     AlreadyWelded,
     #[error("the links are not welded")]
     NotWelded,
+    #[error("a link has a queued velocity or wrench that only a free link can take")]
+    PendingInput,
+    #[error("a link belongs to a payload that another link carries")]
+    Carried,
     #[error("welds need the multi-fidelity engine")]
     Engine,
     #[error(transparent)]
@@ -53,6 +57,17 @@ pub fn weld_links(
         return Err(WeldError::AlreadyWelded);
     }
     let [parent, child] = [body(world, parent_link)?, body(world, child_link)?];
+    for link in [parent_link, child_link] {
+        let entity = entity_by_id(world, link).expect("a link");
+        if inputs::input_pending(world, entity) {
+            return Err(WeldError::PendingInput);
+        }
+        let model = world.get::<ChildOf>(entity).map(|link| link.parent());
+        let model = model.and_then(|model| world.get::<EntityId>(model));
+        if model.is_some_and(|model| payload_carrier(sim, model.get()).is_some()) {
+            return Err(WeldError::Carried);
+        }
+    }
     let mut backend = sim.world_mut().resource_mut::<PhysicsBackend>();
     let local = backend.downcast_mut::<MultiFidelityBackend>();
     local.ok_or(WeldError::Engine)?.weld(parent, child)?;
