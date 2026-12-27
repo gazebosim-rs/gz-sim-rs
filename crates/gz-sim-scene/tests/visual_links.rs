@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Links of static models that only show something, such as a floor marking.
+//! Static links that only show something, and collisions that touch nothing.
 
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    BodyHandle, LoadError, Name, PhysicsEngine, WorldPose, load_world_with_sdf_step, remove_model,
-    reset_loaded_world,
+    BodyHandle, LidarSample, LoadError, Name, PhysicsEngine, WorldPose, load_world_with_sdf_step,
+    remove_model, reset_loaded_world,
 };
 use sdformat::NoResources;
 
@@ -79,6 +79,53 @@ fn a_link_that_needs_a_body_still_needs_a_collision() {
                 matches!(error, Some(LoadError::Unsupported { .. })),
                 "{engine:?} {models}: {error:?}"
             );
+        }
+    }
+}
+
+/// A collision 1 m up with these masks, on a slab whose top is at 0.2 m.
+fn ghost(masks: &str) -> String {
+    format!(
+        "<model name='dock'><static>true</static><pose>0 0 0.1 0 0 0</pose><link name='link'>\
+         <collision name='ghost'><pose>0 0 0.9 0 0 0</pose><laser_retro>5</laser_retro><geometry>\
+         <box><size>4 4 0.04</size></box></geometry><surface><contact>{masks}</contact></surface>\
+         </collision><collision name='slab'><laser_retro>7</laser_retro><geometry><box>\
+         <size>4 4 0.2</size></box></geometry></collision></link></model>\
+         <model name='scanner'><static>true</static><pose>1.5 0 1.5 0 1.5707963267948966 0</pose>\
+         <link name='link'><sensor name='lidar' type='lidar'><update_rate>10</update_rate>\
+         <topic>/scan</topic><lidar><scan><horizontal><samples>2</samples><resolution>1</resolution>\
+         <min_angle>0</min_angle><max_angle>0.1</max_angle></horizontal></scan><range><min>0.05</min>\
+         <max>10</max></range></lidar></sensor><collision name='c'><geometry><box>\
+         <size>0.02 0.02 0.02</size></box></geometry></collision></link></model>"
+    )
+}
+
+#[test]
+fn a_collision_without_mask_bits_touches_nothing() {
+    for engine in ENGINES {
+        let mut sim = load(&ghost("<collide_bitmask>0x00</collide_bitmask>"), engine).unwrap();
+        let lidar = id(&mut sim, "default::scanner::link::lidar").unwrap();
+        let lidar = entity_by_id(sim.world(), lidar).unwrap();
+        sim.step_exact(3000).unwrap();
+        // The ball and the scanner's ray both pass the ghost and meet the slab.
+        let ball = height(&mut sim, "default::ball::link");
+        assert!((ball - 0.7).abs() < 0.02, "{engine:?}: {ball}");
+        let scan = sim.world().get::<LidarSample>(lidar).unwrap();
+        assert!((scan.ranges[0] - 1.3).abs() < 1e-6, "{engine:?}: {scan:?}");
+        assert_eq!(scan.intensities, [7.0, 7.0], "{engine:?}");
+    }
+}
+
+#[test]
+fn a_collision_with_any_mask_bits_is_still_refused() {
+    for masks in [
+        "<collide_bitmask>0x01</collide_bitmask>",
+        "<collide_bitmask>0x00</collide_bitmask><category_bitmask>0x01</category_bitmask>",
+    ] {
+        for engine in ENGINES {
+            let error = load(&ghost(masks), engine).err();
+            let refused = matches!(error, Some(LoadError::Unsupported { .. }));
+            assert!(refused, "{engine:?} {masks}: {error:?}");
         }
     }
 }

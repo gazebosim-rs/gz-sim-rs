@@ -22,6 +22,9 @@ Added:
 - A static model's link may have no collisions, such as a floor marking (part of
   FW6). It shows, and nothing can touch it. One with a sensor or in a model with
   joints is still refused.
+- A collision whose `<collide_bitmask>` is 0, with no `<category_bitmask>` bits,
+  loads and touches nothing (part of FW6). Rays pass through it too. Other masks are
+  still refused.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
