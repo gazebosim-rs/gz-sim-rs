@@ -123,6 +123,8 @@ struct Construction {
     friction: f64,
     /// Of the free coordinate, in m/s or rad/s.
     speed_limit: Option<f64>,
+    /// Of the efforts and motors on the free coordinate, in N or N·m.
+    effort_limit: f64,
     additional_pgs_iterations: u8,
     mounted_guide_hz: Option<f64>,
     pad_stiffness_n_m: Option<f64>,
@@ -131,7 +133,7 @@ impl Construction {
     fn admits_effort(self, effort: f64) -> bool {
         let limit = match self.motion {
             JointMotion::Screw { effort_limit, .. } => effort_limit,
-            _ => f64::INFINITY,
+            _ => self.effort_limit,
         };
         effort.is_finite() && effort.abs() <= limit
     }
@@ -887,6 +889,7 @@ impl RapierBackend {
             spring: None,
             friction: 0.,
             speed_limit: None,
+            effort_limit: f64::INFINITY,
             additional_pgs_iterations: 0,
             mounted_guide_hz: None,
             pad_stiffness_n_m: None,

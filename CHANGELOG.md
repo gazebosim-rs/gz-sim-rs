@@ -101,6 +101,9 @@ Added:
   differ and touch with flat faces turns too little, or not at all, unless friction is
   resolved per point (`--rapier-per-point-friction`); spheres and braking are exact to 1%.
   makes such a link on the engine. A `ContactMaterial` that names one is refused.
+- A revolute or prismatic joint in such a model may have a finite `<effort>` without a
+  controller. Efforts and motors beyond it are refused, as they are on a screw joint.
+  `set_robot_joint_effort_limit` sets one on the engine.
 
 Changed:
 

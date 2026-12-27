@@ -444,3 +444,17 @@ fn a_model_with_force_pids_refuses_the_prescribed_tier() {
     ));
     sim.step_exact(10).unwrap();
 }
+
+#[test]
+fn an_effort_limit_bounds_only_joints_without_a_controller() {
+    let limited = SLIDER.replace("</limit>", "<effort>30</effort></limit>");
+    let gains = "<p_gain>5000</p_gain><i_gain>0</i_gain><d_gain>200</d_gain>";
+    let mut sim = load(&stand(&limited, &pid("front_joint", gains)));
+    let [front, rear] =
+        ["front", "rear"].map(|name| named(&mut sim, &format!("default::stand::{name}_joint")));
+    assert!(queue_joint_effort(&mut sim, rear, 31.).is_err());
+    queue_joint_effort(&mut sim, rear, 30.).unwrap();
+    // The controller clamps its own effort and leaves room for other loads.
+    queue_joint_effort(&mut sim, front, 31.).unwrap();
+    sim.step_exact(1).unwrap();
+}

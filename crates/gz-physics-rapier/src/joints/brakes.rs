@@ -81,26 +81,29 @@ impl RapierBackend {
         self.replace_brakes(id, |joint| joint.speed_limit = limit)
     }
 
+    /// Limit the magnitude of what efforts and motors may apply to a revolute (N·m) or
+    /// prismatic (N) robot joint, before the first step. More is refused. Springs,
+    /// friction, stops and the speed limit are not efforts.
+    pub fn set_robot_joint_effort_limit(
+        &mut self,
+        id: JointId,
+        limit: f64,
+    ) -> Result<(), PhysicsError> {
+        if limit.is_nan() || limit < 0. {
+            return Err(PhysicsError::InvalidValue);
+        }
+        self.robot_axis(id)?;
+        let joint = self.joints.records.get_mut(&id).expect("checked joint");
+        joint.initial.effort_limit = limit;
+        Ok(())
+    }
+
     fn replace_brakes(
         &mut self,
         id: JointId,
         edit: impl FnOnce(&mut Construction),
     ) -> Result<(), PhysicsError> {
-        if !self.joints.construction_open() {
-            return Err(PhysicsError::JointConstructionClosed);
-        }
-        let joint = self.joints.records.get(&id);
-        let mut initial = joint.ok_or(PhysicsError::MissingJoint)?.initial;
-        if !initial.robot
-            || !matches!(initial.solver, Solver::Impulse)
-            || initial.exact_lock
-            || !matches!(
-                initial.motion,
-                JointMotion::Angular | JointMotion::Prismatic
-            )
-        {
-            return Err(PhysicsError::InvalidJoint);
-        }
+        let mut initial = self.robot_axis(id)?;
         edit(&mut initial);
         let (parent, child) = self.joint_bodies(initial);
         let joint = self.joints.records.get_mut(&id).expect("checked joint");
@@ -113,5 +116,25 @@ impl RapierBackend {
         joint.initial = initial;
         self.world.bodies[child].set_additional_pgs_iterations(initial.extra_iterations());
         Ok(())
+    }
+
+    /// A robot joint with one free coordinate, while its construction is open.
+    fn robot_axis(&self, id: JointId) -> Result<Construction, PhysicsError> {
+        if !self.joints.construction_open() {
+            return Err(PhysicsError::JointConstructionClosed);
+        }
+        let joint = self.joints.records.get(&id);
+        let initial = joint.ok_or(PhysicsError::MissingJoint)?.initial;
+        if !initial.robot
+            || !matches!(initial.solver, Solver::Impulse)
+            || initial.exact_lock
+            || !matches!(
+                initial.motion,
+                JointMotion::Angular | JointMotion::Prismatic
+            )
+        {
+            return Err(PhysicsError::InvalidJoint);
+        }
+        Ok(initial)
     }
 }
