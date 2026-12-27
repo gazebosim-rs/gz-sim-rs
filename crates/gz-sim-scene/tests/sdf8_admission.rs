@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use gz_sim_scene::{
-    CameraSensor, EntityKind, LoadError, Name, PhysicsEngine, load_world_with_sdf_step,
+    CameraSensor, EntityKind, LoadError, Name, PhysicsEngine, WorldPose, load_world_with_sdf_step,
     reset_loaded_world,
 };
 use sdformat::{NoResources, Resource, ResourceResolver};
@@ -326,11 +326,63 @@ fn newly_parsed_world_and_joint_constraints_fail_before_runtime() {
         "<sdf version='1.12'><world name='default'><model name='robot'>{base}{ball}</model></world></sdf>"
     );
     rejected(&xml, "joints (unsupported type)");
-    let physics = "<joint name='hinge' type='revolute'><parent>world</parent><child>a</child><axis><xyz>0 0 1</xyz></axis><physics><ode/></physics></joint>";
+    let physics = "<joint name='hinge' type='revolute'><parent>world</parent><child>a</child><axis><xyz>0 0 1</xyz></axis><physics><ode><cfm>0.1</cfm></ode></physics></joint>";
     let xml = format!(
         "<sdf version='1.12'><world name='default'><model name='robot'>{base}{physics}</model></world></sdf>"
     );
     rejected(&xml, "joint physics metadata");
+}
+
+#[test]
+fn joint_physics_that_states_only_defaults_changes_nothing() {
+    let load = |physics: &str| {
+        let xml = format!(
+            "<sdf version='1.12'><world name='default'><model name='robot'><link name='link'>\
+             <pose>1 0 0 0 0 0</pose><collision name='c'><geometry><sphere><radius>0.1</radius>\
+             </sphere></geometry></collision></link><joint name='hinge' type='revolute'>\
+             <pose>-1 0 0 0 0 0</pose><parent>world</parent><child>link</child>\
+             <axis><xyz>0 1 0</xyz></axis>{physics}</joint></model></world></sdf>"
+        );
+        let engine = PhysicsEngine::MultiFidelity;
+        load_world_with_sdf_step(&xml, "sdf8", "default", &NoResources, engine)
+    };
+    let gains = "<cfm>0</cfm><erp>0.20000000000000001</erp>";
+    let all = format!(
+        "<physics><simbody><must_be_loop_joint>false</must_be_loop_joint></simbody><ode>\
+         <cfm_damping>0</cfm_damping><implicit_spring_damper>false</implicit_spring_damper>\
+         <fudge_factor>0</fudge_factor>{gains}<bounce>0</bounce><max_force>0.0</max_force>\
+         <velocity>0</velocity><limit>{gains}</limit><suspension>{gains}</suspension></ode>\
+         <provide_feedback>false</provide_feedback></physics>"
+    );
+    let swung = |physics| {
+        let mut sim = load(physics).unwrap();
+        sim.step_exact(100).unwrap();
+        let mut links = sim.world_mut().query::<(&Name, &WorldPose)>();
+        let link = links.iter(sim.world()).find(|(n, _)| n.0.ends_with("link"));
+        link.unwrap().1.translation
+    };
+    let plain = swung("");
+    assert!(plain[2] < -0.01);
+    for physics in ["<physics/>", "<physics><ode/></physics>", &all] {
+        assert_eq!(swung(physics), plain, "{physics}");
+    }
+
+    for (default, other) in [
+        ("<max_force>0.0<", "<max_force>1<"),
+        ("<limit><cfm>0<", "<limit><cfm>0.1<"),
+        (
+            "<suspension><cfm>0</cfm><erp>0.20000000000000001<",
+            "<suspension><cfm>0</cfm><erp>0.8<",
+        ),
+        ("feedback>false<", "feedback>true<"),
+    ] {
+        assert!(all.contains(default));
+        let refused = load(&all.replace(default, other)).err().unwrap();
+        assert!(
+            refused.to_string().contains("joint physics metadata"),
+            "{other}: {refused}"
+        );
+    }
 }
 
 #[test]

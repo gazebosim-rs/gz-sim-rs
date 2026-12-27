@@ -36,6 +36,8 @@ Changed:
   native rendering, and the element has no effect on visuals.
   `LidarSample` gains `intensities`, and backends gain `cast_ray_hit`, which
   names the body and collision a ray meets.
+- A joint's `<physics>` may state SDF's default values, as URDF converted by `gz sdf`
+  does. Other values stay refused.
 
 ## 2.6.0 — repeatable warehouse operations
 

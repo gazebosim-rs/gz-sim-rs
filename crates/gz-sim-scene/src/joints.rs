@@ -67,6 +67,38 @@ pub struct UniversalJointSample {
     pub epoch: u64,
 }
 
+/// Drop the joint `<physics>` that states only SDF's defaults, as converted URDF has.
+pub(super) fn forget_default_physics(models: &mut [Model]) {
+    for model in models {
+        for joint in &mut model.joints {
+            let xml = joint.physics_xml.take();
+            joint.physics_xml = xml.filter(|xml| !states_only_defaults(xml));
+        }
+        forget_default_physics(&mut model.models);
+    }
+}
+
+fn states_only_defaults(physics: &str) -> bool {
+    fn default(node: roxmltree::Node) -> bool {
+        let value = node.text().unwrap_or_default().trim();
+        let is = |default: f64| value.parse() == Ok(default);
+        node.attributes().len() == 0
+            && match node.tag_name().name() {
+                "physics" | "simbody" | "ode" | "limit" | "suspension" => {
+                    node.children().filter(|n| n.is_element()).all(default)
+                }
+                "cfm" | "fudge_factor" | "bounce" | "max_force" | "velocity" => is(0.),
+                "erp" => is(0.2),
+                "must_be_loop_joint"
+                | "cfm_damping"
+                | "implicit_spring_damper"
+                | "provide_feedback" => matches!(value, "false" | "0"),
+                _ => false,
+            }
+    }
+    roxmltree::Document::parse(physics).is_ok_and(|xml| default(xml.root_element()))
+}
+
 fn mixed_robot(model: &Model) -> bool {
     model.joints.iter().any(|j| {
         matches!(
