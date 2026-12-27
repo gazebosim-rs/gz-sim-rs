@@ -147,6 +147,9 @@ Changed:
   the load. Its height then takes seconds to settle. Drives with a link heavier than
   their lightest wheel that rests on fixed ground move differently for it. Moving floors
   keep the old behavior. `set_support_mass` does the same for other bodies on the engine.
+- Joints that `gz sdf` converted from URDF load: a joint's `<physics>` may state SDF's
+  default values, and a fixed joint may have an axis, which has no effect. Other
+  `<physics>` values stay refused.
 
 ## 2.6.0 — repeatable warehouse operations
 
