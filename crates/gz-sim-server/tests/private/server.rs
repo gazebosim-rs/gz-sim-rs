@@ -411,6 +411,41 @@ fn native_pause_and_step_precedence_preserve_pending_counts() {
 }
 
 #[test]
+fn a_run_to_a_time_pauses_there_unless_another_control_follows() {
+    let mut server = server(config(), Duration::from_millis(2));
+    let run_to = |millis: i32| WorldControl {
+        run_to_sim_time: Some(Time {
+            sec: 0,
+            nsec: millis * 1_000_000,
+        }),
+        ..Default::default()
+    };
+    // The first step at or past 5 ms.
+    assert!(server.apply_control(run_to(5)));
+    for expected in [2, 4, 6, 6] {
+        let info = server.update().unwrap();
+        assert_eq!(info.sim_time, Duration::from_millis(expected));
+    }
+    assert!(server.simulation().is_paused());
+
+    // A time that has passed is no target, and a plain control drops one.
+    for controls in [&[run_to(6)][..], &[run_to(8), WorldControl::default()]] {
+        for control in controls {
+            assert!(server.apply_control(control.clone()));
+        }
+        for _ in 0..5 {
+            server.update().unwrap();
+        }
+        assert!(!server.simulation().is_paused());
+        assert!(server.apply_control(WorldControl {
+            pause: true,
+            ..Default::default()
+        }));
+    }
+    server.shutdown();
+}
+
+#[test]
 fn unsupported_and_overflowing_controls_leave_state_unchanged() {
     let mut server = server(config(), Duration::from_millis(1));
     for request in [
@@ -419,7 +454,14 @@ fn unsupported_and_overflowing_controls_leave_state_unchanged() {
             ..Default::default()
         },
         WorldControl {
-            run_to_sim_time: Some(Time::default()),
+            run_to_sim_time: Some(Time { sec: -1, nsec: 0 }),
+            ..Default::default()
+        },
+        WorldControl {
+            run_to_sim_time: Some(Time {
+                sec: 0,
+                nsec: 1_000_000_000,
+            }),
             ..Default::default()
         },
         WorldControl {

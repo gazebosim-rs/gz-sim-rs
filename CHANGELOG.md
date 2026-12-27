@@ -19,6 +19,8 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `run_to_sim_time` in `/world/<name>/control` runs to a simulation time and pauses
+  there, as upstream (part of FW8).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
