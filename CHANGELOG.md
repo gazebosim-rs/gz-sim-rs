@@ -41,6 +41,9 @@ Added:
   with a heavy tip at 1 ms, and more with a longer step. More
   `<additional_pgs_iterations>` reduces that. A `DiffDrive` limits its own wheels by its commands alone. Limits roughly
   double the time a small robot takes to step. `set_robot_joint_speed_limit` sets one on the engine.
+- A revolute or prismatic joint in such a model may have a finite `<effort>` without a
+  controller. Efforts and motors beyond it are refused, as they are on a screw joint.
+  `set_robot_joint_effort_limit` sets one on the engine.
 
 Changed:
 

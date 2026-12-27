@@ -941,3 +941,31 @@ fn a_joint_with_friction_and_a_speed_limit_repeats_after_reset() {
     assert!(first[0].position.abs() > 0.1, "{first:?}");
     assert_eq!(run(), first);
 }
+
+#[test]
+fn an_effort_limit_bounds_the_sum_of_efforts_and_every_motor() {
+    let mut b = RapierBackend::new([0.; 3]).unwrap();
+    let child = sphere(&mut b, [0.; 3]);
+    let j = b.add_robot_joint(None, child, [0.; 3], SLIDE).unwrap();
+    for invalid in [-1., f64::NAN] {
+        assert!(b.set_robot_joint_effort_limit(j, invalid).is_err());
+    }
+    b.set_robot_joint_effort_limit(j, 5.).unwrap();
+    let motor = |max_force| {
+        Some(JointVelocityMotor {
+            target_velocity: 1.,
+            max_force,
+        })
+    };
+    for _ in 0..2 {
+        let refused = Err(PhysicsError::InvalidValue);
+        b.add_joint_effort(j, 3.).unwrap();
+        assert_eq!(b.add_joint_effort(j, 3.), refused);
+        assert_eq!(b.add_joint_effort(j, -9.), refused);
+        assert_eq!(b.set_joint_velocity_motor(j, motor(6.)), refused);
+        b.add_joint_effort(j, 2.).unwrap();
+        step(&mut b, 1);
+        assert!((b.joint_state(j).unwrap().velocity - 0.005).abs() < 1e-9);
+        b.reset().unwrap();
+    }
+}

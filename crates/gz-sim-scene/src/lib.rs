@@ -2224,6 +2224,7 @@ fn build_model(
             backend,
             construction,
             &drive_wheels,
+            &actuated,
         )?;
         force_torque::spawn(sdf, model, context, sim, backend)?;
         for (pad, stiffness) in pad_stiffness {
