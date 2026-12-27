@@ -5,8 +5,8 @@ use glam::{DQuat, DVec3};
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     ActorError, ActorScript, LidarSample, Name, PhysicsEngine, Waypoint, WorldPose, actor_waypoint,
-    clear_actor_script, load_world_with_sdf_step, remove_model, reset_loaded_world,
-    set_actor_script,
+    clear_actor_script, load_world_with_sdf_step, queue_link_world_velocity, remove_model,
+    reset_loaded_world, set_actor_script,
 };
 use sdformat::NoResources;
 use std::{f64::consts::FRAC_PI_2, time::Duration};
@@ -18,16 +18,17 @@ const CART: &str = "<model name='cart'><pose>1 0 0 0.1 0 0</pose><link name='bod
     <collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>\
     </link></model>";
 
-fn load_on(engine: PhysicsEngine, models: &str) -> Simulation {
-    let xml = format!(
-        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
-         <physics type='ode'><max_step_size>0.01</max_step_size></physics>{models}</world></sdf>"
-    );
-    load_world_with_sdf_step(&xml, "actor.sdf", "default", &NoResources, engine).unwrap()
+fn load(models: &str) -> Simulation {
+    load_stepped("0.01", models)
 }
 
-fn load(models: &str) -> Simulation {
-    load_on(PhysicsEngine::MultiFidelity, models)
+fn load_stepped(step: &str, models: &str) -> Simulation {
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+         <physics type='ode'><max_step_size>{step}</max_step_size></physics>{models}</world></sdf>"
+    );
+    let engine = PhysicsEngine::MultiFidelity;
+    load_world_with_sdf_step(&xml, "actor.sdf", "default", &NoResources, engine).unwrap()
 }
 
 fn id(sim: &Simulation, name: &str) -> u64 {
@@ -258,4 +259,158 @@ fn scripts_and_models_that_cannot_act_are_refused() {
         clear_actor_script(&mut sim, cart),
         Err(ActorError::NoScript)
     );
+}
+
+#[test]
+fn a_script_that_is_admitted_never_faults() {
+    let degrees = std::f64::consts::PI / 180.0;
+    let mut admitted = [0; 2];
+    // Up to and over 400 m/s and 45 degrees a step.
+    for percent in 90..=102 {
+        let share = f64::from(percent) / 100.0;
+        for (kind, x, yaw) in [(0, 400.0 * share, 0.0), (1, 0.0, 4500.0 * degrees * share)] {
+            let mut sim = load(CART);
+            let cart = id(&sim, "default::cart");
+            let script = ActorScript {
+                waypoints: vec![
+                    at(10, [1.0, 0.0, 0.0], 0.0),
+                    at(1010, [1.0 + x, 0.0, 0.0], yaw),
+                ],
+                repeat: false,
+            };
+            match set_actor_script(&mut sim, cart, &script) {
+                Ok(()) => admitted[kind] += 1,
+                Err(error) => {
+                    assert_eq!(error, ActorError::TooFast(1));
+                    continue;
+                }
+            }
+            sim.step_exact(110)
+                .unwrap_or_else(|error| panic!("{percent} % of limit {kind}: {error}"));
+            assert_at(&sim, [1.0 + x, 0.0, 0.0], yaw);
+        }
+    }
+    assert_eq!(admitted, [9, 9]);
+    // Many waypoints within one step, each slow enough for a step of its own.
+    let mut sim = load(CART);
+    let cart = id(&sim, "default::cart");
+    let script = ActorScript {
+        waypoints: (1..10)
+            .map(|i| at(i, [1.0 + 0.5 * i as f64, 0.0, 0.0], 0.0))
+            .collect(),
+        repeat: false,
+    };
+    let refused = set_actor_script(&mut sim, cart, &script);
+    assert_eq!(refused, Err(ActorError::TooFast(0)));
+}
+
+#[test]
+fn a_reset_brings_back_a_removed_actor_and_its_script() {
+    let mut sim = load(CART);
+    let cart = id(&sim, "default::cart");
+    set_actor_script(&mut sim, cart, &drive()).unwrap();
+    sim.step_exact(10).unwrap();
+    remove_model(&mut sim, cart).unwrap();
+    sim.step_exact(1).unwrap();
+    assert_eq!(actor_waypoint(&sim, cart), None);
+    reset_loaded_world(&mut sim, |_| ()).unwrap();
+    sim.step_exact(100).unwrap();
+    assert_at(&sim, [3.0, 0.0, 0.0], 0.0);
+}
+
+#[test]
+fn a_deck_that_cannot_turn_refuses_to() {
+    let world = include_str!("../../../examples/worlds/local_cloth_conveyor.sdf");
+    let engine = PhysicsEngine::MultiFidelity;
+    let mut sim =
+        load_world_with_sdf_step(world, "deck.sdf", "default", &NoResources, engine).unwrap();
+    let deck = id(&sim, "default::conveyor");
+    let (position, _) = pose(&sim, "default::conveyor");
+    let mut script = ActorScript {
+        waypoints: vec![at(1000, (position + DVec3::X * 0.1).to_array(), 0.1)],
+        repeat: false,
+    };
+    let refused = set_actor_script(&mut sim, deck, &script);
+    assert_eq!(refused, Err(ActorError::CannotTurn));
+    script.waypoints[0].yaw = 0.0;
+    set_actor_script(&mut sim, deck, &script).unwrap();
+    sim.step_exact(10).unwrap();
+
+    // At headings that read back with a rounding error.
+    let (before, model) = world.split_once("<model name=\"conveyor\">").unwrap();
+    for yaw in [0.1, 0.3, 0.7] {
+        let turned = format!("<model name=\"conveyor\"><pose>0 0 0 0 0 {yaw}</pose>");
+        let world = [before, &turned, model].concat();
+        let mut sim =
+            load_world_with_sdf_step(&world, "deck.sdf", "default", &NoResources, engine).unwrap();
+        let deck = id(&sim, "default::conveyor");
+        script.waypoints[0].yaw = yaw;
+        set_actor_script(&mut sim, deck, &script).unwrap();
+        sim.step_exact(10).unwrap();
+    }
+}
+
+#[test]
+fn an_actor_stops_at_the_origin_at_any_step_length() {
+    for step in ["0.006666667", "0.011111111", "0.013", "0.022222222"] {
+        for start in 1..30 {
+            let x = 0.1 * f64::from(start) + 0.046;
+            let cart = CART.replace(">1 0 0 0.1", &format!(">{x} {} 0 0", -x / 3.0));
+            let mut sim = load_stepped(step, &cart);
+            let cart = id(&sim, "default::cart");
+            let script = ActorScript {
+                waypoints: vec![at(300 + start as u64 * 7, [0.0; 3], 0.0)],
+                repeat: false,
+            };
+            set_actor_script(&mut sim, cart, &script).unwrap();
+            sim.step_exact(150)
+                .unwrap_or_else(|error| panic!("{step} s from {x}: {error}"));
+            assert!(pose(&sim, "default::cart").0.length() < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn an_actor_keeps_its_heading_across_the_half_turn() {
+    for (yaw, wanted) in [("3.15", 3.15), ("-3.13", 3.15), ("0", 6.3)] {
+        let mut sim = load(&CART.replace("0.1 0 0</pose>", &format!("0.1 0 {yaw}</pose>")));
+        let cart = id(&sim, "default::cart");
+        let script = ActorScript {
+            waypoints: vec![at(1000, [0.0; 3], wanted)],
+            repeat: false,
+        };
+        set_actor_script(&mut sim, cart, &script).unwrap();
+        for _ in 0..10 {
+            sim.step_exact(10).unwrap();
+            let forward = pose(&sim, "default::cart").1 * DVec3::X;
+            let off = forward.distance(DQuat::from_rotation_z(wanted) * DVec3::X);
+            assert!(off < 0.02, "{yaw} to {wanted}: {off}");
+        }
+    }
+}
+
+#[test]
+fn an_actor_returns_to_its_script_after_another_command() {
+    // Without a turn of its own, and faster than one step makes up for.
+    for (turn, nudge) in [(0.0, 10.0), (40.0, -70.0)] {
+        let mut sim = load(CART);
+        let cart = id(&sim, "default::cart");
+        let script = ActorScript {
+            waypoints: vec![
+                at(10, [1.0, 0.0, 0.0], 0.0),
+                at(1010, [3.0, 0.0, 0.0], turn),
+            ],
+            repeat: false,
+        };
+        set_actor_script(&mut sim, cart, &script).unwrap();
+        sim.step_exact(11).unwrap();
+        let link = id(&sim, "default::cart::body");
+        queue_link_world_velocity(&mut sim, link, [0.0; 3], [0.0, 0.0, nudge]).unwrap();
+        sim.step_exact(1).unwrap();
+        let nudged = pose(&sim, "default::cart").1;
+        let scripted = DQuat::from_rotation_z(turn * 0.11) * DQuat::from_rotation_x(0.1);
+        assert!(nudged.angle_between(scripted) > 0.05);
+        sim.step_exact(100).unwrap();
+        assert_at(&sim, [3.0, 0.0, 0.0], turn);
+    }
 }

@@ -633,15 +633,10 @@ fn an_actor_is_scripted_through_the_server() {
         gz_sim_scene::load_world_with_sdf_step(xml, "actor.sdf", "default", resolver, engine)
             .unwrap();
     simulation.set_paused(false);
-    let id = |name: &str| {
-        let mut entities = simulation.world().iter_entities();
-        let named = entities.find(|e| e.get::<gz_sim_scene::Name>().is_some_and(|n| n.0 == name));
-        named.unwrap().get::<EntityId>().unwrap().get()
-    };
-    let cart = id("default::cart");
     let budget = NonZeroUsize::new(4).unwrap();
     let mut server =
         super::isolated_server(simulation, "default", super::config(), budget).unwrap();
+    let cart = super::public_id(&server, "default::cart");
     let script = ActorScript {
         waypoints: vec![Waypoint {
             time: Duration::from_secs(1),
