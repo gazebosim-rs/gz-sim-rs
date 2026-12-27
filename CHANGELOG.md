@@ -19,6 +19,11 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- Mobile bases without wheels (FW4): `command_base` holds a model of one link at a
+  planar velocity and yaw rate, within acceleration limits, on the multifidelity
+  engine. Physics keeps the vertical, and contact stops the base. It costs about
+  1.2 µs per base per step, against 9 µs for a `DiffDrive` robot
+  (`mobile_base_fleet COUNT`). `Server` exposes it.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

@@ -1,0 +1,271 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! A base without wheels goes where its velocity command leads, and no further
+//! than what stands in its way.
+use gz_sim_core::{EntityId, Simulation};
+use gz_sim_scene::{
+    BaseCommand, BaseError, Name, PhysicsEngine, Velocity, WorldPose, base_command, command_base,
+    load_world_with_sdf_step, release_base, remove_model,
+};
+use sdformat::NoResources;
+use std::f64::consts::{FRAC_PI_2, TAU};
+
+/// Its mass sits ahead of the link's origin, the point a command moves.
+const BASE: &str = "<model name='base'><pose>0 0 0.1 0 0 0</pose><link name='body'>\
+    <inertial><pose>0.1 0 0 0 0 0</pose><mass>20</mass>\
+    <inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>\
+    <collision name='c'><geometry><box><size>0.8 0.6 0.2</size></box></geometry>\
+    <surface><friction><ode><mu>0</mu><mu2>0</mu2></ode></friction></surface></collision>\
+    <visual name='v'><geometry><box><size>0.8 0.6 0.2</size></box></geometry></visual>\
+    </link></model>";
+const FRICTIONLESS: &str =
+    "<surface><friction><ode><mu>0</mu><mu2>0</mu2></ode></friction></surface>";
+const AT_ONCE: BaseCommand = BaseCommand {
+    velocity: [0.0, 0.0],
+    yaw_rate: 0.0,
+    linear_acceleration: f64::INFINITY,
+    angular_acceleration: f64::INFINITY,
+};
+
+fn still(name: &str, pose: &str, size: &str) -> String {
+    let shape = format!("<geometry><box><size>{size}</size></box></geometry>");
+    format!(
+        "<model name='{name}'><static>true</static><pose>{pose}</pose><link name='l'>\
+         <collision name='c'>{shape}</collision></link></model>"
+    )
+}
+
+/// `models` on a floor, stepped by `step` seconds.
+fn world(step: f64, models: &str) -> Simulation {
+    world_on(PhysicsEngine::MultiFidelity, step, models)
+}
+
+fn world_on(engine: PhysicsEngine, step: f64, models: &str) -> Simulation {
+    let floor = still("floor", "0 0 -0.5 0 0 0", "60 60 1");
+    let xml = format!(
+        "<sdf version='1.12'><world name='w'><physics name='p' type='ignored'>\
+         <max_step_size>{step}</max_step_size></physics>{floor}{models}</world></sdf>"
+    );
+    load_world_with_sdf_step(&xml, "base.sdf", "w", &NoResources, engine).unwrap()
+}
+
+fn id(sim: &Simulation, name: &str) -> u64 {
+    let mut entities = sim.world().iter_entities();
+    let entity = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
+    let entity = entity.unwrap_or_else(|| panic!("no {name}"));
+    entity.get::<EntityId>().unwrap().get()
+}
+
+/// Where the base stands, and its heading.
+fn pose(sim: &Simulation) -> ([f64; 3], f64) {
+    let model = gz_sim_core::entity_by_id(sim.world(), id(sim, "w::base")).unwrap();
+    let pose = sim.world().get::<WorldPose>(model).unwrap();
+    let [x, y, z, w] = pose.rotation;
+    let yaw = (2.0 * (w * z + x * y)).atan2(1.0 - 2.0 * (y * y + z * z));
+    (pose.translation, yaw)
+}
+
+fn velocity(sim: &Simulation) -> Velocity {
+    let link = gz_sim_core::entity_by_id(sim.world(), id(sim, "w::base::body")).unwrap();
+    *sim.world().get::<Velocity>(link).unwrap()
+}
+
+#[track_caller]
+fn assert_near(actual: f64, expected: f64, tolerance: f64) {
+    assert!(
+        (actual - expected).abs() <= tolerance,
+        "{actual} is not within {tolerance} of {expected}"
+    );
+}
+
+#[test]
+fn a_base_drives_an_arc_however_long_the_step() {
+    for (step, steps) in [(0.002, 500), (0.01, 100)] {
+        let mut sim = world(step, BASE);
+        let base = id(&sim, "w::base");
+        // A quarter of a circle of radius 2.
+        let command = BaseCommand {
+            velocity: [2.0 * FRAC_PI_2 / 5.0, 0.0],
+            yaw_rate: FRAC_PI_2 / 5.0,
+            ..AT_ONCE
+        };
+        command_base(&mut sim, base, command).unwrap();
+        assert_eq!(base_command(&sim, base), Some(command));
+        sim.step_exact(5 * steps).unwrap();
+        let ([x, y, z], yaw) = pose(&sim);
+        assert_near(x, 2.0, 1e-3);
+        assert_near(y, 2.0, 1e-3);
+        assert_near(z, 0.1, 2e-3);
+        assert_near(yaw, FRAC_PI_2, 1e-3);
+
+        // On the spot, about the link's origin and not the centre of mass.
+        let turn = BaseCommand {
+            yaw_rate: TAU / 5.0 / 4.0,
+            ..AT_ONCE
+        };
+        command_base(&mut sim, base, turn).unwrap();
+        sim.step_exact(5 * steps).unwrap();
+        let ([x, y, _], _) = pose(&sim);
+        assert_near(x, 2.0, 1e-3);
+        assert_near(y, 2.0, 1e-3);
+
+        // To its left, which is now down the world's Y.
+        let slide = BaseCommand {
+            velocity: [0.0, 0.2],
+            ..AT_ONCE
+        };
+        command_base(&mut sim, base, slide).unwrap();
+        sim.step_exact(5 * steps).unwrap();
+        let ([x, y, _], _) = pose(&sim);
+        assert_near(x, 2.0, 2e-3);
+        assert_near(y, 1.0, 2e-3);
+    }
+}
+
+#[test]
+fn a_base_changes_speed_within_its_limits() {
+    let mut sim = world(0.01, BASE);
+    let base = id(&sim, "w::base");
+    let command = BaseCommand {
+        velocity: [1.0, 0.0],
+        yaw_rate: 0.0,
+        linear_acceleration: 0.5,
+        angular_acceleration: 0.25,
+    };
+    command_base(&mut sim, base, command).unwrap();
+    sim.step_exact(100).unwrap();
+    assert_near(velocity(&sim).linear[0], 0.5, 1e-6);
+    sim.step_exact(200).unwrap();
+    assert_near(velocity(&sim).linear[0], 1.0, 1e-6);
+
+    let turn = BaseCommand {
+        velocity: [0.0, 0.0],
+        yaw_rate: -1.0,
+        ..command
+    };
+    command_base(&mut sim, base, turn).unwrap();
+    sim.step_exact(100).unwrap();
+    let slowed = velocity(&sim).linear;
+    assert_near(slowed[0].hypot(slowed[1]), 0.5, 5e-3);
+    assert_near(velocity(&sim).angular[2], -0.25, 1e-6);
+}
+
+#[test]
+fn a_wall_stops_a_base_that_then_speeds_up_from_a_standstill() {
+    let wall = still("wall", "1.5 0 0.5 0 0 0", "0.2 4 1");
+    let mut sim = world(0.01, &format!("{BASE}{wall}"));
+    let base = id(&sim, "w::base");
+    let forward = BaseCommand {
+        velocity: [0.5, 0.0],
+        linear_acceleration: 1.0,
+        ..AT_ONCE
+    };
+    command_base(&mut sim, base, forward).unwrap();
+    sim.step_exact(1000).unwrap();
+    // The wall's face is at 1.4 and the base reaches 0.4 ahead.
+    let ([x, y, _], yaw) = pose(&sim);
+    assert_near(x, 1.0, 0.01);
+    assert_near(y, 0.0, 0.01);
+    assert_near(yaw, 0.0, 0.01);
+    assert_near(velocity(&sim).linear[0], 0.0, 0.02);
+
+    let wall = id(&sim, "w::wall");
+    remove_model(&mut sim, wall).unwrap();
+    sim.step_exact(25).unwrap();
+    assert_near(velocity(&sim).linear[0], 0.25, 0.03);
+}
+
+#[test]
+fn physics_keeps_the_vertical() {
+    let mut sim = world(0.001, &BASE.replace("0 0 0.1 0 0 0<", "0 0 1.1 0 0 0<"));
+    let base = id(&sim, "w::base");
+    let forward = BaseCommand {
+        velocity: [1.0, 0.0],
+        ..AT_ONCE
+    };
+    command_base(&mut sim, base, forward).unwrap();
+    sim.step_exact(300).unwrap();
+    let ([x, _, z], _) = pose(&sim);
+    assert_near(x, 0.3, 1e-3);
+    assert_near(z, 1.1 - 0.5 * 9.81 * 0.09, 5e-3);
+}
+
+#[test]
+fn a_release_leaves_the_base_coasting_and_a_reset_drops_its_command() {
+    let mut sim = world(0.01, BASE);
+    let base = id(&sim, "w::base");
+    assert_eq!(release_base(&mut sim, base), Err(BaseError::NotCommanded));
+    let forward = BaseCommand {
+        velocity: [0.5, 0.0],
+        ..AT_ONCE
+    };
+    command_base(&mut sim, base, forward).unwrap();
+    sim.step_exact(100).unwrap();
+    release_base(&mut sim, base).unwrap();
+    assert_eq!(base_command(&sim, base), None);
+    sim.step_exact(100).unwrap();
+    assert_near(pose(&sim).0[0], 1.0, 0.01);
+
+    command_base(&mut sim, base, forward).unwrap();
+    sim.reset().unwrap();
+    assert_eq!(base_command(&sim, base), None);
+    sim.step_exact(100).unwrap();
+    assert_near(pose(&sim).0[0], 0.0, 1e-6);
+
+    command_base(&mut sim, base, forward).unwrap();
+    remove_model(&mut sim, base).unwrap();
+    sim.step_exact(1).unwrap();
+    assert_eq!(base_command(&sim, base), None);
+}
+
+#[test]
+fn what_cannot_be_a_base_is_refused() {
+    let jointed = BASE.replace("name='base'", "name='jointed'").replace(
+        "</link></model>",
+        "</link><joint name='j' type='revolute'><parent>world</parent><child>body</child>\
+         <axis><xyz>0 0 1</xyz></axis></joint></model>",
+    );
+    let jointed = jointed.replace("<pose>0 0 0.1", "<pose>0 5 0.1");
+    let mut sim = world(0.01, &format!("{BASE}{jointed}"));
+    for name in ["w::floor", "w::jointed", "w::base::body", "w"] {
+        let entity = id(&sim, name);
+        let refused = command_base(&mut sim, entity, AT_ONCE);
+        assert_eq!(refused, Err(BaseError::UnsupportedModel), "{name}");
+    }
+    let base = id(&sim, "w::base");
+    for command in [
+        BaseCommand {
+            velocity: [f64::NAN, 0.0],
+            ..AT_ONCE
+        },
+        BaseCommand {
+            yaw_rate: f64::INFINITY,
+            ..AT_ONCE
+        },
+        BaseCommand {
+            linear_acceleration: 0.0,
+            ..AT_ONCE
+        },
+        BaseCommand {
+            angular_acceleration: f64::NAN,
+            ..AT_ONCE
+        },
+    ] {
+        let refused = command_base(&mut sim, base, command);
+        assert_eq!(refused, Err(BaseError::InvalidCommand), "{command:?}");
+    }
+    assert_eq!(base_command(&sim, base), None);
+
+    for engine in [PhysicsEngine::Rapier, PhysicsEngine::Tpe] {
+        let mut sim = world_on(
+            engine,
+            0.01,
+            &BASE
+                .replace(FRICTIONLESS, "")
+                .replace("0.1 0 0 0 0 0", "0 0 0 0 0 0"),
+        );
+        let base = id(&sim, "w::base");
+        let refused = command_base(&mut sim, base, AT_ONCE);
+        assert_eq!(refused, Err(BaseError::UnsupportedModel), "{engine:?}");
+    }
+}

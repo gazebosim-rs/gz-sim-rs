@@ -161,6 +161,8 @@ pub enum Error {
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
+    #[error(transparent)]
+    Base(#[from] gz_sim_scene::BaseError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -2206,6 +2208,30 @@ impl Server {
         gz_sim_scene::set_imu_active(&mut self.simulation, id, active)?;
         Ok(())
     }
+    /// Move a base without wheels, as [`gz_sim_scene::command_base`].
+    pub fn command_base(
+        &mut self,
+        model: u64,
+        command: gz_sim_scene::BaseCommand,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::command_base(
+            &mut self.simulation,
+            model,
+            command,
+        )?)
+    }
+
+    /// Leave a base to physics, as [`gz_sim_scene::release_base`].
+    pub fn release_base(&mut self, model: u64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::release_base(&mut self.simulation, model)?)
+    }
+
     /// Start or stop recharging a model's battery, as
     /// [`gz_sim_scene::set_battery_recharging`].
     pub fn set_battery_recharging(&mut self, model: u64, recharging: bool) -> Result<(), Error> {

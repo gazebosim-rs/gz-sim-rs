@@ -445,6 +445,76 @@ fn payloads_attach_and_detach_through_the_server() {
 }
 
 #[test]
+fn a_base_is_commanded_and_released_through_the_server() {
+    let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+        <physics name='p' type='ignored'><max_step_size>0.01</max_step_size></physics>\
+        <model name='base'><link name='body'><collision name='c'><geometry><box>\
+        <size>1 1 1</size></box></geometry></collision></link></model></world></sdf>";
+    let mut simulation = load_world_with_sdf_step(
+        xml,
+        "server-base.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )
+    .unwrap();
+    simulation.set_paused(false);
+    let mut entities = simulation.world().iter_entities();
+    let base = entities
+        .find(|entity| {
+            entity
+                .get::<Name>()
+                .is_some_and(|name| name.0 == "default::base")
+        })
+        .unwrap()
+        .get::<EntityId>()
+        .unwrap()
+        .get();
+    drop(entities);
+    let mut server = isolated_server(
+        simulation,
+        "default",
+        config(),
+        NonZeroUsize::new(4).unwrap(),
+    )
+    .unwrap();
+    let forward = gz_sim_scene::BaseCommand {
+        velocity: [1.0, 0.0],
+        yaw_rate: 0.0,
+        linear_acceleration: f64::INFINITY,
+        angular_acceleration: f64::INFINITY,
+    };
+    server.command_base(base, forward).unwrap();
+    for _ in 0..50 {
+        server.update().unwrap();
+    }
+    assert!(matches!(
+        server.command_base(base + 1, forward),
+        Err(Error::Base(gz_sim_scene::BaseError::UnsupportedModel))
+    ));
+    server.release_base(base).unwrap();
+    assert!(matches!(
+        server.release_base(base),
+        Err(Error::Base(gz_sim_scene::BaseError::NotCommanded))
+    ));
+    let entity = gz_sim_core::entity_by_id(server.simulation().world(), base).unwrap();
+    let pose = server
+        .simulation()
+        .world()
+        .get::<gz_sim_scene::WorldPose>(entity);
+    assert!((pose.unwrap().translation[0] - 0.5).abs() < 1e-9);
+    server.reset_failed = true;
+    assert!(matches!(
+        server.command_base(base, forward),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.release_base(base),
+        Err(Error::ResetStreams)
+    ));
+}
+
+#[test]
 fn batteries_are_driven_through_the_server() {
     let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
         <physics name='p' type='ignored'><max_step_size>0.001</max_step_size></physics>\
