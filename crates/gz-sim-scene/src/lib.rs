@@ -1507,9 +1507,6 @@ fn build_model(
         &model.scoped_name,
         "conflicting joint actuator ownership",
     )?;
-    let force_driven = controller_plan
-        .as_ref()
-        .is_some_and(joint_controller::Plan::force_driven);
     // GPU tool admission validates the complete joint graph and both axes before scene construction.
     let reduced_plan = if gpu_arm {
         None
@@ -1522,13 +1519,15 @@ fn build_model(
             backend.as_ref().map(|backend| backend.engine()),
             parent.is_static || model.is_static,
             &actuated,
-            force_driven,
+            controller_plan.as_ref(),
             coated_tree,
         )?
     };
     let construction = match &reduced_plan {
         Some(plan) => joints::JointConstruction::Reduced(plan),
-        None if controller_plan.is_some() && !force_driven => joints::JointConstruction::Controller,
+        None if controller_plan.is_some() && context.engine != PhysicsEngine::MultiFidelity => {
+            joints::JointConstruction::Controller
+        }
         None => joints::JointConstruction::Impulse,
     };
     // Impulse hinges use link-frame anchors. Rapier applies the inertia at its
