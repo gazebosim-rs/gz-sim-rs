@@ -49,6 +49,9 @@ Added:
   and such a model may have fixed joints. It is then solved as one
   robot. The limits of a joint that a `DiffDrive` or a controller drives do not make a
   model one, except a `<velocity>` under a force controller, which used to be refused.
+- On the multifidelity engine, `JointController` and `JointPositionController` with
+  `use_velocity_commands` drive the revolute and prismatic joints of a model, up to 32
+  of them, beside controllers that command a force.
 - Joints with heavy `<damping>` get more solver passes, up to 128, by their damping, step
   and inertia. Arms of them moved far too fast. Six joints with 100 N·m·s/rad on links of
   0.005 kg·m² take about five times as long to step as with 0.1.

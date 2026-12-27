@@ -9,6 +9,7 @@ use gz_sim_scene::{
     queue_link_world_wrench, reset_loaded_world, set_joint_controller_command, set_joint_force,
 };
 use sdformat::NoResources;
+use std::f64::consts::FRAC_PI_2;
 
 /// An arm of three hinges on the world, each with `axis` elements, perhaps with a tool
 /// fixed to its last link.
@@ -295,15 +296,13 @@ fn joints_of_one_arm_take_controllers_of_different_modes() {
     let [turn, lift, bend] = ["turn", "lift", "bend"].map(|name| state(&sim, joint(&sim, name)));
     assert!((turn.1 - 0.5).abs() < 5e-3, "{turn:?}");
     assert!((lift.0 - 0.6).abs() < 1e-3, "{lift:?}");
-    // The proportional gain alone holds the weight of the last link.
-    let sag = 9.8 * 0.15 / 2000.;
-    assert!((bend.0 + 0.4).abs() < 0.02 + sag, "{bend:?}");
+    assert!((bend.0 + 0.4).abs() < 1e-3, "{bend:?}");
 }
 
 /// A motor holds no more than the joint's effort.
 #[test]
 fn a_velocity_command_is_no_stronger_than_the_effort_limit() {
-    // Level, the last link needs 1 kg * 9.8 m/s^2 * 0.3 m = 2.94 N m.
+    // Level, the tool needs 1 kg * 9.8 m/s^2 * 0.1 m = 0.98 N m.
     let held = |effort: f64| {
         let limits = format!("<limit><effort>{effort}</effort><velocity>2</velocity></limit>");
         let command = |name, target| {
@@ -316,10 +315,13 @@ fn a_velocity_command_is_no_stronger_than_the_effort_limit() {
                 ),
             )
         };
-        let plugins = command("lift", 0.) + &command("bend", 1.5708);
-        let mut sim = load(&arm(-9.8, &limits, false, &plugins));
+        let plugins = command("lift", 0.) + &command("bend", FRAC_PI_2);
+        let mut sim = load(&arm(-9.8, &limits, true, &plugins));
         sim.step_exact(3000).unwrap();
         state(&sim, joint(&sim, "bend")).0
     };
-    println!("{} {}", held(20.), held(2.));
+    let strong = held(4.);
+    assert!((strong - FRAC_PI_2).abs() < 1e-3, "{strong}");
+    let weak = held(0.8);
+    assert!((weak - FRAC_PI_2).abs() > 0.1, "{weak}");
 }

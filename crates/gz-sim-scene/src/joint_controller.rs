@@ -191,10 +191,9 @@ pub(super) fn parse(model: &Model, engine: PhysicsEngine) -> Result<Option<Plan>
 impl Plan {
     /// The joints with a force PID, or else those with a motor.
     pub(super) fn joints(&self, force: bool) -> impl Iterator<Item = &str> {
-        let force_pid = |a| matches!(a, Actuation::ForcePid(_));
         let joints = self.0.iter();
         joints
-            .filter(move |parameters| force_pid(parameters.actuation) == force)
+            .filter(move |p| matches!(p.actuation, Actuation::ForcePid(_)) == force)
             .map(|parameters| parameters.joint.as_str())
     }
     pub(super) fn names(&self) -> impl Iterator<Item = &str> {
@@ -407,7 +406,7 @@ pub fn set_joint_controller_command(
     Ok(())
 }
 
-/// Engage or disengage the selected local screw and universal position drives together.
+/// Engage or disengage the selected position drives of a multifidelity robot together.
 /// Disengagement clears the native motor at this boundary and retains the target.
 /// An engaged drive reapplies its target on the next advancing step. Resume the
 /// dynamic tier first. Both reset operations restore the authored enabled state.
@@ -469,7 +468,7 @@ fn position_response(world: &World, id: u64, native: Duration) -> Duration {
 }
 
 /// Set the physical period used to turn position error into target velocity on
-/// local screws and universal axes. Native updates and actuator limits retain
+/// the joints of a multifidelity robot. Native updates and actuator limits retain
 /// their authored timing. The period must span at least one physics step.
 /// Configuration survives loaded-world reset. Passing `None` restores the
 /// native one-step response. All named joints are validated before mutation.
