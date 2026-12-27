@@ -69,7 +69,7 @@ pub use motion_columns::MotionColumns;
 pub use odometry_publisher::{
     GroundTruthOdometryDimensions, GroundTruthOdometryError, GroundTruthOdometryNoise,
     GroundTruthOdometryOffsets, GroundTruthOdometryPublication, GroundTruthOdometrySample,
-    GroundTruthOdometryScheduleFault,
+    GroundTruthOdometryScheduleFault, MAX_ODOMETRY_PUBLISHERS,
 };
 pub use pose_publisher::{
     PoseFramePublication, PoseFrameValue, PosePublication, PoseSample, StaticPosePublication,

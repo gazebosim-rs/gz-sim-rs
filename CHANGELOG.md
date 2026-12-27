@@ -24,6 +24,8 @@ Added:
   engine. Physics keeps the vertical, and contact stops the base. It costs about
   1.2 µs per base per step, against 9 µs for a `DiffDrive` robot
   (`mobile_base_fleet COUNT`). `Server` exposes it.
+- `OdometryPublisher` loads on the multifidelity engine, and on up to
+  `MAX_ODOMETRY_PUBLISHERS` (256) models instead of eight.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

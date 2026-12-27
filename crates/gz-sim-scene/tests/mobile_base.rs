@@ -4,8 +4,9 @@
 //! than what stands in its way.
 use gz_sim_core::{EntityId, Simulation};
 use gz_sim_scene::{
-    BaseCommand, BaseError, Name, PhysicsEngine, Velocity, WorldPose, base_command, command_base,
-    load_world_with_sdf_step, release_base, remove_model,
+    BaseCommand, BaseError, GroundTruthOdometrySample, MAX_ODOMETRY_PUBLISHERS, Name,
+    PhysicsEngine, Velocity, WorldPose, base_command, command_base, load_world_with_sdf_step,
+    release_base, remove_model,
 };
 use sdformat::NoResources;
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -216,6 +217,60 @@ fn a_release_leaves_the_base_coasting_and_a_reset_drops_its_command() {
     remove_model(&mut sim, base).unwrap();
     sim.step_exact(1).unwrap();
     assert_eq!(base_command(&sim, base), None);
+}
+
+#[test]
+fn every_base_of_a_fleet_has_odometry() {
+    let count = MAX_ODOMETRY_PUBLISHERS;
+    let start = |k: usize| {
+        [
+            (k % 16) as f64 * 3.0 - 24.0,
+            (k / 16) as f64 * 3.0 - 24.0,
+            0.1,
+        ]
+    };
+    let models: String = (0..count)
+        .map(|k| {
+            let [x, y, z] = start(k);
+            BASE.replace("name='base'", &format!("name='base_{k}'"))
+                .replace(
+                    "<pose>0 0 0.1 0 0 0<",
+                    &format!("<pose>{x} {y} {z} 0 0 {k}<"),
+                )
+                .replace(
+                    "</model>",
+                    "<plugin filename='gz-sim-odometry-publisher-system' \
+                     name='gz::sim::systems::OdometryPublisher'/></model>",
+                )
+        })
+        .collect();
+    let mut sim = world(0.01, &models);
+    let bases: Vec<_> = (0..count)
+        .map(|k| id(&sim, &format!("w::base_{k}")))
+        .collect();
+    let speed = |k: usize| 0.1 + k as f64 * 1e-3;
+    for (k, &base) in bases.iter().enumerate() {
+        let command = BaseCommand {
+            velocity: [speed(k), 0.0],
+            ..AT_ONCE
+        };
+        command_base(&mut sim, base, command).unwrap();
+    }
+    sim.step_exact(100).unwrap();
+    for (k, &base) in bases.iter().enumerate() {
+        let entity = gz_sim_core::entity_by_id(sim.world(), base).unwrap();
+        let sample = sim
+            .world()
+            .get::<GroundTruthOdometrySample>(entity)
+            .unwrap();
+        assert_eq!(sample.revision, 50, "50 Hz unless told otherwise");
+        assert_near(sample.linear[0], speed(k), 1e-6);
+        assert_near(sample.linear[1], 0.0, 1e-6);
+        let (sin, cos) = (k as f64).sin_cos();
+        let [x, y, _] = start(k);
+        assert_near(sample.pose.translation[0], x + speed(k) * cos, 1e-3);
+        assert_near(sample.pose.translation[1], y + speed(k) * sin, 1e-3);
+    }
 }
 
 #[test]

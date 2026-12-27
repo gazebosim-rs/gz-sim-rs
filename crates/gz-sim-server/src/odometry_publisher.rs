@@ -11,8 +11,8 @@ use gz_sim_proto::msgs::{
 };
 use gz_sim_scene::{
     EntityKind, GroundTruthOdometryDimensions as Dimensions,
-    GroundTruthOdometryPublication as Metadata, GroundTruthOdometrySample as Sample, Name,
-    PendingResetRemoval,
+    GroundTruthOdometryPublication as Metadata, GroundTruthOdometrySample as Sample,
+    MAX_ODOMETRY_PUBLISHERS, Name, PendingResetRemoval,
 };
 pub(super) struct Stream {
     entity: Entity,
@@ -146,7 +146,6 @@ fn packets(
 }
 // Preserve the owner/metadata/channel/output prefix; append original full name.
 pub(super) type Prepared = BTreeMap<String, (u64, Metadata, Channel, Arc<Output>, String)>;
-const MAX_ODOMETRY_PUBLISHERS: usize = 8;
 struct Original {
     identity: u64,
     name: String,
