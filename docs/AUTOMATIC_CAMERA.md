@@ -4,9 +4,12 @@
 
 `CameraServer` in `gz-camera-output` composes the existing headless `Server` and
 single-camera output pump. A recognized, bare **world**
-`gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and exactly one
-supported loaded camera are required. The qualified camera domain remains RGB,
-64×64 with the existing calibration, visual and capture limits. Camera metadata
+`gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and one to 16
+supported loaded cameras are required: `CameraServer::new_with_server_session` takes
+any mix of RGB and depth cameras, `CameraServer::new` one. Each camera that has an
+image subscriber runs its own renderer process. A camera has one of the supported
+[image sizes](CAMERA_CALIBRATION.md#image-sizes) and the existing calibration,
+visual and capture limits. Camera metadata
 without that world intent retains the manual API; it does not activate output.
 Duplicate Sensors records, model placement and Sensors payload are refused in
 this first application slice. These are scope limits, not native-invalid input.

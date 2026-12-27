@@ -531,10 +531,12 @@ impl SynchronizedRgbdOutput {
             let image = session
                 .declare_publisher(config.image_key)
                 .congestion_control(zenoh::qos::CongestionControl::Drop)
+                .priority(zenoh::qos::Priority::DataLow)
                 .wait()?;
             let info = session
                 .declare_publisher(config.info_key)
                 .congestion_control(zenoh::qos::CongestionControl::Drop)
+                .priority(zenoh::qos::Priority::DataLow)
                 .wait()?;
             if index == 1
                 && let Some(config) = cloud.take()

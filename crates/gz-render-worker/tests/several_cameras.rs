@@ -1,9 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Several cameras of both kinds and of different sizes, each with its renderer.
-use gz_camera_output::{
-    CameraOutputError, CameraServer, CameraServerError, CameraServerOptions, Progress,
-};
+use gz_camera_output::{CameraOutputError, CameraServer, CameraServerError, CameraServerOptions};
 use gz_sim_core::EntityId;
 use gz_sim_proto::{
     msgs::{Image, PixelFormatType, WorldControl, WorldReset},
@@ -147,28 +145,33 @@ fn every_camera_publishes_its_own_view_also_after_a_reset() {
             assert!(Instant::now() < until, "a subscriber was not matched");
             std::thread::yield_now();
         }
-        app.tick(&settings).unwrap();
-        let rows = app.capture_all().unwrap();
-        assert_eq!(
-            rows.iter().map(|row| row.sensor_id).collect::<Vec<_>>(),
-            cameras
-        );
-        for row in rows {
-            assert_eq!(row.result.unwrap().requested, Some(Progress::Pending));
-        }
-        let until = Instant::now() + Duration::from_secs(40);
-        for &id in &cameras {
-            while app.pump_camera(id).unwrap() != Some(Progress::ImagePublished) {
-                assert!(Instant::now() < until, "camera {id} published no image");
-                std::thread::yield_now();
+        // As an application runs them: every camera each step, busy or not. A
+        // loaded machine may drop an image, and the next one comes.
+        let mut received = vec![None; CAMERAS.len()];
+        let until = Instant::now() + Duration::from_secs(60);
+        while received.contains(&None) {
+            assert!(Instant::now() < until, "epoch {epoch}: an image is missing");
+            app.tick(&settings).unwrap();
+            let rows = app.capture_all().unwrap();
+            assert_eq!(
+                rows.iter().map(|row| row.sensor_id).collect::<Vec<_>>(),
+                cameras
+            );
+            for row in rows {
+                match row.result {
+                    Ok(_) | Err(CameraServerError::Camera(CameraOutputError::Busy)) => {}
+                    Err(error) => panic!("camera {}: {error}", row.sensor_id),
+                }
             }
+            for (received, images) in received.iter_mut().zip(&images) {
+                if let Some(sample) = images.try_recv().unwrap() {
+                    *received = Some(sample.payload().to_bytes().into_owned());
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1));
         }
-        for (index, (images, (kind, size))) in images.iter().zip(CAMERAS).enumerate() {
-            let sample = images
-                .recv_timeout(Duration::from_secs(5))
-                .unwrap()
-                .unwrap_or_else(|| panic!("epoch {epoch} camera {index}: no image"));
-            let image = Image::decode(sample.payload().to_bytes().as_ref()).unwrap();
+        for (index, (image, (kind, size))) in received.into_iter().zip(CAMERAS).enumerate() {
+            let image = Image::decode(image.unwrap().as_slice()).unwrap();
             assert_eq!(
                 [image.width, image.height],
                 size,

@@ -178,7 +178,7 @@ fn newly_parsed_runtime_effects_are_rejected_before_scene_creation() {
     rejected(
         &camera_xml.replace(
             "<image/>",
-            "<image><width>320</width><height>241</height></image>",
+            "<image><width>4097</width><height>241</height></image>",
         ),
         "non-IMU sensors",
     );

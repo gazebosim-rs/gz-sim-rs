@@ -90,7 +90,7 @@ struct Args {
     /// Trusted absolute offscreen worker executable (requires the rgb-camera build feature).
     #[arg(long, requires = "server")]
     camera_worker: Option<PathBuf>,
-    /// Explicitly run one RGB and one depth camera with independent outputs.
+    /// Require exactly one RGB and one depth camera, with independent outputs.
     #[arg(long, requires = "camera_worker", conflicts_with = "camera_rgbd_pair")]
     camera_mixed_pair: bool,
     /// Explicitly run one co-located synchronized RGB and depth pair.

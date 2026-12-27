@@ -1660,6 +1660,7 @@ impl Server {
             entity.get::<gz_sim_scene::EntityKind>() == Some(&gz_sim_scene::EntityKind::World)
                 && entity.contains::<gz_sim_scene::RenderingSensorsConfiguration>()
         });
+        let has_cameras = external_cameras.is_some();
         match external_cameras {
             Some(cameras) if !configured || !cameras.match_loaded(simulation.world()) => {
                 return Err(Error::CameraIdentity);
@@ -1685,13 +1686,12 @@ impl Server {
         let control_key = world_key(&format!("/world/{world_name}/control"))?;
         let poses_key = world_key(&format!("/world/{world_name}/pose/info"))?;
         let world_io = match zenoh_config {
-            Some(zenoh_config) => world_io::WorldIo::new_with_config(
-                clock_key,
-                control_key,
-                poses_key,
+            Some(zenoh_config) => world_io::WorldIo::open(
+                [clock_key, control_key, poses_key],
                 config.capacity,
                 config.max_message_bytes,
                 zenoh_config,
+                has_cameras,
             ),
             None => world_io::WorldIo::new(
                 clock_key,
