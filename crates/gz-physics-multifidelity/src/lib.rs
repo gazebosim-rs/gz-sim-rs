@@ -2001,8 +2001,8 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
-    /// Limit what efforts and motors may apply to a revolute (N·m) or prismatic (N)
-    /// robot joint, before the first step. More is refused.
+    /// Limit what the efforts of a step apply together to a revolute (N·m) or prismatic
+    /// (N) robot joint, before the first step.
     pub fn set_robot_joint_effort_limit(
         &mut self,
         id: JointId,

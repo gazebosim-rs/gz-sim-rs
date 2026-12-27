@@ -102,7 +102,8 @@ Added:
   resolved per point (`--rapier-per-point-friction`); spheres and braking are exact to 1%.
   makes such a link on the engine. A `ContactMaterial` that names one is refused.
 - A revolute or prismatic joint in such a model may have a finite `<effort>` without a
-  controller. Efforts and motors beyond it are refused, as they are on a screw joint.
+  controller. All efforts on it in a step, such as those of `ApplyJointForce`,
+  controllers and `queue_joint_effort`, apply no more than that together.
   `set_robot_joint_effort_limit` sets one on the engine.
 
 Changed:
