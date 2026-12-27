@@ -28,6 +28,11 @@ The narrow append helper uses standard OsString operations to preserve this rule
 Path::join would discard the earlier root. Explicit read_path uses normal absolute
 path semantics, independently of include lookup.
 
+The mesh of a collision or visual may have a `model://` URI, which these paths resolve
+as they do an include, to a `file://` URL that the viewer uses too. Applications that
+embed the loader pass them as `WorldRuntimeOptions::mesh_resources`. Meshes are not
+downloaded, but one of an included Fuel model has a path relative to that model.
+
 URI suffixes retain literal spelling. `file://a%20b.sdf` finds the literal-percent
 filename; `file://a b.sdf` finds the space filename. The including file's directory
 is not an implicit include root. Failed candidate stat calls are treated as misses,

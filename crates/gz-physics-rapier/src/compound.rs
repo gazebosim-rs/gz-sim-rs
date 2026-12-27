@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Retain the exact SDF part transforms on one native rigid link.
 use super::*;
-use gz_physics::{CollisionGeometry, CollisionPart, CollisionSpec};
+use gz_physics::{CollisionPart, CollisionSpec, PartGeometry};
 
 pub(super) fn collider_for_link(
     parts: &[CollisionPart],
@@ -16,8 +16,8 @@ pub(super) fn collider_for_link(
     let mut high = Vector::splat(f64::NEG_INFINITY);
     for part in parts {
         let shape = match &part.geometry {
-            CollisionGeometry::Primitive(shape) => collider(*shape)?,
-            CollisionGeometry::ConvexHull(points) => mesh::hull(points)?,
+            PartGeometry::Primitive(shape) => collider(*shape)?,
+            PartGeometry::ConvexHull(points) => mesh::hull(points)?,
         }
         .build();
         let local = Pose::from_parts(Vector::from(part.position), rotation(part.orientation)?)

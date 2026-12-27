@@ -207,7 +207,7 @@ pub use initial::{
 use bevy_ecs::prelude::*;
 use glam::{DQuat, DVec3};
 use gz_physics::{
-    BodyId, BodySpec, CollisionGeometry, CollisionPart, Inertia, MeshBodySpec, PhysicsBackend,
+    BodyId, BodySpec, CollisionPart, Inertia, MeshBodySpec, PartGeometry, PhysicsBackend,
     PhysicsError, PhysicsReset, PlaneSpec, RotationSpec, Shape,
 };
 use gz_physics_multifidelity::{IsotropicFriction, MaterialLinkMotion, MultiFidelityBackend};
@@ -784,6 +784,8 @@ pub struct WorldRuntimeOptions<'a> {
     pub convex_hulls: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
+    /// Where to find meshes with a `model://` URI. The resolver finds only included models.
+    pub mesh_resources: Option<&'a gz_assets::LocalResources>,
     /// SDF plugins the application implements; they load instead of failing admission.
     pub plugin_claims: Option<&'a PluginClaims>,
 }
@@ -884,6 +886,9 @@ fn load_world_with_automatic_owner(
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
     joints::forget_inert_metadata(&mut sdf.worlds[world_index].models);
+    if let Some(resources) = runtime.mesh_resources {
+        resources.locate_meshes(&mut sdf.worlds[world_index].models);
+    }
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
@@ -1707,7 +1712,7 @@ fn build_model(
                         }
                     };
                     solids.push(CollisionPart {
-                        geometry: CollisionGeometry::ConvexHull(points),
+                        geometry: PartGeometry::ConvexHull(points),
                         position: local.translation,
                         orientation: local.rotation,
                     });
@@ -1749,7 +1754,7 @@ fn build_model(
                 }
             };
             solids.push(CollisionPart {
-                geometry: CollisionGeometry::Primitive(shape),
+                geometry: PartGeometry::Primitive(shape),
                 position: local.translation,
                 orientation: local.rotation,
             });
@@ -1892,7 +1897,7 @@ fn build_model(
             None => {
                 let spec = BodySpec {
                     shape: match solids.first().map(|part| &part.geometry) {
-                        Some(CollisionGeometry::Primitive(shape)) => *shape,
+                        Some(PartGeometry::Primitive(shape)) => *shape,
                         // The parts give a link with a hull its shape.
                         _ => Shape::Sphere { radius: 1. },
                     },
@@ -1919,7 +1924,7 @@ fn build_model(
                     }
                     let compound = solids.len() > 1
                         || solids.first().is_some_and(|part| {
-                            matches!(part.geometry, CollisionGeometry::ConvexHull(_))
+                            matches!(part.geometry, PartGeometry::ConvexHull(_))
                                 || !identity(Transform {
                                     translation: part.position,
                                     rotation: part.orientation,

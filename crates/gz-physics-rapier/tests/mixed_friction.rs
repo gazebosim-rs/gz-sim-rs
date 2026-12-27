@@ -62,7 +62,7 @@ fn slide(
         .map(|mu| mu.map(|mu| IsotropicFriction::new(mu).unwrap()))
         .collect();
     let link = world.spawn_mixed_friction_link(
-        parts,
+        &parts.iter().copied().map(Into::into).collect::<Vec<_>>(),
         BodySpec {
             shape,
             position: [0., 0., 0.05],

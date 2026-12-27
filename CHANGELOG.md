@@ -120,6 +120,8 @@ Added:
   hull, beside other collisions of a link too. `--convex-hulls` and
   `WorldRuntimeOptions::convex_hulls` ask for the hulls of all meshes of moving links.
   `spawn_link_of_parts` and `spawn_material_mesh_link` do both on the engine.
+- A collision or visual mesh may have a `model://` URI, found on the resource paths as
+  included models are. Applications pass `WorldRuntimeOptions::mesh_resources`.
 
 Changed:
 

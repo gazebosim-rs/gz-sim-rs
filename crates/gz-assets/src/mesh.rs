@@ -85,6 +85,9 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
         return Err(invalid("mesh collision source must be a local SDF file"));
     }
     let uri = base.join(&mesh.uri).map_err(|e| invalid(e.to_string()))?;
+    if uri.scheme() == "model" {
+        return Err(invalid(format!("no resource path has {uri}")));
+    }
     if uri.scheme() != "file" || uri.query().is_some() || uri.fragment().is_some() {
         return Err(invalid(
             "mesh collisions require local glTF, STL or OBJ file URIs",
