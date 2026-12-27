@@ -1733,6 +1733,21 @@ class BoundedAuthenticationApi(unittest.TestCase):
                 self.assertEqual(len({request.full_url for request,_ in requests}), len(requests))
                 self.assertLessEqual(len(requests), 3)
 
+    def test_current_run_is_active_while_a_sibling_job_waits_for_a_runner(self):
+        fixture = ExactReviewQualification()
+        fixture.setUp()
+        for status, accepted in (('in_progress', True), ('queued', True), ('completed', False), ('pending', False)):
+            environment, run, jobs, artifacts, now, _ = fixture.current_input_fixture()
+            run['status'] = status
+            actions = [(0,json.dumps(data).encode()) for data in (run,jobs,artifacts)]
+            with self.subTest(status=status), self.scripted(actions) as state:
+                if accepted:
+                    self.assertEqual(reuse.authenticate_current_inputs(environment, state[0], now)['run_id'], 20)
+                else:
+                    with self.assertRaises(reuse.InputProofError) as raised:
+                        reuse.authenticate_current_inputs(environment, state[0], now)
+                    self.assert_safe(raised.exception, 'run_identity')
+
     def test_mandatory_wrapper_and_optional_main_never_leak_arbitrary_exception_text(self):
         fixture = ExactReviewQualification()
         fixture.setUp()

@@ -47,6 +47,10 @@ ARTIFACTS = tuple(ROLE_ARTIFACTS.values())
 INPUT_ROLES = CHECKS[:9]
 COMPANION_INPUT_ROLES = CHECKS[9:13]
 
+# GitHub calls a run queued while any of its jobs waits for a runner, also when
+# others already run.
+ACTIVE_RUN = ('in_progress', 'queued')
+
 # Only these literal categories may enter an authentication diagnostic. Never
 # interpolate request URLs, credentials, response bodies or exception strings.
 INPUT_PROOF_CATEGORIES = frozenset((
@@ -1533,7 +1537,7 @@ def authenticate_recovery_inputs(environment, fetch, now, *, log_fetch=None, roo
             or current.get('repository',{}).get('full_name')!=repository
             or current.get('head_repository',{}).get('full_name')!=repository
             or not isinstance(current.get('head_branch'),str)or not current['head_branch'].startswith('review/')
-            or current.get('status')!=('completed'if completed else'in_progress')
+            or current.get('status')not in(('completed',)if completed else ACTIVE_RUN)
             or (completed and current.get('conclusion')!='success')
             or (not completed and (environment.get('GZ_CI_RUN_HEAD_SHA')!=sha or environment.get('GZ_CI_HEAD_REPOSITORY')!=repository
                 or environment.get('GITHUB_EVENT_NAME')!='workflow_dispatch'
@@ -1792,7 +1796,7 @@ def authenticate_current_inputs(environment, fetch, now):
             or run.get('repository', {}).get('full_name') != repository
             or run.get('head_repository', {}).get('full_name') != head_repository
             or run.get('event') != environment['GITHUB_EVENT_NAME']
-            or run.get('status') != 'in_progress'
+            or run.get('status') not in ACTIVE_RUN
             or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
                 and run.get('head_branch') != environment['GITHUB_REF'].removeprefix('refs/heads/'))):
         raise InputProofError('run_identity')
