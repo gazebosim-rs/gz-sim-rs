@@ -207,7 +207,7 @@ pub use initial::{
 use bevy_ecs::prelude::*;
 use glam::{DQuat, DVec3};
 use gz_physics::{
-    BodyId, BodySpec, CollisionPart, CollisionSpec, Inertia, MeshBodySpec, PhysicsBackend,
+    BodyId, BodySpec, CollisionGeometry, CollisionPart, Inertia, MeshBodySpec, PhysicsBackend,
     PhysicsError, PhysicsReset, PlaneSpec, RotationSpec, Shape,
 };
 use gz_physics_multifidelity::{IsotropicFriction, MaterialLinkMotion, MultiFidelityBackend};
@@ -218,7 +218,11 @@ use gz_sim_core::{
     assign_id,
 };
 use sdformat::{Geometry, Model, ResourceResolver, Sdf, Transform};
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    sync::Arc,
+    time::Duration,
+};
 
 // Semantic frame composition introduces rounding even for coincident frames.
 const POSE_TOLERANCE: f64 = 1e-12;
@@ -514,11 +518,16 @@ pub struct ImuPublication {
     pub topic: String,
 }
 
+/// The document that names a mesh file, the file and the bits of its scale.
+type MeshKey = (String, String, [u64; 3]);
+
 struct SceneContext<'a> {
     gpu_tool_scene: bool,
     sole_observers: bool,
     contact_compounds: bool,
     convex_hulls: bool,
+    /// The vertices of meshes by file and scale.
+    hull_points: BTreeMap<MeshKey, Arc<[[f64; 3]]>>,
     world: &'a str,
     engine: PhysicsEngine,
     spherical_coordinates: Option<sdformat::SphericalCoordinates>,
@@ -1024,6 +1033,7 @@ fn load_world_with_automatic_owner(
         sole_observers: sole_plan.is_some(),
         contact_compounds,
         convex_hulls: runtime.convex_hulls,
+        hull_points: BTreeMap::new(),
         world: world_name,
         engine,
         spherical_coordinates: world.spherical_coordinates.clone(),
@@ -1652,31 +1662,6 @@ fn build_model(
                 name,
                 "collision surface parameters",
             )?;
-            let hull = match &collision.geometry {
-                Geometry::Mesh(mesh) if context.engine == PhysicsEngine::MultiFidelity => {
-                    let moves = context.convex_hulls && !is_static;
-                    let hull = mesh.optimization == sdformat::MeshOptimization::ConvexHull || moves;
-                    require(
-                        hull || is_static,
-                        name,
-                        "mesh collision on a moving link without the convex_hull optimization",
-                    )?;
-                    hull.then_some(mesh)
-                }
-                Geometry::Mesh(_) => {
-                    require(
-                        backend.as_ref().is_some_and(|b| b.engine() == "rapier"),
-                        name,
-                        "collision geometry",
-                    )?;
-                    None
-                }
-                _ => None,
-            };
-            let mesh_error = |source| LoadError::Mesh {
-                entity: name.clone(),
-                source,
-            };
             let local = sdf.resolve_pose(&collision.pose, &model.scoped_name, name, name)?;
             require(
                 identity(local)
@@ -1694,15 +1679,45 @@ fn build_model(
                 name,
                 "offset collision pose",
             )?;
-            if let Some(mesh) = hull {
-                solids.push(CollisionPart::ConvexHull {
-                    points: gz_assets::mesh::load_hull_points(mesh).map_err(mesh_error)?,
-                    position: local.translation,
-                    orientation: local.rotation,
-                });
-                continue;
-            }
             if let Geometry::Mesh(mesh) = &collision.geometry {
+                let local_engine = context.engine == PhysicsEngine::MultiFidelity;
+                require(
+                    local_engine || backend.as_ref().is_some_and(|b| b.engine() == "rapier"),
+                    name,
+                    "collision geometry",
+                )?;
+                let mesh_error = |source| LoadError::Mesh {
+                    entity: name.clone(),
+                    source,
+                };
+                let hull = mesh.optimization == sdformat::MeshOptimization::ConvexHull
+                    || context.convex_hulls && !is_static;
+                if local_engine && hull {
+                    // A fleet of one robot reads its files once.
+                    let key = (
+                        mesh.source.uri.clone(),
+                        mesh.uri.clone(),
+                        mesh.scale.map(f64::to_bits),
+                    );
+                    let points = match context.hull_points.entry(key) {
+                        Entry::Occupied(points) => points.get().clone(),
+                        Entry::Vacant(slot) => {
+                            let points = gz_assets::mesh::load_hull_points(mesh);
+                            slot.insert(points.map_err(mesh_error)?.into()).clone()
+                        }
+                    };
+                    solids.push(CollisionPart {
+                        geometry: CollisionGeometry::ConvexHull(points),
+                        position: local.translation,
+                        orientation: local.rotation,
+                    });
+                    continue;
+                }
+                require(
+                    !local_engine || is_static,
+                    name,
+                    "mesh collision on a moving link without the convex_hull optimization",
+                )?;
                 require(collisions.len() == 1, name, "compound mesh collision")?;
                 let geometry = gz_assets::mesh::load(mesh).map_err(mesh_error)?;
                 mesh_collision = Some((geometry, local));
@@ -1733,11 +1748,11 @@ fn build_model(
                     });
                 }
             };
-            solids.push(CollisionPart::Primitive(CollisionSpec {
-                shape,
+            solids.push(CollisionPart {
+                geometry: CollisionGeometry::Primitive(shape),
                 position: local.translation,
                 orientation: local.rotation,
-            }));
+            });
         }
         let mixed_friction = frictions.iter().any(|friction| *friction != frictions[0]);
         require(
@@ -1876,8 +1891,8 @@ fn build_model(
             }
             None => {
                 let spec = BodySpec {
-                    shape: match solids.first() {
-                        Some(CollisionPart::Primitive(part)) => part.shape,
+                    shape: match solids.first().map(|part| &part.geometry) {
+                        Some(CollisionGeometry::Primitive(shape)) => *shape,
                         // The parts give a link with a hull its shape.
                         _ => Shape::Sphere { radius: 1. },
                     },
@@ -1903,12 +1918,12 @@ fn build_model(
                         )?;
                     }
                     let compound = solids.len() > 1
-                        || solids.first().is_some_and(|part| match part {
-                            CollisionPart::Primitive(part) => !identity(Transform {
-                                translation: part.position,
-                                rotation: part.orientation,
-                            }),
-                            CollisionPart::ConvexHull { .. } => true,
+                        || solids.first().is_some_and(|part| {
+                            matches!(part.geometry, CollisionGeometry::ConvexHull(_))
+                                || !identity(Transform {
+                                    translation: part.position,
+                                    rotation: part.orientation,
+                                })
                         });
                     let id = if untouchable {
                         backend

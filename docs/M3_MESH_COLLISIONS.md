@@ -18,6 +18,8 @@ and beside other collisions. `--convex-hulls` (`WorldRuntimeOptions::convex_hull
 for that of all meshes of moving links, such as those of an arm converted from URDF,
 which cannot state it. A hull fills hollows: nothing enters a hollow or slot of a moving
 mesh. Give such a link several convex collisions instead. Decomposition is refused.
+Contact cost grows with the vertices of a hull, so prefer collision meshes whose hull
+has at most a few hundred.
 
 ## Reuse and missing semantics
 
