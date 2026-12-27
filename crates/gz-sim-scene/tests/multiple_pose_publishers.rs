@@ -495,7 +495,7 @@ fn ninth_owner_late_invalid_selection_duplicate_plugin_and_names_remain_closed_a
         ),
         plugin(1, "0", None, "").replace(
             "<use_pose_vector_msg>true</use_pose_vector_msg>",
-            "<use_pose_vector_msg>false</use_pose_vector_msg>",
+            "<use_pose_vector_msg>neither</use_pose_vector_msg>",
         ),
         plugin(1, "NaN", None, ""),
     ] {
