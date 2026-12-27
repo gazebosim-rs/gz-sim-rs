@@ -5,7 +5,7 @@ use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     ArticulationTier, Name, PhysicsEngine, Velocity, WeldError, WorldPose, attach_payload,
     links_welded, load_world_with_sdf_step, model_fidelity, queue_link_world_velocity,
-    release_weld, set_joint_force, set_model_fidelity, touching_links, weld_links,
+    release_weld, remove_model, set_joint_force, set_model_fidelity, touching_links, weld_links,
 };
 use sdformat::NoResources;
 
@@ -104,6 +104,12 @@ fn a_robot_stays_dynamic_while_it_holds_a_box_and_can_park_after() {
     assert!(refused.contains("external or duplicate joint"), "{refused}");
     release_weld(&mut sim, palm, held).unwrap();
     assert_eq!(model_fidelity(&sim, arm).unwrap(), before);
+
+    // It cannot park under a box that still rests on it.
+    let parcel = id(&sim, "default::parcel");
+    remove_model(&mut sim, parcel).unwrap();
+    sim.step_exact(1).unwrap();
+    set_model_fidelity(&mut sim, arm, ArticulationTier::Prescribed).unwrap();
 }
 
 #[test]

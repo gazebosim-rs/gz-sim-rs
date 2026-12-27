@@ -46,7 +46,10 @@ fn weld(world: &World, a: u64, b: u64) -> Result<Option<JointId>, WeldError> {
 
 /// Fix `child_link` to `parent_link` where they are now, until [`release_weld`], a reset
 /// or the removal of either. Both must be dynamic. They pass forces to each other and no
-/// longer collide with each other.
+/// longer collide with each other. A heavy load on a long lever makes the weld give a little.
+///
+/// A link with a queued velocity or wrench is refused until a step has applied it, and one
+/// of a carried payload until it is detached.
 pub fn weld_links(
     sim: &mut Simulation,
     parent_link: u64,
