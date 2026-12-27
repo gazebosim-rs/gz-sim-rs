@@ -210,6 +210,19 @@ fn serve_once(
     })
 }
 
+fn client_config(cache: &Path, port: u16) -> ClientConfig {
+    let mut config = ClientConfig {
+        cache_location: cache.into(),
+        servers: vec![ServerConfig {
+            url: format!("http://127.0.0.1:{port}"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    config.limits.request_timeout_ms = Some(5000);
+    config
+}
+
 #[test]
 fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
     let temp = TempDir::new().unwrap();
@@ -219,15 +232,7 @@ fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
     let config_file = "<model><name>robot</name><sdf version='1.12'>model.sdf</sdf></model>";
     let files = [("model.config", config_file), ("model.sdf", DOWNLOADED)];
     let server = serve_once(listener, archive(files));
-    let mut config = ClientConfig {
-        cache_location: cache.clone(),
-        servers: vec![ServerConfig {
-            url: format!("http://127.0.0.1:{port}"),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    config.limits.request_timeout_ms = Some(5000);
+    let config = client_config(&cache, port);
     let resolver = LocalResources::new(temp.path().into(), vec![], 4096)
         .unwrap()
         .with_downloading_fuel(FuelClient::new(config));
@@ -252,15 +257,7 @@ fn a_fuel_world_is_read_from_the_cache_and_downloaded_only_when_allowed() {
     let cache = temp.path().join("cache");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let mut config = ClientConfig {
-        cache_location: cache.clone(),
-        servers: vec![ServerConfig {
-            url: format!("http://127.0.0.1:{port}"),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    config.limits.request_timeout_ms = Some(5000);
+    let config = client_config(&cache, port);
     let resolver = || LocalResources::new(temp.path().into(), vec![], 4096).unwrap();
     let offline = resolver().with_cached_fuel(FuelClient::new(config.clone()));
     let online = resolver().with_downloading_fuel(FuelClient::new(config));

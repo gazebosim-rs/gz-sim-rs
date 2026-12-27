@@ -139,13 +139,9 @@ impl LocalResources {
         let (Some(url), Some(client)) = (url, &self.fuel) else {
             return self.read_path(world);
         };
-        let kind = ResourceKind::World;
-        let id = client.parse(url, kind)?;
-        let directory = match client.cached(kind, &id) {
-            Some(path) => path,
-            None if self.download => client.download(kind, &id, &[])?.path,
-            None => return Err(AssetError::WorldCacheMiss(url.into())),
-        };
+        let directory = self
+            .fuel_directory(client, ResourceKind::World, url)?
+            .ok_or_else(|| AssetError::WorldCacheMiss(url.into()))?;
         let entries = fs::read_dir(&directory).map_err(|source| AssetError::Io {
             path: directory.clone(),
             source,
@@ -156,6 +152,20 @@ impl LocalResources {
             .filter(|path| path.extension().is_some_and(|extension| extension == "sdf"))
             .min();
         self.read_path(&file.ok_or(AssetError::NoWorldFile(directory))?)
+    }
+
+    /// A Fuel resource's directory in the cache, downloaded first if that is allowed.
+    fn fuel_directory(
+        &self,
+        client: &FuelClient,
+        kind: ResourceKind,
+        url: &str,
+    ) -> Result<Option<PathBuf>, AssetError> {
+        let id = client.parse(url, kind)?;
+        Ok(match client.cached(kind, &id) {
+            None if self.download => Some(client.download(kind, &id, &[])?.path),
+            cached => cached,
+        })
     }
 
     pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
@@ -189,13 +199,8 @@ impl LocalResources {
         if let Some(client) = &self.fuel
             && is_http(uri)
         {
-            let id = client.parse(uri, ResourceKind::Model)?;
-            let path = match client.cached(ResourceKind::Model, &id) {
-                Some(path) => path,
-                None if self.download => client.download(ResourceKind::Model, &id, &[])?.path,
-                None => return Err(AssetError::CacheMiss),
-            };
-            return self.read_path(&path);
+            let path = self.fuel_directory(client, ResourceKind::Model, uri)?;
+            return self.read_path(&path.ok_or(AssetError::CacheMiss)?);
         }
         Err(AssetError::NotFound(uri.into()))
     }
