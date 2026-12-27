@@ -100,6 +100,7 @@ Added:
   `spawn_mixed_friction_link` makes such a link on the engine. A link whose sides
   differ and touch with flat faces turns too little, or not at all, unless friction is
   resolved per point (`--rapier-per-point-friction`); spheres and braking are exact to 1%.
+  makes such a link on the engine. A `ContactMaterial` that names one is refused.
 
 Changed:
 

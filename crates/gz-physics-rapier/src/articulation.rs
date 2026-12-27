@@ -436,7 +436,9 @@ impl RapierBackend {
             }
             // Regenerate manifolds whose effective mass changed on this boundary.
             // No cached contact history exists for isolated bodies.
-            let collider = self.world.bodies[handle].colliders()[0];
+            let Some(&collider) = self.world.bodies[handle].colliders().first() else {
+                continue;
+            };
             if self
                 .world
                 .narrow_phase

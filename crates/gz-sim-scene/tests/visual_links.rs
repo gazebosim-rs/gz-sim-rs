@@ -73,12 +73,49 @@ fn a_link_that_needs_a_body_still_needs_a_collision() {
         "</model>",
         "<joint name='j' type='fixed'><parent>world</parent><child>link</child></joint></model>",
     );
+    let hinge = |plugin: &str| {
+        let ball = |name: &str, x: f64| {
+            format!(
+                "<link name='{name}'><pose>{x} 0 1 0 0 0</pose><collision name='c'><geometry>\
+                 <sphere><radius>0.1</radius></sphere></geometry></collision></link>"
+            )
+        };
+        format!(
+            "<model name='arm'>{}{}<joint name='j' type='revolute'><parent>a</parent>\
+             <child>b</child><axis><xyz>0 0 1</xyz></axis></joint>{plugin}</model>",
+            ball("a", 0.),
+            ball("b", 1.)
+        )
+    };
+    let plain = hinge("");
+    load(&plain, PhysicsEngine::MultiFidelity).unwrap();
+    let loose = plain.replace("</model>", "<link name='loose'/></model>");
+    let switchable = hinge(
+        "<plugin filename='gz-sim-switchable-articulation-system' \
+         name='gz::sim::systems::SwitchableArticulation'/>",
+    );
+    load(&switchable, PhysicsEngine::MultiFidelity).unwrap();
+    let last = |models: &str, from: &str, to: &str| {
+        let at = models.rfind(from).unwrap();
+        format!("{}{to}{}", &models[..at], &models[at + from.len()..])
+    };
+    let masked = format!("</geometry>{NO_MASK}</collision>");
+    let switchable = last(&switchable, "</geometry></collision>", &masked);
+    let bounces = hinge(
+        "<plugin filename='gz-sim-contact-material-system' \
+         name='gz::sim::systems::ContactMaterial'><restitution link='b'>0.5</restitution></plugin>",
+    );
+    load(&bounces, PhysicsEngine::MultiFidelity).unwrap();
+    let bounces = last(&bounces, "</geometry></collision>", &masked);
     for (engine, models) in [
         (PhysicsEngine::Rapier, &falls),
         (PhysicsEngine::MultiFidelity, &falls),
         (PhysicsEngine::Rapier, &senses),
         (PhysicsEngine::MultiFidelity, &senses),
         (PhysicsEngine::Rapier, &jointed),
+        (PhysicsEngine::MultiFidelity, &loose),
+        (PhysicsEngine::MultiFidelity, &switchable),
+        (PhysicsEngine::MultiFidelity, &bounces),
     ] {
         let error = load(models, engine).err();
         assert!(

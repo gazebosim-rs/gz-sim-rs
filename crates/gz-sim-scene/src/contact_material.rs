@@ -56,7 +56,12 @@ pub(super) fn parse(
         }
         let link = node.attribute("link").ok_or_else(invalid)?;
         let mut links = model.links.iter();
-        let link_model = links.find(|l| l.name == link && !l.collisions.is_empty());
+        let link_model = links.find(|l| {
+            l.name == link
+                && l.collisions
+                    .iter()
+                    .any(|c| !crate::touches_nothing(&c.surface))
+        });
         let collisions = &link_model.ok_or_else(invalid)?.collisions;
         let value = node
             .text()
