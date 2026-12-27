@@ -34,42 +34,44 @@ pub(super) fn collider(points: &[[f64; 3]]) -> Result<ColliderBuilder, PhysicsEr
     points.sort_unstable_by(|a, b| a.partial_cmp(b).expect("finite points"));
     points.dedup();
     let points: Vec<_> = points.into_iter().map(Vector::from).collect();
-    let flat = || invalid("points must enclose a volume to have a convex hull");
-    let hull = polyhedron(&points).ok_or_else(flat)?;
-    if points.len().saturating_mul(hull.faces().len()) > MAX_CHECKS {
-        return Err(invalid("mesh is too detailed for a convex hull"));
+    let turned = spread(&points)
+        .ok_or_else(|| invalid("points must enclose a volume to have a convex hull"))?;
+    // The rounding of a file moves the points within a face by more than that of `f64`.
+    for flatness in [1e-8, 1e-6, 1e-5, 1e-4] {
+        let Some(hull) = polyhedron(&points, &turned, flatness) else {
+            continue;
+        };
+        if points.len().saturating_mul(hull.faces().len()) > MAX_CHECKS {
+            return Err(invalid("mesh is too detailed for a convex hull"));
+        }
+        if !holds(&hull, &points) {
+            continue;
+        }
+        let mut faces = hull.faces().iter();
+        let shape = if faces.any(|face| face.num_vertices_or_edges > 4) {
+            SharedShape::new(Hull(hull))
+        } else {
+            SharedShape::new(hull)
+        };
+        return Ok(ColliderBuilder::new(shape));
     }
-    let bounds = hull.local_aabb();
-    let slack = TOLERANCE * bounds.extents().length();
-    let planes: Vec<_> = hull
-        .faces()
-        .iter()
-        .map(|face| {
-            let corner = hull.vertices_adj_to_face()[face.first_vertex_or_edge as usize];
-            let offset = face.normal.dot(hull.points()[corner as usize]);
-            (face.normal, offset + slack)
-        })
-        .collect();
-    let outside = |point: &Vector| {
-        let beyond = |&(normal, offset): &(Vector, f64)| normal.dot(*point) > offset;
-        planes.iter().any(beyond)
-    };
-    if points.iter().any(outside) {
-        return Err(invalid("the convex hull of the points is inexact"));
-    }
-    let mut faces = hull.faces().iter();
-    let shape = if faces.any(|face| face.num_vertices_or_edges > 4) {
-        SharedShape::new(Hull(hull))
-    } else {
-        SharedShape::new(hull)
-    };
-    Ok(ColliderBuilder::new(shape))
+    Err(invalid("the convex hull of the points is inexact"))
 }
 
-/// The hull of distinct points. The solver drops features that are thin beside the size of
-/// its input, so it gets the points scaled to spread as far in every direction. That is an
+/// Whether no point is outside `hull` by more than the tolerance.
+fn holds(hull: &ConvexPolyhedron, points: &[Vector]) -> bool {
+    let slack = TOLERANCE * hull.local_aabb().extents().length();
+    hull.faces().iter().all(|face| {
+        let corner = hull.vertices_adj_to_face()[face.first_vertex_or_edge as usize];
+        let offset = face.normal.dot(hull.points()[corner as usize]) + slack;
+        points.iter().all(|point| face.normal.dot(*point) <= offset)
+    })
+}
+
+/// The points turned and scaled to spread as far in every direction, unless they lie in a
+/// plane. The solver drops features that are thin beside the size of its input. This is an
 /// affine map, which keeps the hull.
-fn polyhedron(points: &[Vector]) -> Option<ConvexPolyhedron> {
+fn spread(points: &[Vector]) -> Option<Vec<Vector>> {
     let furthest = |score: &dyn Fn(Vector) -> f64| {
         let points = points.iter().copied();
         points.max_by(|&a, &b| score(a).total_cmp(&score(b)))
@@ -92,8 +94,13 @@ fn polyhedron(points: &[Vector]) -> Option<ConvexPolyhedron> {
         return None;
     }
     turned.iter_mut().for_each(|point| *point /= widths);
-    let (corners, faces) = joggled_hull(&turned)?;
-    let corners = sharp(&turned, &corners, &faces);
+    Some(turned)
+}
+
+/// The hull of distinct points, solved from where `spread` puts them.
+fn polyhedron(points: &[Vector], turned: &[Vector], flatness: f64) -> Option<ConvexPolyhedron> {
+    let (corners, faces) = joggled_hull(turned)?;
+    let corners = sharp(turned, &corners, &faces, flatness);
     let turned: Vec<_> = corners.iter().map(|&corner| turned[corner]).collect();
     let (chosen, faces) = joggled_hull(&turned)?;
     let corners = chosen.into_iter().map(|corner| points[corners[corner]]);
@@ -122,9 +129,10 @@ fn joggled_hull(points: &[Vector]) -> Option<(Vec<usize>, Vec<[u32; 3]>)> {
     Some((corners?, faces))
 }
 
-/// The corners of a hull of unit spread where three faces meet. Points along an edge or in
+/// The corners of a hull of unit spread where three faces meet, whose normals differ by more
+/// than `flatness`. Points along an edge or in
 /// a face add slivers of triangles, whose normals point anywhere.
-fn sharp(points: &[Vector], corners: &[usize], faces: &[[u32; 3]]) -> Vec<usize> {
+fn sharp(points: &[Vector], corners: &[usize], faces: &[[u32; 3]], flatness: f64) -> Vec<usize> {
     let mut normals = vec![Vec::new(); corners.len()];
     for face in faces {
         let [a, b, c] = face.map(|corner| points[corners[corner as usize]]);
@@ -144,7 +152,7 @@ fn sharp(points: &[Vector], corners: &[usize], faces: &[[u32; 3]]) -> Vec<usize>
             .max_by(|a, b| sine(first, a).total_cmp(&sine(first, b)))?;
         let edge = first.cross(*second);
         let mut normals = normals.iter();
-        Some(normals.any(|normal| edge.dot(*normal).abs() > 1e-8))
+        Some(normals.any(|normal| edge.dot(*normal).abs() > flatness))
     };
     let corners = corners.iter().zip(&normals);
     corners

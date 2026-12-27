@@ -357,25 +357,6 @@ fn a_mesh_floor_has_the_friction_of_its_surface() {
 }
 
 #[test]
-fn a_box_slides_over_the_edges_within_a_flat_mesh() {
-    let temp = TempDir::new().unwrap();
-    let mut tiles = String::new();
-    for corner in 0..41 * 41 {
-        let [x, y] = [corner % 41, corner / 41].map(|v| 0.1 * f64::from(v) - 2.);
-        tiles += &format!("v {x} {y} 0\n");
-    }
-    for tile in 0..40 * 40 {
-        let a = tile % 40 + 41 * (tile / 40) + 1;
-        let (b, c, d) = (a + 1, a + 42, a + 41);
-        tiles += &format!("f {a} {b} {c}\nf {a} {c} {d}\n");
-    }
-    fs::write(temp.path().join("tiles.obj"), tiles).unwrap();
-    let expected = 0.5 * (2.94 - 0.1 * 9.8);
-    let distance = slid(&temp, "tiles.obj", 0.1);
-    assert!((distance - expected).abs() < 0.02, "{distance} {expected}");
-}
-
-#[test]
 fn collisions_of_one_mesh_file_keep_their_own_scale_pose_and_requests() {
     let temp = TempDir::new().unwrap();
     channel(&temp);

@@ -22,7 +22,12 @@ Contact cost grows with the vertices of a hull, so prefer collision meshes whose
 has at most a few hundred.
 Hulls are exact, also of thin plates and rods, except that a mesh whose points times
 its hull's faces exceed 2³⁰ is refused. Two hulls with faces of the same outline, exactly
-stacked, may shift by several millimeters before they rest. Models that are spawned while
+stacked, shift before they rest: 5 mm for a box, and 38 mm for the top one of three
+24-sided prisms of radius 0.1 m. A hull's face of more than four corners carries what
+lies on it by four of them, so a much smaller box near its rim may sink or fall through.
+Use a primitive or a static triangle surface for a round platform. The edges between
+the triangles of a static surface snag what slides over it, most with small triangles, so
+model a flat floor as a plane or a box. Models that are spawned while
 the simulation runs cannot have meshes.
 
 ## Reuse and missing semantics

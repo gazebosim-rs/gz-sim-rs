@@ -53,11 +53,10 @@ pub(super) fn collider(
         }
     }
     if !dynamic {
-        // Without the neighbors of a triangle, its edges snag what slides over a flat floor.
-        return ColliderBuilder::trimesh_with_flags(
+        // Empty flags preserve the supplied triangles: no deletion, merge or repair.
+        return ColliderBuilder::trimesh(
             vertices.iter().copied().map(Vector::from).collect(),
             triangles.to_vec(),
-            TriMeshFlags::FIX_INTERNAL_EDGES_TWO_SIDED,
         )
         .map_err(|error| PhysicsError::Native {
             engine: "rapier",

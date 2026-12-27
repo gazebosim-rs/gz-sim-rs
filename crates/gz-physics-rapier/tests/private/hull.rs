@@ -165,3 +165,28 @@ fn a_hull_of_many_corners_answers_as_its_polyhedron() {
         );
     }
 }
+
+#[test]
+fn a_hull_admits_the_rounding_of_a_mesh_file() {
+    let mut points = Vec::new();
+    for i in 0..216 {
+        let at = [i % 6, i / 6 % 6, i / 36].map(|n| f64::from(n) / 5.);
+        points.push([0.3 * at[0], 0.2 * at[1], 0.1 * at[2]]);
+    }
+    let sets = [
+        (points, 0.006),
+        (prism(32, 0.5, 1., 5), 16. * 0.25 * (TAU / 32.).sin()),
+    ];
+    for (points, exact) in sets {
+        for turn in 0..200 {
+            let turn = 0.0157 * f64::from(turn);
+            let turn = Rotation::from_scaled_axis(Vector::new(turn, 0.3 * turn, -turn));
+            let turned = points.iter().map(|&point| turn * Vector::from(point));
+            #[allow(clippy::cast_possible_truncation)]
+            let rounded = turned.map(|p| p.to_array().map(|v| f64::from(v as f32)));
+            let hull = collider(&rounded.collect::<Vec<_>>()).unwrap();
+            let volume = hull.shape.mass_properties(1.).mass();
+            assert!((volume / exact - 1.).abs() < 1e-5, "{turn:?} {volume}");
+        }
+    }
+}
