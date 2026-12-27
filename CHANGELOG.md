@@ -19,6 +19,11 @@ Added:
   `set_battery_recharging`, `set_battery_draining`, `set_battery_power_load` and
   `set_battery_charge` read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `CollisionGeometry` holds the shape each collision declares, on collision
+  entities, runtime clones included; reset restores it.
+- Occupancy map export (FW15): `gz-sim-rs WORLD --export-map DIRECTORY` and
+  `occupancy_map` cut a world's fixed collisions at a height into the PGM and YAML
+  that ROS map servers read. See [OCCUPANCY_MAP.md](docs/OCCUPANCY_MAP.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 
