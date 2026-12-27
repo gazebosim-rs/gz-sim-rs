@@ -45,3 +45,5 @@ mod tpe;
 mod upstream_double_pendulum;
 #[path = "../urdf_loading.rs"]
 mod urdf_loading;
+#[path = "../visual_links.rs"]
+mod visual_links;
