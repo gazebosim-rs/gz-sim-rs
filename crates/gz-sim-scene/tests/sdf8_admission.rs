@@ -303,6 +303,12 @@ fn merged_children_are_checked_without_rejecting_provenance() {
     ));
 }
 
+fn link(name: &str) -> String {
+    format!(
+        "<link name='{name}'><collision name='shape'><geometry><sphere><radius>0.5</radius></sphere></geometry></collision></link>"
+    )
+}
+
 #[test]
 fn newly_parsed_world_and_joint_constraints_fail_before_runtime() {
     let empty_collision = world("", "", "", "", "", "").replace(
@@ -312,11 +318,6 @@ fn newly_parsed_world_and_joint_constraints_fail_before_runtime() {
     rejected(&empty_collision, "collision geometry");
     let world_joint = "<joint name='joint' type='revolute'><parent>world</parent><child>robot::body</child><axis><xyz>0 0 1</xyz></axis></joint>";
     rejected(&world(world_joint, "", "", "", "", ""), "world joints");
-    let link = |name| {
-        format!(
-            "<link name='{name}'><collision name='shape'><geometry><sphere><radius>0.5</radius></sphere></geometry></collision></link>"
-        )
-    };
     let base = format!("{}{}", link("a"), link("b"));
     let leader = "<joint name='leader' type='revolute'><parent>world</parent><child>a</child><axis><xyz>0 0 1</xyz></axis></joint>";
     let follower = "<joint name='follower' type='revolute'><parent>world</parent><child>b</child><axis><xyz>0 0 1</xyz><mimic joint='leader' axis='axis'/></axis></joint>";
@@ -338,12 +339,6 @@ fn newly_parsed_world_and_joint_constraints_fail_before_runtime() {
 
 #[test]
 fn the_axis_of_a_fixed_joint_is_ignored() {
-    let link = |name| {
-        format!(
-            "<link name='{name}'><collision name='c'><geometry><sphere><radius>0.1</radius>\
-             </sphere></geometry></collision></link>"
-        )
-    };
     let xml = format!(
         "<sdf version='1.12'><world name='default'><model name='robot'>{}{}<joint name='mount'\
          type='fixed'><parent>a</parent><child>b</child><axis><xyz>0 0 1</xyz></axis></joint>\
@@ -354,6 +349,24 @@ fn the_axis_of_a_fixed_joint_is_ignored() {
     let engine = PhysicsEngine::MultiFidelity;
     let mut sim = load_world_with_sdf_step(&xml, "sdf8", "default", &NoResources, engine).unwrap();
     sim.step_exact(1).unwrap();
+
+    let mimic = xml
+        .replace(
+            "</model>",
+            &format!(
+                "{}<joint name='hinge' type='revolute'><parent>b</parent><child>c</child>\
+                 <axis><xyz>0 0 1</xyz></axis></joint></model>",
+                link("c")
+            ),
+        )
+        .replacen(
+            "</xyz>",
+            "</xyz><mimic joint='hinge' axis='axis'><multiplier>1</multiplier></mimic>",
+            1,
+        );
+    let refused = load_world_with_sdf_step(&mimic, "sdf8", "default", &NoResources, engine);
+    let refused = refused.err().unwrap().to_string();
+    assert!(refused.contains("joint mimic"), "{refused}");
 }
 
 #[test]
@@ -398,6 +411,9 @@ fn joint_physics_that_states_only_defaults_changes_nothing() {
             "<suspension><cfm>0</cfm><erp>0.8<",
         ),
         ("feedback>false<", "feedback>true<"),
+        ("<ode>", "<ode unknown='1'>"),
+        ("<limit>", "<limit><bounce>0</bounce>"),
+        ("<max_force>0.0<", "<max_force>0<!-- -->.1<"),
     ] {
         assert!(all.contains(default));
         let refused = load(&all.replace(default, other)).err().unwrap();

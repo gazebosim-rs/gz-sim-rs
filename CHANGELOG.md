@@ -153,6 +153,8 @@ Changed:
   keep the old behavior. `set_support_mass` does the same for other bodies on the engine.
 - Joints that `gz sdf` converted from URDF load: a joint's `<physics>` may state SDF's
   default values, and a fixed joint may have an axis, which has no effect. Other
+- A joint's `<physics>` may state SDF's default values, and a fixed joint may have an
+  axis, which has no effect. `gz sdf` writes both when it converts URDF. Other
   `<physics>` values stay refused.
 
 ## 2.6.0 — repeatable warehouse operations
