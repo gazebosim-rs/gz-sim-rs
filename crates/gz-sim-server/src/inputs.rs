@@ -176,11 +176,7 @@ fn number<T: FromStr>(word: Option<&str>) -> Result<T, InvalidInput> {
 
 /// The inputs that took effect, while they are recorded.
 #[derive(Resource, Default)]
-struct Recorded {
-    inputs: Vec<TimedInput>,
-    /// Links whose wrenches the next tick clears, also those set before it.
-    clears: Vec<u64>,
-}
+struct Recorded(Vec<TimedInput>);
 
 pub(super) fn start(sim: &mut Simulation) {
     sim.world_mut().init_resource::<Recorded>();
@@ -188,42 +184,28 @@ pub(super) fn start(sim: &mut Simulation) {
 
 pub(super) fn take(sim: &mut Simulation) -> Vec<TimedInput> {
     let recorded = sim.world_mut().get_resource_mut::<Recorded>();
-    recorded.map_or_else(Vec::new, |mut recorded| {
-        std::mem::take(&mut recorded.inputs)
-    })
+    recorded.map_or_else(Vec::new, |mut recorded| std::mem::take(&mut recorded.0))
 }
 
 /// Note that `input` took effect.
 pub(super) fn record(sim: &mut Simulation, input: Input) {
     let (epoch, time) = (sim.epoch(), sim.elapsed());
+    record_at(sim, TimedInput { epoch, time, input });
+}
+
+/// Note an input that took effect when it says.
+pub(super) fn record_at(sim: &mut Simulation, input: TimedInput) {
     if let Some(mut recorded) = sim.world_mut().get_resource_mut::<Recorded>() {
-        recorded.inputs.push(TimedInput { epoch, time, input });
+        recorded.0.push(input);
     }
 }
 
-/// Note a reset that took place at `epoch` and `time`.
-pub(super) fn record_reset(sim: &mut Simulation, epoch: u64, time: Duration) {
-    if let Some(mut recorded) = sim.world_mut().get_resource_mut::<Recorded>() {
-        // It also cancels the clears that wait for a tick.
-        recorded.clears.clear();
-        let input = Input::Reset;
-        recorded.inputs.push(TimedInput { epoch, time, input });
-    }
-}
-
-/// Note that the next tick clears a link's wrenches.
-pub(super) fn record_clear(sim: &mut Simulation, entity: u64) {
-    if let Some(mut recorded) = sim.world_mut().get_resource_mut::<Recorded>() {
-        recorded.clears.push(entity);
-    }
-}
-
-/// Note the clears that the tick about to run carries out.
+/// Note the wrench clears that the tick about to run carries out.
 pub(super) fn record_clears(sim: &mut Simulation) {
-    let recorded = sim.world_mut().get_resource_mut::<Recorded>();
-    let clears = recorded.map(|mut recorded| std::mem::take(&mut recorded.clears));
-    for entity in clears.unwrap_or_default() {
-        record(sim, Input::ClearLinkWrench { entity });
+    if sim.world().contains_resource::<Recorded>() {
+        for entity in gz_sim_scene::pending_link_wrench_clears(sim) {
+            record(sim, Input::ClearLinkWrench { entity });
+        }
     }
 }
 
@@ -291,7 +273,10 @@ impl Server {
                 model,
                 position,
                 orientation,
-            } => return self.place_model(model, position, orientation),
+            } => {
+                return self.admit_world_edit().is_ok()
+                    && self.place_model(model, position, orientation);
+            }
             Input::RemoveModel { model } => gz_sim_scene::remove_model(sim, model).is_ok(),
             Input::ImuRate { sensor, rate } => {
                 gz_sim_scene::set_imu_rate(sim, sensor, rate).is_ok()

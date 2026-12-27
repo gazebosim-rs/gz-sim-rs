@@ -2,12 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Canonical input admission; Scene owns force state and Physics owns integration.
 use crate::{
-    Counters, Error, ServerOptions,
+    Counters, Error, Input, ServerOptions,
     apply_link_wrench_io::{Channel, Command, Envelope, WrenchEndpoint, WrenchSetup},
-};
-use crate::{
-    Input,
-    inputs::{record, record_clear},
+    inputs::record,
 };
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_proto::msgs::{Entity, EntityWrench, entity::Type};
@@ -225,7 +222,6 @@ impl ApplyLinkWrenches {
                             let accepted = clear_apply_link_wrench(sim, id).is_ok();
                             if accepted {
                                 counters.link_wrench_clears_queued += 1;
-                                record_clear(sim, id);
                             }
                             accepted
                         })

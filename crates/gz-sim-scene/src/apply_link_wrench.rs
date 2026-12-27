@@ -341,6 +341,15 @@ pub fn drop_persistent_link_wrenches(
     state.persistent.retain(|entry| entry.target != target);
     Ok(())
 }
+/// The links whose persistent additions the next tick clears.
+pub fn pending_link_wrench_clears(sim: &Simulation) -> Vec<u64> {
+    let world = sim.world();
+    let Some(state) = world.get_resource::<State>() else {
+        return Vec::new();
+    };
+    let clears = state.clear.iter().filter(|target| live(world, **target));
+    clears.map(|target| target.id).collect()
+}
 pub(super) fn apply(world: &mut World) {
     world.resource_scope(|world, mut state: Mut<State>| {
         let valid = entity_by_id(world, state.world_id).is_some_and(|entity| {

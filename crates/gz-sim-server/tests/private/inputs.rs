@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
 use crate::ServerOptions;
-use crate::tests::{ask, isolated_server};
+use crate::tests::{ask, isolated_server, public_id};
 use gz_sim_core::EntityId;
 use gz_sim_proto::{
     msgs::{Pose, Twist, Vector3d},
     prost::{Message, Name as _},
 };
-use gz_sim_scene::{Name, PhysicsEngine, Velocity, WorldPose};
+use gz_sim_scene::{PhysicsEngine, Velocity, WorldPose};
 use std::num::NonZeroUsize;
 use zenoh::Wait;
 
@@ -48,12 +48,6 @@ fn server(partition: &str) -> Server {
     server
 }
 
-fn id(server: &Server, name: &str) -> u64 {
-    let mut entities = server.simulation().world().iter_entities();
-    let named = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
-    named.unwrap().get::<EntityId>().unwrap().get()
-}
-
 /// A body's id, pose and velocity.
 type Body = (u64, [f64; 3], [f64; 4], [[f64; 3]; 2]);
 
@@ -82,7 +76,7 @@ fn a_run_given_another_runs_inputs_repeats_it() {
     let mut first = server("inputs-first");
     first.record_inputs();
     let [robot, a, b, link] =
-        ["robot", "a", "b", "a::body"].map(|name| id(&first, &format!("default::{name}")));
+        ["robot", "a", "b", "a::body"].map(|name| public_id(&first, &format!("default::{name}")));
     let wrench = |persistent| Input::LinkWrench {
         entity: link,
         force: [3.0, 0.0, 1.0 / 3.0],
@@ -212,9 +206,8 @@ fn a_clear_that_a_reset_cancels_is_not_recorded() {
     let mut first = server("inputs-cancelled-clear");
     first.record_inputs();
     first.update().unwrap();
-    let link = id(&first, "default::a::body");
+    let link = public_id(&first, "default::a::body");
     gz_sim_scene::clear_apply_link_wrench(&mut first.simulation, link).unwrap();
-    record_clear(&mut first.simulation, link);
     assert!(first.apply_control(WorldControl {
         reset: Some(WorldReset {
             all: true,
@@ -235,10 +228,22 @@ fn a_clear_that_a_reset_cancels_is_not_recorded() {
 }
 
 #[test]
+fn a_clear_for_a_removed_link_is_not_recorded() {
+    let mut first = server("inputs-removed-clear");
+    first.record_inputs();
+    first.update().unwrap();
+    let [a, link] = ["a", "a::body"].map(|name| public_id(&first, &format!("default::{name}")));
+    gz_sim_scene::clear_apply_link_wrench(&mut first.simulation, link).unwrap();
+    gz_sim_scene::remove_model(&mut first.simulation, a).unwrap();
+    first.update().unwrap();
+    assert_eq!(first.take_recorded_inputs(), []);
+}
+
+#[test]
 fn a_wrench_set_after_a_clear_while_paused_is_kept() {
     let mut first = server("inputs-paused");
     first.record_inputs();
-    let link = id(&first, "default::a::body");
+    let link = public_id(&first, "default::a::body");
     let push = |server: &mut Server, force: f64| {
         let force = [force, 0.0, 0.0];
         let input = Input::LinkWrench {
@@ -255,7 +260,6 @@ fn a_wrench_set_after_a_clear_while_paused_is_kept() {
     // As the wire does it: the clear waits for the next tick.
     let clear = |server: &mut Server| {
         gz_sim_scene::clear_apply_link_wrench(&mut server.simulation, link).unwrap();
-        record_clear(&mut server.simulation, link);
     };
     push(&mut first, 3.0);
     for _ in 0..100 {

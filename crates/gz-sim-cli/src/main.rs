@@ -265,21 +265,8 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 viewer,
                 args.web_http_port,
             )
-        } else if args.record_inputs.is_some() || args.replay_inputs.is_some() {
-            live::run_with_inputs(
-                simulation,
-                &args.world,
-                args.run,
-                args.iterations.unwrap_or(0),
-                live::InputOptions {
-                    record: args.record_inputs,
-                    replay: args.replay_inputs,
-                },
-                viewer,
-                args.web_http_port,
-            )
         } else {
-            live::run_with_camera_http_port(
+            live::run_with_inputs(
                 simulation,
                 &args.world,
                 args.run,
@@ -287,6 +274,10 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 live::CameraOptions {
                     worker: args.camera_worker,
                     mixed_pair: args.camera_mixed_pair,
+                },
+                live::InputOptions {
+                    record: args.record_inputs,
+                    replay: args.replay_inputs,
                 },
                 viewer,
                 args.web_http_port,

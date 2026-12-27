@@ -1,8 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use crate::Input;
 use crate::{
-    Counters, Error,
+    Counters, Error, Input,
     world_io::{ControlRequest, WorldIo},
 };
 use bevy_ecs::hierarchy::ChildOf;

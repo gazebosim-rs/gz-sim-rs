@@ -358,14 +358,15 @@ impl InputRecording {
     fn start(options: &InputOptions, server: &mut Server) -> Result<Self, Box<dyn Error>> {
         let mut replayed = None;
         if let Some(path) = &options.replay {
-            replayed = Some(0);
+            let mut given = 0;
             for (index, line) in std::fs::read_to_string(path)?.lines().enumerate() {
                 let input = line
                     .parse()
                     .map_err(|error| format!("{} line {}: {error}", path.display(), index + 1))?;
                 server.schedule_input(input);
-                replayed = Some(index as u64 + 1);
+                given += 1;
             }
+            replayed = Some(given);
         }
         let file = options.record.as_ref().map(File::create_new).transpose()?;
         if file.is_some() {
@@ -376,15 +377,15 @@ impl InputRecording {
 
     fn write(&mut self, server: &mut Server) -> io::Result<()> {
         if let Some(file) = &mut self.file {
+            let mut lines = Vec::new();
             for input in server.take_recorded_inputs() {
-                writeln!(file, "{input}")?;
+                writeln!(lines, "{input}")?;
             }
+            file.write_all(&lines)?;
         }
         Ok(())
     }
-}
 
-impl InputRecording {
     /// Say how the replay went, since another world refuses inputs quietly.
     fn report(&self, server: &Server) {
         if let Some(given) = self.replayed {
@@ -397,12 +398,14 @@ impl InputRecording {
     }
 }
 
-/// Run without cameras, recording the world's inputs or replaying them.
+/// Run, recording the world's inputs or replaying them.
+#[allow(clippy::too_many_arguments)]
 pub fn run_with_inputs(
     simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
+    camera: CameraOptions,
     inputs: InputOptions,
     viewer: ViewerOptions,
     http_port: Option<u16>,
@@ -412,7 +415,7 @@ pub fn run_with_inputs(
         world,
         running,
         iterations,
-        CameraSelection::Independent(CameraOptions::default()),
+        CameraSelection::Independent(camera),
         inputs,
         viewer,
         http_port,

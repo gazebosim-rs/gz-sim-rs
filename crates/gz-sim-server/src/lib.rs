@@ -2385,7 +2385,8 @@ impl Server {
         if self.pending_reset {
             let (epoch, time) = (self.simulation.epoch(), self.simulation.elapsed());
             self.prepared_reset = Some(self.reset_scene()?);
-            inputs::record_reset(&mut self.simulation, epoch, time);
+            let input = Input::Reset;
+            inputs::record_at(&mut self.simulation, TimedInput { epoch, time, input });
         }
         Ok(())
     }

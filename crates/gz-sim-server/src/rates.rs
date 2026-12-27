@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use crate::Input;
-use crate::{Counters, Error, world_io};
+use crate::{Counters, Error, Input, world_io};
 use crate::{ServerOptions, SetupError};
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_proto::{
