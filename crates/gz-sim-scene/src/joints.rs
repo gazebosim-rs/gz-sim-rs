@@ -67,14 +67,18 @@ pub struct UniversalJointSample {
     pub epoch: u64,
 }
 
-/// Drop the joint `<physics>` that states only SDF's defaults, as converted URDF has.
-pub(super) fn forget_default_physics(models: &mut [Model]) {
+/// Drop what converted URDF joints state without effect: `<physics>` with only SDF's
+/// defaults, and the axis of a fixed joint.
+pub(super) fn forget_inert_metadata(models: &mut [Model]) {
     for model in models {
         for joint in &mut model.joints {
             let xml = joint.physics_xml.take();
             joint.physics_xml = xml.filter(|xml| !states_only_defaults(xml));
+            if joint.kind == sdformat::JointKind::Fixed {
+                joint.axis = None;
+            }
         }
-        forget_default_physics(&mut model.models);
+        forget_inert_metadata(&mut model.models);
     }
 }
 

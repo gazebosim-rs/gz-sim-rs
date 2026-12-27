@@ -334,6 +334,26 @@ fn newly_parsed_world_and_joint_constraints_fail_before_runtime() {
 }
 
 #[test]
+fn the_axis_of_a_fixed_joint_is_ignored() {
+    let link = |name| {
+        format!(
+            "<link name='{name}'><collision name='c'><geometry><sphere><radius>0.1</radius>\
+             </sphere></geometry></collision></link>"
+        )
+    };
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'><model name='robot'>{}{}<joint name='mount'\
+         type='fixed'><parent>a</parent><child>b</child><axis><xyz>0 0 1</xyz></axis></joint>\
+         </model></world></sdf>",
+        link("a"),
+        link("b")
+    );
+    let engine = PhysicsEngine::MultiFidelity;
+    let mut sim = load_world_with_sdf_step(&xml, "sdf8", "default", &NoResources, engine).unwrap();
+    sim.step_exact(1).unwrap();
+}
+
+#[test]
 fn joint_physics_that_states_only_defaults_changes_nothing() {
     let load = |physics: &str| {
         let xml = format!(
