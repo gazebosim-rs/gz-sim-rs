@@ -37,7 +37,9 @@ Added:
 - The multifidelity engine enforces the `<velocity>` limit of a revolute or prismatic
   joint in such a model, also under a force controller. It used to be refused. A
   driven joint may travel a few percent below its limit, and one with a limit of zero
-  stays put. A `DiffDrive` limits its own wheels by its commands alone. Limits roughly
+  is locked. Loaded chains of joints exceed their limits, by up to 75% for six hinges
+  with a heavy tip at 1 ms, and more with a longer step. More
+  `<additional_pgs_iterations>` reduces that. A `DiffDrive` limits its own wheels by its commands alone. Limits roughly
   double the time a small robot takes to step. `set_robot_joint_speed_limit` sets one on the engine.
 
 Changed:

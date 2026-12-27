@@ -212,8 +212,7 @@ pub struct JointMotor {
     /// Maximum force the motor can apply (Newtons for prismatic, Nm for revolute).
     pub max_force: Real,
     /// How far the velocity may stray from its target before the motor acts, on
-    /// impulse joints without softness between rigid bodies. With a target of zero
-    /// this makes the motor a speed limit.
+    /// impulse joints without softness. With a target of zero this makes the motor a speed limit.
     #[cfg_attr(feature = "serde-serialize", serde(default))]
     pub dead_band: Real,
     /// Internal: current impulse being applied.

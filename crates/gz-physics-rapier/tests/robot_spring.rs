@@ -879,3 +879,65 @@ fn speed_limits_stop_a_slider_and_a_hinge_only_from_going_faster() {
         }
     }
 }
+
+#[test]
+fn a_speed_limit_of_zero_holds_a_load_on_a_lever() {
+    let mut b = RapierBackend::new([0., 0., -9.8]).unwrap();
+    // The load hangs 0.25 m to the side of its hinge.
+    let child = sphere(&mut b, [0., 0.25, 0.]);
+    let j = b.add_robot_joint(None, child, [0.; 3], HINGE).unwrap();
+    b.set_robot_joint_speed_limit(j, Some(0.)).unwrap();
+    step(&mut b, 10_000);
+    let s = b.joint_state(j).unwrap();
+    assert!(s.position.abs() < 1e-4, "{s:?}");
+}
+
+#[test]
+fn a_slider_moves_at_its_speed_limit_below_a_wrist_that_has_limits_too() {
+    let mut b = RapierBackend::new([0., 0., -9.8]).unwrap();
+    let carriage = sphere(&mut b, [0.; 3]);
+    let hand = sphere(&mut b, [0., 0., 0.3]);
+    let lift = RobotJoint::Prismatic {
+        axis: [0., 0., 1.],
+        limits: None,
+    };
+    let lift = b.add_robot_joint(None, carriage, [0.; 3], lift).unwrap();
+    b.set_robot_joint_speed_limit(lift, Some(0.5)).unwrap();
+    let wrist = RobotJoint::Universal {
+        axes: [[1., 0., 0.], [0., 1., 0.]],
+        limits: [None; 2],
+        effort_limits: [f64::INFINITY; 2],
+    };
+    let wrist = b
+        .add_robot_joint(Some(carriage), hand, [0., 0., 0.3], wrist)
+        .unwrap();
+    b.set_joint_angular_speed_limits(wrist, [Some(2.); 2])
+        .unwrap();
+    step(&mut b, 500);
+    let s = b.joint_state(lift).unwrap();
+    assert!((s.velocity + 0.5).abs() < 0.01, "{s:?}");
+}
+
+#[test]
+fn a_joint_with_friction_and_a_speed_limit_repeats_after_reset() {
+    let mut b = RapierBackend::new([0., 0., -9.8]).unwrap();
+    let upper = sphere(&mut b, [0., 0.3, 0.]);
+    let fore = sphere(&mut b, [0., 0.6, 0.]);
+    let shoulder = b.add_robot_joint(None, upper, [0.; 3], HINGE).unwrap();
+    b.set_robot_joint_friction(shoulder, 2.).unwrap();
+    b.set_robot_joint_speed_limit(shoulder, Some(0.3)).unwrap();
+    let elbow = b
+        .add_robot_joint(Some(upper), fore, [0., 0.3, 0.], HINGE)
+        .unwrap();
+    b.set_robot_joint_friction(elbow, 1.).unwrap();
+    b.set_robot_joint_speed_limit(elbow, Some(0.3)).unwrap();
+    let mut run = || {
+        step(&mut b, 1000);
+        let end = [shoulder, elbow].map(|j| b.joint_state(j).unwrap());
+        b.reset().unwrap();
+        end
+    };
+    let first = run();
+    assert!(first[0].position.abs() > 0.1, "{first:?}");
+    assert_eq!(run(), first);
+}

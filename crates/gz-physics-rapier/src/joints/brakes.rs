@@ -17,7 +17,8 @@ impl Construction {
         brakes.max(self.additional_pgs_iterations.into())
     }
 
-    /// Rows that only slow the joint: friction, and a limit on its speed.
+    /// Rows that only slow the joint: friction, and a limit on its speed. A limit of
+    /// zero holds it where it is.
     pub(super) fn insert_brakes(
         self,
         world: &mut PhysicsWorld,
@@ -25,6 +26,11 @@ impl Construction {
         child: RigidBodyHandle,
     ) -> [Option<ImpulseJointHandle>; 2] {
         let axis = self.motor_axis();
+        // Without a bias to correct it, the solver's residual would creep under a load.
+        if self.speed_limit == Some(0.) {
+            let lock = self.free_row().locked_axes(axis.into());
+            return [Some(world.insert_impulse_joint(parent, child, lock)), None];
+        }
         let mut insert = |max_force, dead_band| {
             let mut row = self
                 .free_row()
@@ -60,8 +66,10 @@ impl RapierBackend {
         self.replace_brakes(id, |joint| joint.friction = friction)
     }
 
-    /// Keep a revolute (rad/s) or prismatic (m/s) robot joint from exceeding a speed,
-    /// whatever drives it. Set it as [`Self::set_robot_joint_friction`].
+    /// Limit the speed of a revolute (rad/s) or prismatic (m/s) robot joint, whatever
+    /// drives it. A limit of zero locks the joint. The solver's residual lets heavily
+    /// loaded chains exceed a limit, more so with a longer step. Set it as
+    /// [`Self::set_robot_joint_friction`].
     pub fn set_robot_joint_speed_limit(
         &mut self,
         id: JointId,
@@ -95,16 +103,15 @@ impl RapierBackend {
         }
         edit(&mut initial);
         let (parent, child) = self.joint_bodies(initial);
-        let rows = initial.insert_brakes(&mut self.world, parent, child);
         let joint = self.joints.records.get_mut(&id).expect("checked joint");
-        joint.initial = initial;
-        self.world.bodies[child].set_additional_pgs_iterations(initial.extra_iterations());
-        for old in std::mem::replace(&mut joint.brakes, rows)
-            .into_iter()
-            .flatten()
-        {
+        // Removing a row moves the last one into its place. Remove the old ones first,
+        // or the order differs from the one that reset gives them.
+        for old in std::mem::take(&mut joint.brakes).into_iter().flatten() {
             self.world.remove_impulse_joint(old);
         }
+        joint.brakes = initial.insert_brakes(&mut self.world, parent, child);
+        joint.initial = initial;
+        self.world.bodies[child].set_additional_pgs_iterations(initial.extra_iterations());
         Ok(())
     }
 }
