@@ -504,7 +504,18 @@ fn batteries_are_driven_through_the_server() {
         server.set_battery_power_load(robot, 1, -1.0),
         Err(Error::Battery(gz_sim_scene::BatteryError::InvalidLoad))
     ));
+    server.set_battery_charge(robot, 0.25).unwrap();
+    let state = gz_sim_scene::battery_state(server.simulation(), robot).unwrap();
+    assert!((state.charge - 0.25).abs() < 1e-12, "{state:?}");
+    assert!(matches!(
+        server.set_battery_charge(robot, -1.0),
+        Err(Error::Battery(gz_sim_scene::BatteryError::InvalidCharge))
+    ));
     server.reset_failed = true;
+    assert!(matches!(
+        server.set_battery_charge(robot, 0.5),
+        Err(Error::ResetStreams)
+    ));
     assert!(matches!(
         server.set_battery_recharging(robot, false),
         Err(Error::ResetStreams)

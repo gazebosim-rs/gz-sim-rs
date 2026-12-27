@@ -2232,6 +2232,19 @@ impl Server {
         )?)
     }
 
+    /// Set the charge a model's battery holds, as
+    /// [`gz_sim_scene::set_battery_charge`].
+    pub fn set_battery_charge(&mut self, model: u64, charge: f64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_battery_charge(
+            &mut self.simulation,
+            model,
+            charge,
+        )?)
+    }
+
     /// Set a consumer's power draw on a model's battery, as
     /// [`gz_sim_scene::set_battery_power_load`].
     pub fn set_battery_power_load(
