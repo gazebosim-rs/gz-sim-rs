@@ -80,6 +80,11 @@ Added:
   joints of the kinds that engine loads, such as a lift or sprung castors. Only one
   ball caster was admitted. A fixed joint or damping still needs a joint in the model
   that is neither fixed nor revolute.
+- The multifidelity engine enforces the `<velocity>` limit of a revolute or prismatic
+  joint in such a model, also under a force controller. It used to be refused. A
+  driven joint may travel a few percent below its limit, and one with a limit of zero
+  stays put. A `DiffDrive` limits its own wheels by its commands alone. Limits roughly
+  double the time a small robot takes to step. `set_robot_joint_speed_limit` sets one on the engine.
 
 Changed:
 

@@ -57,3 +57,9 @@ extra synchronization or heap buffer. The simulator admits only one ideal,
 unactuated, unlimited world-mounted revolute and validates a complete interval;
 this is not a general multibody or contact wrench interface.
 [Implementation and retained Rust controls](../../crates/gz-physics-rapier/src/joints/reaction.rs)
+
+A joint motor can have a dead band. Within `JointMotor::dead_band` of its target
+velocity it does nothing, and outside it brings the velocity back to the band's edge
+in one solver row. A zero target makes that a speed limit. The default of zero leaves
+every row as it was. Multibody joints and the 2D wide rows ignore the field.
+[The robot speed limits](../../crates/gz-physics-rapier/src/joints/brakes.rs) use it.

@@ -1455,10 +1455,14 @@ fn build_model(
             drive_pose,
         )?;
     }
-    let actuated: Vec<_> = drive_plan
+    let drive_wheels: Vec<_> = drive_plan
         .as_ref()
         .into_iter()
         .flat_map(|plan| plan.names())
+        .collect();
+    let actuated: Vec<_> = drive_wheels
+        .iter()
+        .copied()
         .chain(
             controller_plan
                 .as_ref()
@@ -2284,6 +2288,7 @@ fn build_model(
             sim,
             backend,
             construction,
+            &drive_wheels,
         )?;
         force_torque::spawn(sdf, model, context, sim, backend)?;
         for (pad, stiffness) in pad_stiffness {

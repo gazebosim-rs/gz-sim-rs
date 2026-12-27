@@ -1963,6 +1963,18 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Keep a revolute (rad/s) or prismatic (m/s) robot joint from exceeding a speed,
+    /// before the first step.
+    pub fn set_robot_joint_speed_limit(
+        &mut self,
+        id: JointId,
+        limit: Option<f64>,
+    ) -> Result<(), PhysicsError> {
+        self.solver
+            .set_robot_joint_speed_limit(id, limit)
+            .map_err(engine_error)
+    }
+
     /// Set the Coulomb friction of a revolute (N·m) or prismatic (N) robot joint,
     /// before the first step.
     pub fn set_robot_joint_friction(
