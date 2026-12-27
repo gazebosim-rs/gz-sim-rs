@@ -1423,7 +1423,7 @@ pub struct Server {
     pose_rate: poses::PublicationRate,
     interest_policy: InterestPolicy,
     removals: removals::Removals,
-    pose_requests: set_pose::PoseRequests,
+    pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
@@ -1742,14 +1742,15 @@ impl Server {
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
         let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
-        let [remove, remove_blocking, set_pose, set_poses] = world_io.service_inputs([
-            (service("remove")?, "gz.msgs.Entity"),
-            (service("remove/blocking")?, "gz.msgs.Entity"),
-            (service("set_pose")?, "gz.msgs.Pose"),
-            (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+        let [remove, remove_blocking, pose_requests] = world_io.service_inputs([
+            vec![(service("remove")?, "gz.msgs.Entity")],
+            vec![(service("remove/blocking")?, "gz.msgs.Entity")],
+            vec![
+                (service("set_pose")?, "gz.msgs.Pose"),
+                (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+            ],
         ])?;
         let removals = removals::Removals::new([remove, remove_blocking]);
-        let pose_requests = set_pose::PoseRequests::new([set_pose, set_poses]);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()

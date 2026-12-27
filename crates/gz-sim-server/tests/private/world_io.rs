@@ -20,7 +20,7 @@ impl WorldIo {
         &self,
         keys: [String; 2],
     ) -> std::result::Result<[mpsc::Receiver<ControlRequest>; 2], crate::Error> {
-        self.service_inputs(keys.map(|key| (key, "gz.msgs.Entity")))
+        self.service_inputs(keys.map(|key| vec![(key, "gz.msgs.Entity")]))
     }
 }
 
@@ -525,6 +525,7 @@ fn concurrent_io_polling_never_rejects_an_empty_cpu_reply_slot() {
         let (response, replies) = mpsc::sync_channel(1);
         requests.send(replies).unwrap();
         ControlRequest {
+            service: 0,
             payload: Vec::new(),
             response,
             reply_failures: Arc::clone(&failures),
@@ -537,6 +538,7 @@ fn concurrent_io_polling_never_rejects_an_empty_cpu_reply_slot() {
     drop(replies);
     assert!(
         ControlRequest {
+            service: 0,
             payload: Vec::new(),
             response,
             reply_failures: Arc::clone(&failures),
@@ -553,6 +555,7 @@ fn reply_discard_after_empty_observation_counts_only_admitted_responses() {
     let (response, replies) = mpsc::sync_channel(1);
     assert!(matches!(replies.try_recv(), Err(mpsc::TryRecvError::Empty)));
     ControlRequest {
+        service: 0,
         payload: Vec::new(),
         response,
         reply_failures: Arc::clone(&failures),
@@ -566,6 +569,7 @@ fn reply_discard_after_empty_observation_counts_only_admitted_responses() {
     let (response, replies) = mpsc::sync_channel(1);
     let duplicate = response.clone();
     ControlRequest {
+        service: 0,
         payload: Vec::new(),
         response,
         reply_failures: Arc::clone(&failures),
@@ -574,6 +578,7 @@ fn reply_discard_after_empty_observation_counts_only_admitted_responses() {
     .unwrap();
     assert!(
         ControlRequest {
+            service: 0,
             payload: Vec::new(),
             response: duplicate,
             reply_failures: Arc::clone(&failures),
@@ -834,7 +839,7 @@ fn actual_query_discard_after_empty_observation_is_counted_once() {
         .unwrap();
     let (commands, incoming) = mpsc::sync_channel(1);
     let mut pending = Vec::new();
-    queue_request(query, &commands, &mut pending, &io.reply_failures).unwrap();
+    queue_request(query, &commands, 0, &mut pending, &io.reply_failures).unwrap();
     let plain = incoming.recv_timeout(Duration::from_secs(2)).unwrap();
     let request = pending.pop().unwrap();
     assert!(matches!(
@@ -873,7 +878,7 @@ fn closed_session_ready_reply_failure_is_counted_once() {
         .unwrap();
     let (commands, incoming) = mpsc::sync_channel(1);
     let mut pending = Vec::new();
-    queue_request(query, &commands, &mut pending, &io.reply_failures).unwrap();
+    queue_request(query, &commands, 0, &mut pending, &io.reply_failures).unwrap();
     incoming
         .recv_timeout(Duration::from_secs(2))
         .unwrap()

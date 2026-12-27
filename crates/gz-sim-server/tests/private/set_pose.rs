@@ -176,3 +176,53 @@ fn what_cannot_be_set_is_refused_and_changes_nothing() {
     server.shutdown();
     assert!(matches!(server.update(), Err(Error::WorldClosed)));
 }
+
+#[test]
+fn requests_of_both_services_are_answered_in_the_order_they_came() {
+    let mut server = server("set-pose-order");
+    let a = id(server.simulation(), "a");
+    let session = server.zenoh_session();
+    let send = |service: &str, payload: Vec<u8>| {
+        let topic = format!("/world/default/{service}");
+        let key = server.options().topic_key(&topic).unwrap();
+        session.get(key).payload(payload).wait().unwrap()
+    };
+    let vector = PoseV {
+        pose: vec![at("a", 1.0)],
+        ..Default::default()
+    };
+    let replies = [
+        send("set_pose_vector", vector.encode_to_vec()),
+        send("set_pose", at("a", 2.0).encode_to_vec()),
+    ];
+    // Both wait before the first is read.
+    std::thread::sleep(Duration::from_millis(200));
+    server.poll_set_pose().unwrap();
+    for reply in replies {
+        let reply = reply.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let bytes = reply
+            .into_result()
+            .unwrap()
+            .payload()
+            .to_bytes()
+            .into_owned();
+        assert!(Boolean::decode(bytes.as_slice()).unwrap().data);
+    }
+    let state = model_state(server.simulation(), a).unwrap();
+    assert_eq!(state.translation[0], 2.0);
+}
+
+#[test]
+fn a_carried_model_is_not_set() {
+    let mut server = server("set-pose-carried");
+    let b = id(server.simulation(), "b");
+    let carrier = crate::tests::public_id(&server, "default::a::body");
+    let offset = gz_sim_scene::WorldPose {
+        translation: [0.0, 5.0, 0.0],
+        rotation: [0.0, 0.0, 0.0, 1.0],
+    };
+    gz_sim_scene::attach_payload(&mut server.simulation, carrier, b, Some(offset)).unwrap();
+    assert!(!ask(&mut server, "set_pose", at("b", 1.0).encode_to_vec()));
+    gz_sim_scene::detach_payload(&mut server.simulation, b).unwrap();
+    assert!(ask(&mut server, "set_pose", at("b", 1.0).encode_to_vec()));
+}

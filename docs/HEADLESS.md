@@ -23,6 +23,9 @@ independent Rust message and transport libraries. It owns these endpoints:
 | `/set_pose` | gz.msgs.Pose to gz.msgs.Boolean; reply reports whether the model was put there |
 | `/set_pose_vector` | gz.msgs.Pose_V, set in order up to the first that cannot be |
 
+The pose services put a model anywhere that `set_model_state` can: a model of one
+link without joints or sensors, that nothing carries, in a world without cameras.
+
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source
 contracts come from pinned gz-sim SimulationRunner, UserCommands, Util and the
