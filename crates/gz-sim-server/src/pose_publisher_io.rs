@@ -1,7 +1,10 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! CPU pose-publisher leases and declarations owned exclusively by the publication IO thread.
-use gz_sim_proto::{msgs::PoseV, prost::Name};
+use gz_sim_proto::{
+    msgs::{Pose, PoseV},
+    prost::Name,
+};
 use std::{
     collections::BTreeMap,
     sync::{
@@ -55,6 +58,7 @@ impl PosePublisherJob {
 
 struct Declaration {
     key: String,
+    message: String,
     lease: Weak<PosePublisherOutput>,
     publisher: Publisher<'static>,
     _presence: LivelinessToken,
@@ -76,6 +80,7 @@ impl PosePublisherDeclarations {
         &mut self,
         session: &zenoh::Session,
         key: String,
+        vector: bool,
         process: &str,
         node: &str,
         retired: mpsc::SyncSender<PosePublisherId>,
@@ -84,9 +89,17 @@ impl PosePublisherDeclarations {
         if session.is_closed() {
             return Err("world session is closed".into());
         }
+        let message = if vector {
+            PoseV::full_name()
+        } else {
+            Pose::full_name()
+        };
         // Topic sharing is resolved at setup, not by retaining a second CPU registry.
         if let Some((&id, entry)) = self.entries.iter().find(|(_, entry)| entry.key == key) {
             if let Some(output) = entry.lease.upgrade() {
+                if entry.message != message {
+                    return Err("a pose-publisher key has one message type".into());
+                }
                 return Ok(output);
             }
             // Arc's strong count reaches zero before the CPU destructor sets dirty.
@@ -95,7 +108,7 @@ impl PosePublisherDeclarations {
                 self.dirty = None;
             }
         }
-        let token = crate::world_io::presence(&key, process, node, "MP", &PoseV::full_name())?;
+        let token = crate::world_io::presence(&key, process, node, "MP", &message)?;
         let publisher = session
             .declare_publisher(key.clone())
             .congestion_control(CongestionControl::Drop)
@@ -117,6 +130,7 @@ impl PosePublisherDeclarations {
             output.id,
             Declaration {
                 key,
+                message,
                 lease: Arc::downgrade(&output),
                 publisher,
                 _presence: presence,
@@ -159,7 +173,7 @@ impl PosePublisherDeclarations {
         entry
             .publisher
             .put(job.bytes)
-            .attachment(PoseV::full_name())
+            .attachment(entry.message.as_str())
             .wait()?;
         Ok(true)
     }

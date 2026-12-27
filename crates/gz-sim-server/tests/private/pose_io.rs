@@ -35,7 +35,7 @@ fn output(
     sender: mpsc::SyncSender<PosePublisherId>,
 ) -> Arc<PosePublisherOutput> {
     registry
-        .get_or_create(session, key.into(), "process", "node", sender)
+        .get_or_create(session, key.into(), true, "process", "node", sender)
         .unwrap()
 }
 fn count_tokens(session: &zenoh::Session) -> usize {
@@ -210,7 +210,7 @@ fn pose_publisher_closed_session_refuses_setup_and_put_and_releases_declarations
     assert!(registry.is_empty() && registry.dirty.is_none());
     assert!(
         registry
-            .get_or_create(&session, key(), "p", "n", wake)
+            .get_or_create(&session, key(), true, "p", "n", wake)
             .is_err()
     );
 }
@@ -223,7 +223,7 @@ fn pose_publisher_invalid_setup_and_foreign_jobs_cannot_publish_or_leave_watch_s
     for key in ["invalid", "@/test@/bad//key"] {
         assert!(
             registry
-                .get_or_create(&session, key.into(), "p", "n", wake.clone())
+                .get_or_create(&session, key.into(), true, "p", "n", wake.clone())
                 .is_err()
         );
         assert!(registry.is_empty() && registry.dirty.is_none());

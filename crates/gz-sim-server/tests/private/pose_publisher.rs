@@ -12,6 +12,7 @@ use gz_sim_scene::{
 const XML: &str = include_str!("../../../gz-sim-scene/tests/fixtures/m27_pose_publisher.sdf");
 fn metadata() -> PosePublication {
     PosePublication {
+        vector: true,
         static_publication: None,
         model_name: "rig".into(),
         topic: "/m27/pose".into(),
@@ -126,12 +127,15 @@ fn pose_publisher_invalid_metadata_or_one_bad_transform_cannot_encode_a_partial_
     }
 }
 fn server(xml: &str) -> Server {
+    server_on(PhysicsEngine::Rapier, xml)
+}
+fn server_on(engine: PhysicsEngine, xml: &str) -> Server {
     let sim = load_world_with_sdf_step(
         xml,
         "server-m27.sdf",
         "default",
         &sdformat::NoResources,
-        PhysicsEngine::Rapier,
+        engine,
     )
     .unwrap();
     let mut config = zenoh::Config::default();
@@ -825,6 +829,73 @@ fn split_jointless_declares_empty_dynamic_endpoint_but_never_encodes_an_empty_ve
     assert_eq!(server.counters().pose_publications_queued, 2);
     assert!(dynamic.try_recv().unwrap().is_none());
     assert_eq!(server.counters().invalid_pose_publication_samples, 0);
+}
+
+#[test]
+fn a_publisher_without_vectors_sends_each_pose_on_its_own_on_both_engines() {
+    let model = |name: &str, still: bool, plugin: &str| {
+        let x = if still { 2 } else { 5 };
+        format!(
+            "<model name='{name}'><static>{still}</static><pose>{x} 1 0.5 0 0 0</pose><link name='body'>\
+             <pose>0 0 0.25 0 0 0</pose><inertial><mass>1</mass><inertia><ixx>1</ixx><iyy>1</iyy>\
+             <izz>1</izz></inertia></inertial><collision name='c'><geometry><box><size>1 1 1</size>\
+             </box></geometry></collision></link><plugin filename='gz-sim-pose-publisher-system' \
+             name='gz::sim::systems::PosePublisher'><publish_model_pose>true</publish_model_pose>\
+             {plugin}</plugin></model>"
+        )
+    };
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+         <physics type='ode'><max_step_size>0.001</max_step_size></physics>{}{}</world></sdf>",
+        model(
+            "dock",
+            true,
+            "<publish_link_pose>false</publish_link_pose><static_publisher>true</static_publisher>\
+             <static_update_frequency>200</static_update_frequency>"
+        ),
+        model("rig", false, "<update_frequency>200</update_frequency>"),
+    );
+    for engine in [PhysicsEngine::Rapier, PhysicsEngine::MultiFidelity] {
+        let mut server = server_on(engine, &xml);
+        let topics = [
+            "/model/dock/pose_static",
+            "/model/dock/pose",
+            "/model/rig/pose",
+        ];
+        let [fixed, moving, rig] = topics.map(|topic| {
+            let key = server.options().topic_key(topic).unwrap();
+            let session = &server.world_io.session;
+            session.declare_subscriber(key).wait().unwrap()
+        });
+        server.set_paused(false);
+        for _ in 0..5 {
+            server.update().unwrap();
+        }
+        let one = |subscriber: &zenoh::pubsub::Subscriber<
+            zenoh::handlers::FifoChannelHandler<zenoh::sample::Sample>,
+        >| {
+            let sample: Option<zenoh::sample::Sample> =
+                subscriber.recv_timeout(Duration::from_secs(5)).unwrap();
+            let sample = sample.unwrap();
+            let kind = sample.attachment().unwrap().to_bytes();
+            assert_eq!(kind.as_ref(), b"gz.msgs.Pose");
+            let pose = Pose::decode(sample.payload().to_bytes().as_ref()).unwrap();
+            assert_eq!(pose.header.as_ref().unwrap().data.len(), 2);
+            (pose.name.clone(), pose.position.unwrap())
+        };
+        let (name, position) = one(&fixed);
+        assert_eq!((name.as_str(), position.x, position.z), ("dock", 2.0, 0.5));
+        let (name, position) = one(&rig);
+        assert_eq!((name.as_str(), position.x, position.z), ("rig", 5.0, 0.5));
+        let (name, position) = one(&rig);
+        assert_eq!(
+            (name.as_str(), position.x, position.z),
+            ("rig::body", 0.0, 0.25)
+        );
+        assert!(moving.try_recv().unwrap().is_none());
+        assert_eq!(server.counters().pose_publications_queued, 3);
+        assert_eq!(server.counters().invalid_pose_publication_samples, 0);
+    }
 }
 
 fn m55_xml(count: usize) -> String {

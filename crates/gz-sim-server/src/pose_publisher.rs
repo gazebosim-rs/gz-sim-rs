@@ -95,6 +95,15 @@ fn valid_metadata(metadata: &PosePublication, owner: u64) -> bool {
                 }
         })
 }
+/// The messages of one sample.
+fn messages(metadata: &PosePublication, owner: u64, sample: &PoseSample) -> Option<Vec<Vec<u8>>> {
+    let packet = packet(metadata, owner, sample)?;
+    Some(if metadata.vector {
+        vec![packet.encode_to_vec()]
+    } else {
+        packet.pose.iter().map(Pose::encode_to_vec).collect()
+    })
+}
 fn packet(metadata: &PosePublication, owner: u64, sample: &PoseSample) -> Option<PoseV> {
     if !valid_metadata(metadata, owner) || metadata.poses.len() != sample.poses.len() {
         return None;
@@ -365,7 +374,7 @@ pub(super) fn prepare_reset(
                 Some(stream) => Arc::clone(&stream.publisher),
                 None => server
                     .world_io
-                    .pose_publisher_output(key.clone())
+                    .pose_publisher_output(key.clone(), owner.metadata.vector)
                     .map_err(|error| Error::WorldNetwork(error.to_string()))?,
             };
             prepared.insert(
@@ -538,7 +547,7 @@ pub(super) fn streams(
                     .2,
             ),
             None => io
-                .pose_publisher_output(endpoint.clone())
+                .pose_publisher_output(endpoint.clone(), metadata.vector)
                 .map_err(|error| Error::WorldNetwork(error.to_string()))?,
         };
         result.push(Stream {
@@ -585,28 +594,30 @@ impl Server {
                 continue;
             }
             stream.last_sample = Some(key);
-            let frame = (sample.epoch == self.simulation.epoch()
+            let messages = (sample.epoch == self.simulation.epoch()
                 && sample.time <= self.simulation.elapsed())
             .then(|| {
-                packet(
+                messages(
                     &channel_metadata(&stream.metadata, stream.static_channel),
                     stream.identity,
                     sample,
                 )
             })
             .flatten();
-            let Some(frame) = frame else {
+            let Some(messages) = messages else {
                 self.counters.invalid_pose_publication_samples += 1;
                 continue;
             };
-            if self
-                .world_io
-                .publish_pose_publisher(&stream.publisher, frame.encode_to_vec())
-                .is_ok()
-            {
-                self.counters.pose_publications_queued += 1;
-            } else {
-                self.counters.pose_publisher_failures += 1;
+            for message in messages {
+                if self
+                    .world_io
+                    .publish_pose_publisher(&stream.publisher, message)
+                    .is_ok()
+                {
+                    self.counters.pose_publications_queued += 1;
+                } else {
+                    self.counters.pose_publisher_failures += 1;
+                }
             }
         }
     }

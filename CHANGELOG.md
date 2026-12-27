@@ -19,6 +19,10 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `PosePublisher` loads on the multifidelity engine, sends single `gz.msgs.Pose`
+  messages when `<use_pose_vector_msg>` is false, its default as upstream, and
+  takes `<static_publisher>` with the model's pose alone. `PosePublication` gains
+  `vector`.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 

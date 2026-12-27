@@ -245,6 +245,7 @@ enum WorldWork {
     ),
     InstallPosePublisher(
         String,
+        bool,
         mpsc::SyncSender<std::result::Result<Arc<PosePublisherOutput>, String>>,
     ),
     InstallMagnetometer(
@@ -1294,7 +1295,7 @@ impl WorldIo {
                                     .fetch_add(1, Ordering::Relaxed);
                             }
                         }
-                        Ok(WorldWork::InstallPosePublisher(key, receipt)) => {
+                        Ok(WorldWork::InstallPosePublisher(key, vector, receipt)) => {
                             let declarations = pose_publishers.get_or_insert_with(
                                 crate::pose_publisher_io::PosePublisherDeclarations::new,
                             );
@@ -1304,6 +1305,7 @@ impl WorldIo {
                                 .get_or_create(
                                     &publication_session,
                                     key,
+                                    vector,
                                     &publication_process,
                                     &publication_node,
                                     retired.clone(),
@@ -1814,7 +1816,12 @@ impl WorldIo {
             .map_err(Into::into)
     }
 
-    pub(super) fn pose_publisher_output(&self, key: String) -> Result<Arc<PosePublisherOutput>> {
+    /// An output of `Pose_V` messages, or else of `Pose` ones.
+    pub(super) fn pose_publisher_output(
+        &self,
+        key: String,
+        vector: bool,
+    ) -> Result<Arc<PosePublisherOutput>> {
         if self.reserved_keys().contains(&key) {
             return Err("pose-publisher key collides with world publication or service".into());
         }
@@ -1824,7 +1831,10 @@ impl WorldIo {
         let deadline = Instant::now() + Duration::from_secs(5);
         let (receipt, ready) = mpsc::sync_channel(1);
         self.incoming
-            .send_deadline(WorldWork::InstallPosePublisher(key, receipt), deadline)
+            .send_deadline(
+                WorldWork::InstallPosePublisher(key, vector, receipt),
+                deadline,
+            )
             .map_err(|error| format!("pose-publisher setup admission failed: {error}"))?;
         ready
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))?
