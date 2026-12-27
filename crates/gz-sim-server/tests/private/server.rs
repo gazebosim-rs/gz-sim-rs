@@ -429,19 +429,36 @@ fn a_run_to_a_time_pauses_there_unless_another_control_follows() {
     assert!(server.simulation().is_paused());
 
     // A time that has passed is no target, and a plain control drops one.
-    for controls in [&[run_to(6)][..], &[run_to(8), WorldControl::default()]] {
+    for (controls, end) in [
+        (&[run_to(6)][..], 16),
+        (&[run_to(20), WorldControl::default()], 26),
+    ] {
         for control in controls {
             assert!(server.apply_control(control.clone()));
         }
         for _ in 0..5 {
             server.update().unwrap();
         }
+        assert_eq!(server.simulation().elapsed(), Duration::from_millis(end));
         assert!(!server.simulation().is_paused());
         assert!(server.apply_control(WorldControl {
             pause: true,
             ..Default::default()
         }));
     }
+
+    // Steps asked for with a time stop there, and the rest still wait.
+    assert!(server.apply_control(WorldControl {
+        pause: true,
+        multi_step: 5,
+        ..run_to(30)
+    }));
+    for _ in 0..4 {
+        server.update().unwrap();
+    }
+    assert_eq!(server.simulation().elapsed(), Duration::from_millis(30));
+    assert!(server.simulation().is_paused());
+    assert_eq!(server.pending_steps(), 3);
     server.shutdown();
 }
 
