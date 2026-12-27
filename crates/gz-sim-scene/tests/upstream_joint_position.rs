@@ -4,9 +4,9 @@ use gz_physics::PhysicsBackend;
 use gz_physics_multifidelity::MultiFidelityBackend;
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    JointControllerConfiguration, JointHandle, JointSample, Name, PhysicsEngine,
-    held_joint_controller_target, load_local_replay_world, load_world_with_sdf_step,
-    queue_joint_effort, reset_loaded_world, set_joint_controller_command,
+    ArticulationTier, FidelityError, JointControllerConfiguration, JointHandle, JointSample, Name,
+    PhysicsEngine, held_joint_controller_target, load_local_replay_world, load_world_with_sdf_step,
+    queue_joint_effort, reset_loaded_world, set_joint_controller_command, set_model_fidelity,
 };
 use sdformat::NoResources;
 
@@ -338,4 +338,79 @@ fn force_pids_of_one_model_refuse_what_they_would_not_honour() {
         assert!(error.contains(feature), "{feature}: {error}");
     }
     assert!(!load(PhysicsEngine::Rapier, SLIDER, &one).is_empty());
+}
+
+/// Free heavy hubs in zero gravity, each with `hinges` parts under their own force PID.
+fn stars(models: usize, hinges: usize, plugin: &str) -> String {
+    let link = |name: &str, x: f64, mass: f64| {
+        format!(
+            "<link name='{name}'><pose>{x} 0 0 0 0 0</pose><inertial><mass>{mass}</mass><inertia><ixx>{mass}</ixx><iyy>{mass}</iyy>\
+             <izz>{mass}</izz></inertia></inertial><collision name='c'><geometry>\
+             <sphere><radius>0.1</radius></sphere></geometry></collision></link>"
+        )
+    };
+    let hinge = |n: usize| {
+        format!(
+            "{}<joint name='j{n}' type='revolute'><parent>base</parent><child>p{n}</child>\
+             <axis><xyz>0 0 1</xyz></axis></joint>\
+             <plugin filename='gz-sim-joint-position-controller-system' \
+             name='gz::sim::systems::JointPositionController'><joint_name>j{n}</joint_name>\
+             <p_gain>400</p_gain><i_gain>0</i_gain><d_gain>40</d_gain></plugin>",
+            link(&format!("p{n}"), 0.5 * (n + 1) as f64, 1.0)
+        )
+    };
+    let hinges: String = (0..hinges).map(hinge).collect();
+    let models: String = (0..models)
+        .map(|n| {
+            format!(
+                "<model name='m{n}'><pose>0 {} 0 0 0 0</pose>{}{hinges}{plugin}</model>",
+                10 * n,
+                link("base", 0.0, 1000.0)
+            )
+        })
+        .collect();
+    format!(
+        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>{models}</world></sdf>"
+    )
+}
+
+#[test]
+fn a_world_takes_thirty_two_force_pids_on_each_of_two_models_and_no_more() {
+    let mut sim = load(&stars(2, 32, ""));
+    let ids: Vec<_> = (0..2)
+        .flat_map(|model| (0..32).map(move |hinge| format!("default::m{model}::j{hinge}")))
+        .map(|name| named(&mut sim, &name))
+        .collect();
+    for (n, &id) in ids.iter().enumerate() {
+        set_joint_controller_command(&mut sim, id, 0.01 * n as f64).unwrap();
+    }
+    sim.step_exact(600).unwrap();
+    for (n, &id) in ids.iter().enumerate() {
+        let (position, _) = state(&sim, id);
+        assert!((position - 0.01 * n as f64).abs() < 1e-3, "{n}: {position}");
+    }
+    for (models, hinges) in [(1, 33), (3, 22), (9, 1)] {
+        let error = load_world_with_sdf_step(
+            &stars(models, hinges, ""),
+            "stars.sdf",
+            "default",
+            &NoResources,
+            PhysicsEngine::MultiFidelity,
+        );
+        assert!(error.is_err(), "{models} {hinges}");
+    }
+}
+
+#[test]
+fn a_model_with_force_pids_refuses_the_prescribed_tier() {
+    let marker = "<plugin name='gz::sim::systems::SwitchableArticulation' \
+                  filename='gz-sim-switchable-articulation-system'/>";
+    let mut sim = load(&stars(1, 2, marker));
+    let model = named(&mut sim, "default::m0");
+    sim.step_exact(10).unwrap();
+    assert!(matches!(
+        set_model_fidelity(&mut sim, model, ArticulationTier::Prescribed),
+        Err(FidelityError::PendingCommand)
+    ));
+    sim.step_exact(10).unwrap();
 }

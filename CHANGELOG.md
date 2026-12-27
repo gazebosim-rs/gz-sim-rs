@@ -22,9 +22,10 @@ Added:
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 - On the multifidelity engine, a model takes up to 32 `JointPositionController`
-  systems in upstream's default force mode, on revolute and prismatic joints of
-  any joint tree, and a world up to 64. Only a model with a single hinge could
-  have one before.
+  systems in upstream's default force mode, on its revolute and prismatic joints,
+  and a world up to 64 in eight models. Only a model with a single hinge could
+  have one before. A model with force controllers cannot take the prescribed tier,
+  where they faulted the simulation.
 
 Changed:
 

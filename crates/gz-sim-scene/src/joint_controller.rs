@@ -323,6 +323,14 @@ fn command_error(error: model::InvalidControllerInput) -> JointControllerCommand
 }
 
 /// Current held SI position or velocity target on a locally owned CPU controller.
+/// Whether a force PID drives the joint. It adds an effort on every step, which a
+/// prescribed joint does not take.
+pub(super) fn commands_force(world: &World, joint: Entity) -> bool {
+    world
+        .get::<Controller>(joint)
+        .is_some_and(|controller| matches!(controller.actuation, Actuation::ForcePid(_)))
+}
+
 pub fn held_joint_controller_target(sim: &Simulation, id: u64) -> Option<f64> {
     Some(
         sim.world()
