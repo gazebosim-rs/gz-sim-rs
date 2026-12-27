@@ -226,15 +226,6 @@ fn commands_force(plugin: &Plugin) -> bool {
         && fields(plugin, mode, true).map_or(true, |fields| unset(&fields, "use_velocity_commands"))
 }
 
-/// Whether a controller commands a velocity, within the limits of its joint.
-pub(crate) fn commands_velocity(plugin: &Plugin) -> bool {
-    match plugin.name.as_str() {
-        "gz::sim::systems::JointController" => true,
-        "gz::sim::systems::JointPositionController" => !commands_force(plugin),
-        _ => false,
-    }
-}
-
 /// Where a model runs, which decides the joint trees and commands it may have.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Domain {
@@ -251,8 +242,7 @@ fn force_pid(
     fields: &BTreeMap<&str, String>,
 ) -> Result<Actuation, LoadError> {
     require(
-        // The engine limits the speed of a robot's joints only.
-        (axis.velocity == f64::INFINITY || crate::joints::is_robot(model)) && axis.effort > 0.,
+        axis.effort > 0.,
         &model.scoped_name,
         "force position-controller axis limits",
     )?;

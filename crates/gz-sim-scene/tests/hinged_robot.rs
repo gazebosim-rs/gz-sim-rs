@@ -9,8 +9,9 @@ use gz_sim_scene::{
 };
 use sdformat::NoResources;
 
-/// An arm of three hinges on the world, each with `axis` elements, and a tool on `mount`.
-fn arm(axis: &str, mount: &str, plugins: &str) -> String {
+/// An arm of three hinges on the world, each with `axis` elements, perhaps with a tool
+/// fixed to its last link.
+fn arm(gravity: f64, axis: &str, tool: bool, plugins: &str) -> String {
     let link = |name: &str, at: &str| {
         format!(
             "<link name='{name}'><pose>{at} 0 0 0</pose><inertial><mass>1</mass><inertia>\
@@ -25,30 +26,28 @@ fn arm(axis: &str, mount: &str, plugins: &str) -> String {
              </child><axis><xyz>{xyz}</xyz>{axis}</axis></joint>"
         )
     };
+    let tool = if tool {
+        link("tool", "0 0 1.2")
+            + "<joint name='mount' type='fixed'><parent>fore</parent><child>tool</child></joint>"
+    } else {
+        String::new()
+    };
     format!(
-        "<sdf version='1.12'><world name='default'><gravity>0 0 -9.8</gravity>\
+        "<sdf version='1.12'><world name='default'><gravity>0 0 {gravity}</gravity>\
          <physics name='p' type='ignored'><max_step_size>0.001</max_step_size></physics>\
-         <model name='arm'>{}{}{}{}{}{}{}{mount}{plugins}</model></world></sdf>",
+         <model name='arm'>{}{}{}{}{}{}{tool}{plugins}</model></world></sdf>",
         link("base", "0 0 0.5"),
         link("upper", "0 0 0.8"),
         link("fore", "0 0 1.1"),
-        link("tool", "0 0 1.2"),
         hinge("turn", "world", "base", "0 0 1"),
         hinge("lift", "base", "upper", "0 1 0"),
         hinge("bend", "upper", "fore", "0 1 0"),
     )
 }
 
-const MOUNT: &str =
-    "<joint name='mount' type='fixed'><parent>fore</parent><child>tool</child></joint>";
-
 fn load(xml: &str) -> Simulation {
     let engine = PhysicsEngine::MultiFidelity;
     load_world_with_sdf_step(xml, "arm.sdf", "default", &NoResources, engine).unwrap()
-}
-
-fn weightless(xml: &str) -> String {
-    xml.replace("<gravity>0 0 -9.8", "<gravity>0 0 0")
 }
 
 fn joint(sim: &Simulation, name: &str) -> u64 {
@@ -77,12 +76,8 @@ fn an_arm_of_hinges_reaches_its_targets_within_its_speed_limits() {
     let pids = names.map(pid).concat();
     let limits = "<limit><lower>-3</lower><upper>3</upper><effort>200</effort>\
                   <velocity>1.5</velocity></limit>";
-    // The tool is part of the last link in the second arm.
-    let lumped = arm(limits, MOUNT, &pids);
-    let start = lumped.find("<link name='tool'>").unwrap();
-    let end = start + lumped[start..].find("</link>").unwrap() + "</link>".len();
-    let lumped = format!("{}{}", &lumped[..start], &lumped[end..]).replace(MOUNT, "");
-    for xml in [arm(limits, MOUNT, &pids), lumped] {
+    for tool in [true, false] {
+        let xml = arm(-9.8, limits, tool, &pids);
         let mut sim = load(&xml);
         let joints = names.map(|name| joint(&sim, name));
         let targets = [2.0, 0.7, -0.9];
@@ -110,17 +105,18 @@ fn an_arm_of_hinges_reaches_its_targets_within_its_speed_limits() {
 fn a_hinge_has_its_damping_friction_and_effort_limit() {
     let dynamics = |damping: f64, friction: f64, effort: f64| {
         arm(
+            0.,
             &format!(
                 "<limit><effort>{effort}</effort></limit><dynamics><damping>{damping}</damping>\
                  <friction>{friction}</friction></dynamics>"
             ),
-            MOUNT,
+            true,
             "",
         )
     };
     // The vertical first joint carries no weight.
     let turned = |xml: &str, effort: f64| {
-        let mut sim = load(&weightless(xml));
+        let mut sim = load(xml);
         let id = joint(&sim, "turn");
         set_joint_force(&mut sim, id, effort).unwrap();
         sim.step_exact(3000).unwrap();
@@ -138,7 +134,7 @@ fn a_hinge_has_its_damping_friction_and_effort_limit() {
 
 #[test]
 fn a_fixed_joint_holds_a_tool_that_loads_the_arm() {
-    let mut sim = load(&weightless(&arm("", MOUNT, "")));
+    let mut sim = load(&arm(0., "", true, ""));
     let [lift, bend] = ["lift", "bend"].map(|name| joint(&sim, name));
     queue_joint_effort(&mut sim, bend, 1.0).unwrap();
     // The mount gives a little at first.

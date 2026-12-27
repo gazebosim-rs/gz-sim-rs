@@ -108,8 +108,8 @@ Added:
   `set_robot_joint_effort_limit` sets one on the engine.
 - All of these also hold for a model whose moving joints are all hinges, such as an arm
   converted from URDF, and such a model may have fixed joints. It is then solved as one
-  robot. Limits do not do that to a model with a `DiffDrive` or a controller that
-  commands a velocity, which load as before.
+  robot. The limits of a joint that a `DiffDrive` or a controller drives do not make a
+  model one, except a `<velocity>` under a force controller, which used to be refused.
 - `weld_links` fixes two dynamic links to each other while a world runs, and
   `release_weld` lets go, as a gripper holds a box (part of FW9). The held link keeps
   its dynamics and loads the robot, unlike a payload of `attach_payload`. `Server`
@@ -151,8 +151,6 @@ Changed:
   the load. Its height then takes seconds to settle. Drives with a link heavier than
   their lightest wheel that rests on fixed ground move differently for it. Moving floors
   keep the old behavior. `set_support_mass` does the same for other bodies on the engine.
-- Joints that `gz sdf` converted from URDF load: a joint's `<physics>` may state SDF's
-  default values, and a fixed joint may have an axis, which has no effect. Other
 - A joint's `<physics>` may state SDF's default values, and a fixed joint may have an
   axis, which has no effect. `gz sdf` writes both when it converts URDF. Other
   `<physics>` values stay refused.
