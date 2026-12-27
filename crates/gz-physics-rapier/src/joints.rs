@@ -254,7 +254,9 @@ pub(super) struct Joints {
     next: u64,
     open: bool,
     pub(super) authored_welds: bool,
-    /// The step length that the passes of damped joints suit.
+    /// The constraints that a velocity servo has driven.
+    driven: std::collections::BTreeSet<JointId>,
+    /// The step length that the passes of damped and driven joints suit.
     paced: Option<f64>,
 }
 impl Default for Joints {
@@ -275,6 +277,7 @@ impl Default for Joints {
             next: 0,
             open: true,
             authored_welds: false,
+            driven: Default::default(),
             paced: None,
         }
     }
@@ -584,6 +587,7 @@ impl Joints {
             world_roots,
             next: initial.next,
             open: true,
+            driven: Default::default(),
             paced: None,
         }
     }
@@ -1056,6 +1060,7 @@ impl RapierBackend {
         let Some(joint) = self.joints.records.remove(&id) else {
             return false;
         };
+        self.joints.driven.remove(&id);
         self.joints.gravity_tree.take();
         self.resume_parked_speed_groups();
         self.joints.efforts.remove(&id);

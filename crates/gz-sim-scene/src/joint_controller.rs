@@ -22,8 +22,8 @@ pub const MAX_MODEL_CONTROLLERS: usize = 32;
 /// Joint controllers in one world.
 pub const MAX_CONTROLLER_INPUTS: usize = 64;
 
-/// Position targets use a damped servo for reduced revolutes. Local screw and
-/// wrist plugins use the SDF absolute-position velocity command. Bounds are in SI units.
+/// Position targets use a damped servo for reduced revolutes. Those of a
+/// multifidelity robot use the SDF absolute-position velocity command. Bounds are in SI units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JointControllerMode {
     Position,

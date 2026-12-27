@@ -271,6 +271,76 @@ fn velocity_commands_move_an_arm_to_its_targets_under_its_own_weight() {
     }
 }
 
+/// Each joint moves the rest of the arm, so the solver needs more passes for a longer one.
+#[test]
+fn velocity_commands_hold_a_long_heavy_arm_level() {
+    let (mut parts, mut parent) = (String::new(), "world".to_owned());
+    for i in 0..6 {
+        let command = controller(
+            "JointPositionController",
+            &format!(
+                "<joint_name>j{i}</joint_name><cmd_max>1</cmd_max>\
+                 <use_velocity_commands>true</use_velocity_commands>"
+            ),
+        );
+        parts += &format!(
+            "<link name='l{i}'><pose>{} 0 1 0 0 0</pose><inertial><pose>0.15 0 0 0 0 0</pose>\
+             <mass>6</mass><inertia><ixx>0.01</ixx><iyy>0.045</iyy><izz>0.045</izz></inertia>\
+             </inertial><collision name='c'><geometry><box><size>0.05 0.05 0.05</size></box>\
+             </geometry></collision></link>\
+             <joint name='j{i}' type='revolute'><parent>{parent}</parent><child>l{i}</child>\
+             <axis><xyz>0 1 0</xyz><limit><effort>2000</effort><velocity>2</velocity></limit>\
+             </axis></joint>{command}",
+            0.3 * f64::from(i)
+        );
+        parent = format!("l{i}");
+    }
+    let mut sim = load(&format!(
+        "<sdf version='1.12'><world name='default'>\
+         <physics name='p' type='ignored'><max_step_size>0.004</max_step_size></physics>\
+         <model name='arm'>{parts}</model></world></sdf>"
+    ));
+    sim.step_exact(500).unwrap();
+    for i in 0..6 {
+        let (position, _) = state(&sim, joint(&sim, &format!("j{i}")));
+        assert!(position.abs() < 5e-3, "j{i} {position}");
+    }
+}
+
+#[test]
+fn a_velocity_command_lifts_a_slider_on_a_hinge() {
+    let limits = "<limit><effort>200</effort><velocity>2</velocity></limit>";
+    let command = |name| {
+        controller(
+            "JointPositionController",
+            &format!(
+                "<joint_name>{name}</joint_name><cmd_max>1</cmd_max>\
+                 <use_velocity_commands>true</use_velocity_commands>"
+            ),
+        )
+    };
+    let xml = arm(
+        -9.8,
+        limits,
+        false,
+        &["turn", "lift", "bend"].map(command).concat(),
+    )
+    .replace(
+        "name='bend' type='revolute'><parent>upper</parent><child>fore</child><axis><xyz>0 1 0",
+        "name='bend' type='prismatic'><parent>upper</parent><child>fore</child><axis><xyz>0 0 1",
+    );
+    assert!(xml.contains("prismatic"));
+    let mut sim = load(&xml);
+    let slider = joint(&sim, "bend");
+    set_joint_controller_command(&mut sim, slider, 0.3).unwrap();
+    sim.step_exact(200).unwrap();
+    let moved = state(&sim, slider).0;
+    assert!((moved - 0.2).abs() < 5e-3, "{moved}");
+    sim.step_exact(500).unwrap();
+    let held = state(&sim, slider).0;
+    assert!((held - 0.3).abs() < 1e-3, "{held}");
+}
+
 /// One joint each under a velocity, a position by velocity and a position by force.
 #[test]
 fn joints_of_one_arm_take_controllers_of_different_modes() {
