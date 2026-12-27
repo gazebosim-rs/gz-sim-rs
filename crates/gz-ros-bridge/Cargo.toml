@@ -1,0 +1,22 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "gz-ros-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+gz-sim-proto.workspace = true
+twox-hash = { version = "2.1.5", default-features = false, features = ["xxhash3_128"] }
+zenoh.workspace = true
+
+[dev-dependencies]
+gz-sim-scene = { path = "../gz-sim-scene" }
+gz-sim-server = { path = "../gz-sim-server" }
+sdformat.workspace = true
+serde_json = "=1.0.149"
+
+[lints]
+workspace = true

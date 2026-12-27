@@ -5,6 +5,38 @@
 Releases are semver git tags (D38). Earlier tags have no entries here; see
 [DELIVERY_PLAN.md](docs/DELIVERY_PLAN.md).
 
+## Unreleased
+
+Added:
+
+- ROS 2 bridge (FW13): the `gz-ros-bridge` crate relays the clock, planar scans,
+  odometry, transforms and IMU to ROS 2 nodes that use `rmw_zenoh`, and velocity
+  commands back, with no ROS installation. See [ROS_BRIDGE.md](docs/ROS_BRIDGE.md).
+- Batteries (FW10): `LinearBatteryPlugin` loads with upstream's linear
+  voltage model, power loads, recharge and `fix_issue_225`. A battery must state
+  `<start_draining>`, since draining on the first joint command is not modelled,
+  and power-draining topics are refused. `battery_state`,
+  `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
+  read and drive it, also on `Server`; reset restores it. Its state and recharge
+  topics are not served yet.
+- `DynamicBackend::ray_caster` prepares the current collision poses for many
+  rays, answered from several threads exactly as `cast_ray` answers them.
+
+Changed:
+
+- A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
+  with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
+  step share an index of the collision poses and run in parallel, with the same
+  ranges as before. The web viewer draws at most 128 evenly spaced beams of a
+  denser scan. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
+- Lidar range noise no longer needs a zero minimum range. Noisy ranges clip to
+  the declared minimum and maximum.
+- Lidar scans carry intensities: the `<laser_retro>` of the collision each beam
+  meets, or zero. The value is not limited to 0 to 2000 as in
+  native rendering, and the element has no effect on visuals.
+  `LidarSample` gains `intensities`, and backends gain `cast_ray_hit`, which
+  names the body and collision a ray meets.
+
 ## 2.6.0 — repeatable warehouse operations
 
 - Add bounded, versioned delivery jobs with physical outbound and return travel.
@@ -45,23 +77,12 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 - Preserve the integrated payload-carrying and walking work and require every
   release commit to be contained in authoritative Main.
 
-## Unreleased
-
 Added:
 
 - Carried payloads (FW9): `attach_payload` moves a dynamic, world-editable model
   with a carrier link after every step, at its current or a given offset, until
   `detach_payload` releases it; reset drops every carry. The payload puts no
   force on its carrier. `Server` exposes both behind its world-edit checks.
-- Batteries (FW10): `LinearBatteryPlugin` loads with upstream's linear
-  voltage model, power loads, recharge and `fix_issue_225`. A battery must state
-  `<start_draining>`, since draining on the first joint command is not modelled,
-  and power-draining topics are refused. `battery_state`,
-  `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
-  read and drive it, also on `Server`; reset restores it. Its state and recharge
-  topics are not served yet.
-- `DynamicBackend::ray_caster` prepares the current collision poses for many
-  rays, answered from several threads exactly as `cast_ray` answers them.
 
 Changed:
 
@@ -73,18 +94,6 @@ Changed:
   scene for each drive, so a 200-robot step costs 1.9 ms instead of 4.2 ms.
   `cargo run --release -p gz-sim-scene --example diff_drive_fleet COUNT`
   measures it.
-- A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
-  with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
-  step share an index of the collision poses and run in parallel, with the same
-  ranges as before. The web viewer draws at most 128 evenly spaced beams of a
-  denser scan. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
-- Lidar range noise no longer needs a zero minimum range. Noisy ranges clip to
-  the declared minimum and maximum.
-- Lidar scans carry intensities: the `<laser_retro>` of the collision each beam
-  meets, or zero. The value is not limited to 0 to 2000 as in
-  native rendering, and the element has no effect on visuals.
-  `LidarSample` gains `intensities`, and backends gain `cast_ray_hit`, which
-  names the body and collision a ray meets.
 
 ## 2.2.0
 

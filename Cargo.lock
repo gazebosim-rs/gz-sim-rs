@@ -2788,6 +2788,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gz-ros-bridge"
+version = "2.6.0"
+dependencies = [
+ "gz-sim-proto",
+ "gz-sim-scene",
+ "gz-sim-server",
+ "sdformat",
+ "serde_json",
+ "twox-hash",
+ "zenoh",
+]
+
+[[package]]
 name = "gz-sensors"
 version = "2.6.0"
 dependencies = [
