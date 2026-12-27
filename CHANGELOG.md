@@ -45,10 +45,13 @@ Added:
   controller. All efforts on it in a step, such as those of `ApplyJointForce`,
   controllers and `queue_joint_effort`, apply no more than that together.
   `set_robot_joint_effort_limit` sets one on the engine.
-- All of these also hold for a model whose moving joints are all hinges, such as an arm
-  converted from URDF, and such a model may have fixed joints. It is then solved as one
+- All of these also hold for a model whose moving joints are all hinges, such as an arm,
+  and such a model may have fixed joints. It is then solved as one
   robot. The limits of a joint that a `DiffDrive` or a controller drives do not make a
   model one, except a `<velocity>` under a force controller, which used to be refused.
+- Joints with heavy `<damping>` get more solver passes, up to 128, by their damping, step
+  and inertia. Arms of them moved far too fast. Six joints with 100 N·m·s/rad on links of
+  0.005 kg·m² take about five times as long to step as with 0.1.
 
 Changed:
 
