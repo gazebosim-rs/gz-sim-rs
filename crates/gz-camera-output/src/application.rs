@@ -1295,11 +1295,7 @@ fn prepare_pair_kind(
     // Validate the complete pair before any worker-path admission or owner preparation.
     for &entity in &cameras {
         let sensor = world.get::<CameraSensor>(entity).expect("selected camera");
-        if !sensor
-            .0
-            .camera()
-            .is_some_and(|camera| camera.image_width == 64 && camera.image_height == 64)
-        {
+        if !gz_sim_scene::supports_camera_sensor(&sensor.0) {
             let id = world
                 .get::<gz_sim_core::EntityId>(entity)
                 .ok_or(CameraOutputError::OwnerInvalid)?

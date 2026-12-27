@@ -79,8 +79,17 @@ rejects skew and projection translation rather than dropping them. Pixel
 coordinates start at the upper left; optical axes are +X right, +Y down, +Z
 forward. A Gazebo camera pose uses +X forward, +Y left, +Z up. Conversion
 rebases the authoritative world translation in f64 before narrowing and applies
-the distinct Bevy camera basis. The current renderer remains a fixed 64×64
-box scene; camera calibration does not add a sensor or an update scheduler.
+the distinct Bevy camera basis. Camera calibration does not add a sensor or an
+update scheduler.
+
+## Image sizes
+
+A camera, or each of two independent cameras, takes any size with sides up to
+4,096 and at most 4,000,000 pixels (`gz_sensors::supports_image_size`).
+Synchronized RGBD and point clouds take 64×64 only. Pixels cross from the worker
+as raw bytes after their message, so a frame costs four bytes a pixel on the
+pipe. Version 10 of the worker protocol introduced this: build the simulator and
+`gz-render-worker` from the same source.
 
 The pinned gz-sensors source at `8ddf4c17be8a434c51b51d5be7c866fb69aaa54f`
 uses `CameraSensorUtil.cc` for its OpenGL projection. A native source probe

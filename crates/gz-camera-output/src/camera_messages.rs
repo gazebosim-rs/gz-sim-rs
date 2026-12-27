@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! CPU-only messages for the bounded64×64/scalar320×240 RGB and metric-depth camera domain.
+//! CPU-only messages for RGB and metric-depth cameras.
 //!
 //! These functions do not schedule sensors, create publishers or start a renderer.
 
@@ -13,8 +13,6 @@ use std::time::Duration;
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
-const RGBA_BYTES: usize = 64 * 64 * 4;
-const RGB_BYTES: usize = 64 * 64 * 3;
 
 /// Validated by the caller's camera projection before use for rendering.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,7 +76,7 @@ pub fn image_packet(
     image_packet_at_size(rgba, acquisition, frame_id, sequence, [WIDTH, HEIGHT])
 }
 
-/// Dimension-aware scalar image; only the two admitted targets are accepted.
+/// [`image_packet`] for an image of any supported size.
 pub fn image_packet_at_size(
     rgba: &[u8],
     acquisition: Duration,
@@ -86,22 +84,13 @@ pub fn image_packet_at_size(
     sequence: u64,
     [width, height]: [u32; 2],
 ) -> Result<Image, CameraMessageError> {
-    if !gz_render_protocol::supported_dimensions(width, height)
-        || rgba.len()
-            != if width == WIDTH {
-                RGBA_BYTES
-            } else {
-                (width * height * 4) as usize
-            }
+    if !gz_sensors::supports_image_size(width, height)
+        || rgba.len() != (width * height * 4) as usize
     {
         return Err(CameraMessageError::InvalidFrame);
     }
     let stamp = stamp(acquisition)?;
-    let mut data = Vec::with_capacity(if width == WIDTH {
-        RGB_BYTES
-    } else {
-        (width * height * 3) as usize
-    });
+    let mut data = Vec::with_capacity((width * height * 3) as usize);
     for pixel in rgba.chunks_exact(4) {
         data.extend_from_slice(&pixel[..3]);
     }
@@ -134,7 +123,7 @@ pub fn depth_image_packet_at_size(
     sequence: u64,
     [width, height]: [u32; 2],
 ) -> Result<Image, CameraMessageError> {
-    if !gz_render_protocol::supported_dimensions(width, height)
+    if !gz_sensors::supports_image_size(width, height)
         || metres_le.len() != (width * height * 4) as usize
         || metres_le.chunks_exact(4).any(|word| {
             let value = f32::from_le_bytes(word.try_into().expect("four-byte chunk"));
@@ -217,7 +206,7 @@ pub fn camera_info_packet_at_size(
     ty: f64,
     [width, height]: [u32; 2],
 ) -> Result<CameraInfo, CameraMessageError> {
-    if !gz_render_protocol::supported_dimensions(width, height) {
+    if !gz_sensors::supports_image_size(width, height) {
         return Err(CameraMessageError::InvalidFrame);
     }
     let IntrinsicValues { fx, fy, cx, cy } = intrinsics;

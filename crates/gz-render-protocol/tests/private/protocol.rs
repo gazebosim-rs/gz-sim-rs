@@ -287,7 +287,7 @@ fn oversized_serialization_and_input_errors_are_explicit() {
         io::ErrorKind::PermissionDenied
     );
     assert_eq!(
-        read_reply(&mut (MAX_REPLY as u32 + 1).to_le_bytes().as_slice())
+        read_reply(&mut (MAX_MESSAGE as u32 + 1).to_le_bytes().as_slice())
             .unwrap_err()
             .kind(),
         io::ErrorKind::InvalidData
@@ -551,6 +551,7 @@ fn reject_depth_reply(reply: &Reply) {
     );
     assert!(output.is_empty());
     encode(&mut output, reply).unwrap();
+    output.extend(reply.planes().concat());
     assert_eq!(
         read_reply(&mut output.as_slice()).unwrap_err().kind(),
         io::ErrorKind::InvalidData
@@ -560,7 +561,7 @@ fn reject_depth_reply(reply: &Reply) {
 #[test]
 fn calibrated_depth_snapshot_preserves_all_wire_fields_and_version_three() {
     // Historical test ID is retained; the version-nine handshake keeps this payload unchanged.
-    assert_eq!(PROTOCOL_VERSION, 9);
+    assert_eq!(PROTOCOL_VERSION, 10);
     let request = depth_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -670,23 +671,14 @@ fn depth_frame_roundtrip_preserves_positive_infinity_and_raw_float_words() {
     for pixel in 0..64 * 64 {
         bytes.extend_from_slice(&words[pixel % words.len()]);
     }
-    let reply = depth_reply(bytes);
+    let reply = depth_reply(bytes.clone());
     let mut wire = Vec::new();
     write_reply(&mut wire, &reply).unwrap();
-    assert_eq!(
-        u32::from_le_bytes(wire[..4].try_into().unwrap()) as usize,
-        wire.len() - 4
-    );
-    assert!(wire.len() - 4 <= MAX_MESSAGE);
-    let payload: serde_json::Value = serde_json::from_slice(&wire[4..]).unwrap();
-    let values = payload["DepthFrame"]["metres_le"].as_array().unwrap();
-    assert_eq!(values.len(), PIXELS);
-    assert!(values.iter().all(|value| value.as_u64().is_some()));
-    assert_eq!(
-        &values[8..12],
-        &[0, 0, 128, 127].map(serde_json::Value::from)
-    );
-    assert!(!String::from_utf8_lossy(&wire[4..]).contains("null"));
+    let length = u32::from_le_bytes(wire[..4].try_into().unwrap()) as usize;
+    let (message, pixels) = wire[4..].split_at(length);
+    let message: serde_json::Value = serde_json::from_slice(message).unwrap();
+    assert_eq!(message["DepthFrame"]["metres_le"], PIXELS);
+    assert_eq!(pixels, bytes);
     assert_eq!(read_reply(&mut wire.as_slice()).unwrap(), Some(reply));
 }
 
@@ -806,7 +798,7 @@ fn shape_snapshot() -> Request {
 }
 #[test]
 fn version_four_shapes_preserve_explicit_geometry_and_all_f64_fields() {
-    assert_eq!(PROTOCOL_VERSION, 9);
+    assert_eq!(PROTOCOL_VERSION, 10);
     let request = shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -973,7 +965,7 @@ fn sphere_shape_snapshot() -> Request {
 
 #[test]
 fn version_five_sphere_wire_preserves_mixed_shapes_and_exact_old_payloads() {
-    assert_eq!(PROTOCOL_VERSION, 9);
+    assert_eq!(PROTOCOL_VERSION, 10);
     let request = sphere_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1114,7 +1106,7 @@ fn ellipsoid_shape_snapshot() -> Request {
 
 #[test]
 fn version_six_ellipsoid_wire_preserves_semiaxes_and_every_old_shape_payload() {
-    assert_eq!(PROTOCOL_VERSION, 9);
+    assert_eq!(PROTOCOL_VERSION, 10);
     let request = ellipsoid_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1240,7 +1232,7 @@ fn depth_shape_snapshot() -> Request {
 
 #[test]
 fn version_seven_depth_shapes_preserve_all_geometries_and_legacy_depth_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 9);
+    assert_eq!(PROTOCOL_VERSION, 10);
     let request = depth_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1385,38 +1377,47 @@ fn depth_shapes_share_visual_cap_and_keep_finite_only_wire_admission() {
 }
 
 #[test]
-fn scalar_320_replies_fit_the_bounded_wire_with_exact_size_and_valid_depth() {
+fn replies_of_any_supported_size_cross_the_wire_with_valid_depth() {
     let stamp = Stamp {
         epoch: 7,
         seconds: 2,
         nanoseconds: 3,
     };
-    for depth in [false, true] {
+    for (depth, width, height) in [
+        (false, 320, 240),
+        (true, 320, 240),
+        (false, 65, 1),
+        (true, 1280, 800),
+        (false, 4096, 976),
+    ] {
+        let size = width * height;
         let reply = if depth {
             Reply::SizedDepthFrame {
                 request_id: 9,
                 stamp,
-                width: 320,
-                height: 240,
-                metres_le: f32::INFINITY.to_le_bytes().repeat(320 * 240),
+                width,
+                height,
+                metres_le: f32::INFINITY.to_le_bytes().repeat(size as usize),
             }
         } else {
             Reply::SizedFrame {
                 request_id: 9,
                 stamp,
-                width: 320,
-                height: 240,
-                rgba: vec![255; 320 * 240 * 4],
+                width,
+                height,
+                rgba: vec![255; size as usize * 4],
             }
         };
         let mut wire = Vec::new();
         write_reply(&mut wire, &reply).unwrap();
-        assert!(wire.len() > MAX_MESSAGE && wire.len() <= MAX_REPLY + 4);
+        // Pixels cost their own bytes and little more.
+        assert!(wire.len() - size as usize * 4 < 300);
         assert_eq!(read_reply(&mut wire.as_slice()).unwrap(), Some(reply));
     }
     for (width, height, bytes) in [
-        (64, 64, 64 * 64 * 4),
         (640, 480, 0),
+        (0, 0, 0),
+        (4097, 1, 4097 * 4),
         (320, 240, 320 * 240 * 4 - 1),
         (320, 240, 320 * 240 * 4 + 1),
     ] {
@@ -1439,35 +1440,35 @@ fn scalar_320_replies_fit_the_bounded_wire_with_exact_size_and_valid_depth() {
         };
         assert!(write_reply(&mut Vec::new(), &reply).is_err());
     }
-    assert!(read_reply(&mut ((MAX_REPLY + 1) as u32).to_le_bytes().as_slice()).is_err());
     assert!(read_request(&mut ((MAX_MESSAGE + 1) as u32).to_le_bytes().as_slice()).is_err());
 }
 
 #[test]
-fn scalar_image_targets_are_an_exact_whitelist_not_independent_axis_limits() {
-    for (width, height) in [(64, 64), (320, 240)] {
-        assert!(supported_dimensions(width, height));
-    }
-    for (width, height) in [
-        (0, 0),
-        (0, 64),
-        (64, 0),
-        (64, 240),
-        (320, 64),
-        (240, 320),
-        (320, 320),
-        (640, 480),
-        (63, 64),
-        (64, 65),
-        (319, 240),
-        (320, 241),
-        (u32::MAX, u32::MAX),
-    ] {
-        assert!(
-            !supported_dimensions(width, height),
-            "unexpected scalar target {width}x{height}"
-        );
-    }
+fn a_frame_that_ends_early_or_claims_too_many_pixels_is_an_error() {
+    let mut wire = Vec::new();
+    let reply = Reply::SizedFrame {
+        request_id: 1,
+        stamp: Stamp {
+            epoch: 0,
+            seconds: 0,
+            nanoseconds: 0,
+        },
+        width: 5,
+        height: 3,
+        rgba: vec![7; 5 * 3 * 4],
+    };
+    write_reply(&mut wire, &reply).unwrap();
+    assert_eq!(
+        read_reply(&mut &wire[..wire.len() - 1]).unwrap_err().kind(),
+        io::ErrorKind::UnexpectedEof
+    );
+    let message = String::from_utf8(wire[4..wire.len() - 60].to_vec()).unwrap();
+    let claim = message.replace("\"rgba\":60", "\"rgba\":4294967295");
+    assert_ne!(claim, message);
+    let mut wire = (claim.len() as u32).to_le_bytes().to_vec();
+    wire.extend(claim.into_bytes());
+    let error = read_reply(&mut wire.as_slice()).unwrap_err();
+    assert!(error.to_string().contains("too many pixels"), "{error}");
 }
 
 #[test]
@@ -1656,7 +1657,7 @@ fn rgbd_snapshot() -> Request {
 
 #[test]
 fn rgbd_v9_preserves_one_cut_and_both_complete_planes_within_existing_caps() {
-    assert_eq!(PROTOCOL_VERSION, 9);
+    assert_eq!(PROTOCOL_VERSION, 10);
     let mut request = rgbd_snapshot();
     if let Request::CalibratedRgbdShapeSnapshot { visuals, .. } = &mut request {
         let original = visuals.clone();
@@ -1684,7 +1685,7 @@ fn rgbd_v9_preserves_one_cut_and_both_complete_planes_within_existing_caps() {
     };
     wire.clear();
     write_reply(&mut wire, &reply).unwrap();
-    assert!(wire.len() <= MAX_REPLY + 4);
+    assert!(wire.len() - 2 * PIXELS < 300);
     assert_eq!(reply.dimensions(), Some([64, 64]));
     assert_eq!(read_reply(&mut wire.as_slice()).unwrap(), Some(reply));
 }
@@ -1765,6 +1766,7 @@ fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
         let raw = serde_json::to_vec(&reply).unwrap();
         let mut raw_wire = (raw.len() as u32).to_le_bytes().to_vec();
         raw_wire.extend(raw);
+        raw_wire.extend(reply.planes().concat());
         assert!(read_reply(&mut raw_wire.as_slice()).is_err());
     }
     let raw = br#"{"RgbdFrame":{"request_id":7,"stamp":{"epoch":0,"seconds":0,"nanoseconds":0},"rgba":[],"rgba":[],"metres_le":[]}}"#;

@@ -1370,6 +1370,19 @@ fn former_version_eight_worker_is_refused_without_rgbd_fallback() {
 
 #[cfg(unix)]
 #[test]
+fn former_version_nine_worker_is_refused_before_its_json_pixels() {
+    let mut client = Client::start(
+        TrustedWorker::from_operator_config(fixture_peer("version-nine-peer.sh")).unwrap(),
+    )
+    .unwrap();
+    wait_error(&client, |error| {
+        matches!(error, ClientError::ProtocolVersion)
+    });
+    client.shutdown(Duration::from_secs(5)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn live_pair_reply_preserves_both_planes_and_releases_only_the_capture_slot() {
     let (mut client, stamp) = rgbd_peer(rgbd_snapshot(0));
     for id in [2, 3] {

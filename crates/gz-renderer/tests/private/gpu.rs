@@ -675,19 +675,6 @@ fn directional_install_is_atomic_and_retires_owned_entity() {
     assert!(matches!(
         renderer.set_calibrated_directional_snapshot(
             &snapshot,
-            Calibration::new(CameraConfig {
-                width: 65,
-                ..config
-            })
-            .unwrap(),
-            snapshot.visuals[0].pose,
-            &light,
-        ),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
-    assert!(matches!(
-        renderer.set_calibrated_directional_snapshot(
-            &snapshot,
             Calibration::new(config).unwrap(),
             WorldPose {
                 rotation: glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
@@ -1250,13 +1237,6 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
         );
         assert_unchanged(&renderer);
     }
-    let wrong =
-        Calibration::from_horizontal_fov(32, 64, std::f64::consts::FRAC_PI_2, 0.1, 100.0).unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_primitive_snapshot(&valid, wrong, camera),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
-    assert_unchanged(&renderer);
     let mut full = valid.clone();
     full.visuals = (1_u64..=129)
         .map(|id| {
@@ -1588,13 +1568,6 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
         );
         unchanged(&renderer);
     }
-    let wrong =
-        Calibration::from_horizontal_fov(32, 64, std::f64::consts::FRAC_PI_2, 0.1, 20.0).unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_primitive_snapshot(&valid, wrong, camera),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
-    unchanged(&renderer);
     let bad_camera = WorldPose {
         rotation: glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
         ..camera
@@ -2024,11 +1997,11 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
             unchanged(&renderer);
         }
     }
-    for fault in 0..8 {
+    for fault in 0..7 {
         let mut ellipsoid = primitive_ellipsoid();
         let mut invalid = valid.clone();
         let mut selected_camera = camera;
-        let mut calibration = primitive_calibration();
+        let calibration = primitive_calibration();
         match fault {
             0 => ellipsoid.id = 0,
             1 => invalid
@@ -2038,17 +2011,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
             3 => ellipsoid.color[1] = 1.01,
             4 => ellipsoid.pose.rotation = glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
             5 => ellipsoid.pose.translation.x = f64::NAN,
-            6 => selected_camera.rotation = glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
-            _ => {
-                calibration = gz_render_frame::camera::Calibration::from_horizontal_fov(
-                    32,
-                    64,
-                    std::f64::consts::FRAC_PI_2,
-                    0.1,
-                    20.0,
-                )
-                .unwrap()
-            }
+            _ => selected_camera.rotation = glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
         }
         invalid.visuals[0] = PrimitiveVisual::Ellipsoid(ellipsoid);
         assert!(
@@ -2439,11 +2402,6 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_p
     assert!(matches!(
         renderer.set_calibrated_primitive_depth_snapshot(&scene, calibration, camera),
         Err(RenderError::InvalidIds)
-    ));
-    let wrong_size = Calibration::from_horizontal_fov(32, 64, 1.0, 0.1, 100.).unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_primitive_depth_snapshot(&original, wrong_size, camera),
-        Err(RenderError::InvalidCameraDimensions)
     ));
     let invalid_camera = WorldPose {
         translation: DVec3::splat(f64::NAN),
