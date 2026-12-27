@@ -16,8 +16,8 @@ Added:
   voltage model, power loads, recharge and `fix_issue_225`. A battery must state
   `<start_draining>`, since draining on the first joint command is not modelled,
   and power-draining topics are refused. `battery_state`,
-  `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
-  read and drive it, also on `Server`; reset restores it. Its state and recharge
+  `set_battery_recharging`, `set_battery_draining`, `set_battery_power_load` and
+  `set_battery_charge` read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
