@@ -49,3 +49,5 @@ mod primary_contact;
 mod rigid_dynamics_qualification;
 #[path = "../upstream_joint_position.rs"]
 mod upstream_joint_position;
+#[path = "../weld.rs"]
+mod weld;

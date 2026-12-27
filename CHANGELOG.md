@@ -105,6 +105,11 @@ Added:
   controller. All efforts on it in a step, such as those of `ApplyJointForce`,
   controllers and `queue_joint_effort`, apply no more than that together.
   `set_robot_joint_effort_limit` sets one on the engine.
+- `weld_links` fixes two dynamic links to each other while a world runs, and
+  `release_weld` lets go, as a gripper holds a box (part of FW9). The held link keeps
+  its dynamics and loads the robot, unlike a payload of `attach_payload`. `Server`
+  exposes both, and `touching_links` tells what a link touches. They need the
+  multifidelity engine, and refuse links of reduced-coordinate models.
 
 Changed:
 
