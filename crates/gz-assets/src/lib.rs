@@ -186,16 +186,16 @@ impl LocalResources {
                 return self.read_path(&path);
             }
         }
-        if let Some(client) = &self.fuel {
-            if is_http(uri) {
-                let id = client.parse(uri, ResourceKind::Model)?;
-                let path = match client.cached(ResourceKind::Model, &id) {
-                    Some(path) => path,
-                    None if self.download => client.download(ResourceKind::Model, &id, &[])?.path,
-                    None => return Err(AssetError::CacheMiss),
-                };
-                return self.read_path(&path);
-            }
+        if let Some(client) = &self.fuel
+            && is_http(uri)
+        {
+            let id = client.parse(uri, ResourceKind::Model)?;
+            let path = match client.cached(ResourceKind::Model, &id) {
+                Some(path) => path,
+                None if self.download => client.download(ResourceKind::Model, &id, &[])?.path,
+                None => return Err(AssetError::CacheMiss),
+            };
+            return self.read_path(&path);
         }
         Err(AssetError::NotFound(uri.into()))
     }
