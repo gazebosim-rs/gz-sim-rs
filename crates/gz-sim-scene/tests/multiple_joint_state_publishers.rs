@@ -32,6 +32,11 @@ fn model(index: usize, rate: &str, selection: &str) -> String {
             &format!("<update_rate>{rate}</update_rate>"),
         )
 }
+fn plugin(text: &str) -> &str {
+    let begin = text.find("    <plugin ").unwrap();
+    let end = begin + text[begin..].find("</plugin>").unwrap() + "</plugin>".len();
+    &text[begin..end]
+}
 fn world(models: &str) -> String {
     format!(
         "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity><physics name='step' type='ode'><max_step_size>0.001</max_step_size></physics>{models}</world></sdf>"
@@ -456,18 +461,11 @@ fn ninth_owner_late_invalid_and_original_graph_configuration_negatives_stay_atom
         assert!(try_load(&world(&(first + &invalid))).is_err());
     }
     let single = model(0, "0", "");
-    let begin = single.find("    <plugin ").unwrap();
-    let end = begin + single[begin..].find("</plugin>").unwrap() + "</plugin>".len();
-    let duplicate = format!(
-        "{}{}{}",
-        &single[..end],
-        &single[begin..end],
-        &single[end..]
-    );
+    let duplicate = single.replace(plugin(&single), &plugin(&single).repeat(2));
     assert!(matches!(
         try_load(&world(&duplicate)),
         Err(LoadError::Unsupported {
-            feature: "multiple joint-state publishers",
+            feature: "joint-state publishers with different topics or rates, or a shared joint",
             ..
         })
     ));
@@ -489,9 +487,7 @@ fn ninth_owner_late_invalid_and_original_graph_configuration_negatives_stay_atom
 fn publishers_of_one_model_name_distinct_joints_at_one_rate_on_one_topic() {
     let both = |first: &str, second: &str| {
         let text = model(0, "100", first);
-        let begin = text.find("    <plugin ").unwrap();
-        let end = begin + text[begin..].find("</plugin>").unwrap() + "</plugin>".len();
-        let plugin = &text[begin..end];
+        let plugin = plugin(&text);
         world(&text.replace(
             plugin,
             &(plugin.to_owned() + &plugin.replace(first, second)),
@@ -505,7 +501,7 @@ fn publishers_of_one_model_name_distinct_joints_at_one_rate_on_one_topic() {
     let publishers: Vec<_> = publication
         .joints
         .iter()
-        .map(|joint| (joint.name.as_str(), joint.publisher))
+        .map(|joint| (joint.name.as_str(), joint.plugin))
         .collect();
     assert_eq!(publishers, [("base_hinge", 1), ("tip_hinge", 0)]);
     sim.step_exact(10).unwrap();
@@ -517,7 +513,7 @@ fn publishers_of_one_model_name_distinct_joints_at_one_rate_on_one_topic() {
         assert!(matches!(
             try_load(&refused),
             Err(LoadError::Unsupported {
-                feature: "multiple joint-state publishers",
+                feature: "joint-state publishers with different topics or rates, or a shared joint",
                 ..
             })
         ));

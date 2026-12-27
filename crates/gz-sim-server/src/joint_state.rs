@@ -158,15 +158,13 @@ fn packet(
 
 /// One message for each of the model's publishers, holding the joints it names.
 fn split(metadata: &JointStatePublication, mut all: Model) -> Vec<Model> {
-    let mut joints = BTreeMap::<_, Vec<_>>::new();
-    for (joint, value) in metadata.joints.iter().zip(std::mem::take(&mut all.joint)) {
-        joints.entry(joint.publisher).or_default().push(value);
+    let joints = std::mem::take(&mut all.joint);
+    let mut messages = BTreeMap::new();
+    for (joint, value) in metadata.joints.iter().zip(joints) {
+        let message = messages.entry(joint.plugin).or_insert_with(|| all.clone());
+        message.joint.push(value);
     }
-    let message = |joint| Model {
-        joint,
-        ..all.clone()
-    };
-    joints.into_values().map(message).collect()
+    messages.into_values().collect()
 }
 
 // Preserve the original identity/metadata/output prefix used by reset controls.

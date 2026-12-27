@@ -33,8 +33,8 @@ impl JointStateKind {
 /// Native joint pose is construction pose relative to the child, not world pose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct JointStateJointPublication {
-    /// Which of the model's publishers names the joint. Each sends its own message.
-    pub publisher: usize,
+    /// Which of the model's publisher plugins names the joint. Each sends its own message.
+    pub plugin: usize,
     pub kind: JointStateKind,
     pub id: u64,
     pub name: String,
@@ -127,34 +127,29 @@ fn valid_topic(topic: &str) -> bool {
 pub(super) fn parse(model: &Model) -> Result<Option<Plan>, LoadError> {
     let mut merged: Option<Plan> = None;
     for (index, plugin) in model.plugins.iter().filter(|p| is_plugin(p)).enumerate() {
-        let (names, topic, period) = parse_plugin(model, plugin)?;
-        let plan = merged.get_or_insert_with(|| Plan {
-            names: BTreeMap::new(),
-            topic: topic.clone(),
-            period,
-        });
-        let mut distinct = plan.topic == topic && plan.period == period;
-        for name in names {
-            distinct &= plan.names.insert(name, index).is_none();
+        let mut plan = parse_plugin(model, index, plugin)?;
+        if let Some(earlier) = merged {
+            let count = earlier.names.len() + plan.names.len();
+            plan.names.extend(earlier.names);
+            require(
+                plan.names.len() == count
+                    && plan.topic == earlier.topic
+                    && plan.period == earlier.period,
+                &model.scoped_name,
+                "joint-state publishers with different topics or rates, or a shared joint",
+            )?;
         }
         require(
-            distinct,
+            plan.names.len() <= 128,
             &model.scoped_name,
-            "multiple joint-state publishers",
+            "joint-state joint count",
         )?;
+        merged = Some(plan);
     }
-    require(
-        merged.as_ref().is_none_or(|plan| plan.names.len() <= 128),
-        &model.scoped_name,
-        "joint-state joint count",
-    )?;
     Ok(merged)
 }
 
-fn parse_plugin(
-    model: &Model,
-    plugin: &sdformat::Plugin,
-) -> Result<(BTreeSet<String>, String, Duration), LoadError> {
+fn parse_plugin(model: &Model, index: usize, plugin: &sdformat::Plugin) -> Result<Plan, LoadError> {
     require(
         plugin.xml.len() <= 65536,
         &model.scoped_name,
@@ -226,7 +221,11 @@ fn parse_plugin(
     )?;
     let topic = topic.unwrap_or_else(|| format!("/world/{world}/model/{}/joint_state", model.name));
     require(valid_topic(&topic), &model.scoped_name, "joint-state topic")?;
-    Ok((names, topic, rate.unwrap_or(Duration::ZERO)))
+    Ok(Plan {
+        names: names.into_iter().map(|name| (name, index)).collect(),
+        topic,
+        period: rate.unwrap_or(Duration::ZERO),
+    })
 }
 
 impl Plan {
@@ -300,7 +299,7 @@ pub(super) fn build(
     plan: &Plan,
 ) -> Result<(), LoadError> {
     let mut metadata = Vec::with_capacity(plan.names.len());
-    for (name, &publisher) in &plan.names {
+    for (name, &plugin) in &plan.names {
         let scoped = format!("{}::{name}", model.scoped_name);
         let node = sim
             .world()
@@ -369,7 +368,7 @@ pub(super) fn build(
             ([0.0; 3], 0.0, 0.0, 0.0)
         };
         metadata.push(JointStateJointPublication {
-            publisher,
+            plugin,
             kind,
             id: node.get::<EntityId>().expect("loaded joint identity").get(),
             name: name.clone(),

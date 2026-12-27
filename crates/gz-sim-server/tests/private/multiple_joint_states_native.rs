@@ -444,7 +444,7 @@ fn configuration(value: &native::NativeConfiguration) -> JointStatePublication {
         );
         if joint.selected {
             joints.push(JointStateJointPublication {
-                publisher: 0,
+                plugin: 0,
                 kind: gz_sim_scene::JointStateKind::Revolute,
                 id: joint.entity,
                 name: joint.name.into(),

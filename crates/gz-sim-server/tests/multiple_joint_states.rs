@@ -778,20 +778,12 @@ fn publishers_of_one_model_each_send_their_own_joints() {
     assert_eq!(server.counters().joint_states_queued, 2);
     peer.drain(0, 2);
     let messages = [(); 2].map(|()| Model::decode(peer.packet(0).as_slice()).unwrap());
-    let names = |message: &Model| -> Vec<_> {
+    let all = canonical(&readings(&server)[&0]);
+    let expected = ["tip_hinge", "base_hinge"].map(|name| {
+        let mut message = all.clone();
+        message.joint.retain(|joint| joint.name == name);
+        assert_eq!(message.joint.len(), 1);
         message
-            .joint
-            .iter()
-            .map(|joint| joint.name.clone())
-            .collect()
-    };
-    assert_eq!(
-        messages.each_ref().map(names),
-        [["tip_hinge"], ["base_hinge"]]
-    );
-    assert_eq!(messages[0].header, messages[1].header);
-    assert_eq!(
-        (&messages[0].name, messages[0].id, &messages[0].pose),
-        (&messages[1].name, messages[1].id, &messages[1].pose)
-    );
+    });
+    assert_eq!(messages, expected);
 }
