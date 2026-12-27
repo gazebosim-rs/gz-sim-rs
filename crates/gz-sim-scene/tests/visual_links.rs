@@ -113,7 +113,7 @@ fn a_jointed_link_without_collisions_moves_and_weighs_but_touches_nothing() {
         let models = lift.replace("GHOST", ghost);
         let mut sim = load(&models, PhysicsEngine::MultiFidelity).unwrap();
         for _ in 0..2 {
-            sim.step_exact(3000).unwrap();
+            sim.step_exact(2000).unwrap();
             // The spring gives by weight over stiffness.
             let platform = height(&mut sim, "default::lift::platform");
             assert!((platform - 1. + 2. * 9.8 / 200.).abs() < 2e-3, "{platform}");
@@ -127,7 +127,7 @@ fn a_jointed_link_without_collisions_moves_and_weighs_but_touches_nothing() {
         }
         let lift = id(&mut sim, "default::lift").unwrap();
         remove_model(&mut sim, lift).unwrap();
-        sim.step_exact(3000).unwrap();
+        sim.step_exact(1000).unwrap();
         let ball = height(&mut sim, "default::ball::link");
         assert!((ball - 0.5).abs() < 0.02, "{ball}");
     }

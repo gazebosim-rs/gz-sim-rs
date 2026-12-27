@@ -1597,9 +1597,9 @@ fn build_model(
             && !is_static
             && prescribed.is_none()
             && collisions.is_empty()
-            && reduced_plan
+            && !reduced_plan
                 .as_ref()
-                .is_none_or(|plan| !plan.scalar_robot && plan.switchable_root.is_none());
+                .is_some_and(joints::ReducedPlan::needs_uniform_links);
         require(
             observer
                 || scenery
@@ -1870,9 +1870,7 @@ fn build_model(
                             .downcast_mut::<MultiFidelityBackend>()
                             .expect("robot joints need the multi-fidelity engine")
                             .spawn_untouchable_link(
-                                pose.translation,
-                                velocity.linear_at_com,
-                                link.inertial.mass,
+                                spec,
                                 rotation,
                                 inertia,
                                 reduced_plan.is_some(),

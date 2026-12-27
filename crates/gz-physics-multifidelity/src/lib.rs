@@ -1848,18 +1848,16 @@ impl MultiFidelityBackend {
     }
 
     /// Create a dynamic link that nothing can touch and no ray meets, readied for the
-    /// joints of an articulation or not.
+    /// joints of an articulation or not. The shape in `body` has no effect.
     pub fn spawn_untouchable_link(
         &mut self,
-        position: [f64; 3],
-        velocity: [f64; 3],
-        mass: f64,
+        body: BodySpec,
         rotation: RotationSpec,
         inertia: Inertia,
         articulation: bool,
     ) -> Result<BodyId, PhysicsError> {
         self.solver
-            .spawn_untouchable_link(position, velocity, mass, rotation, inertia, articulation)
+            .spawn_untouchable_link(body, rotation, inertia, articulation)
             .map_err(engine_error)
     }
 
