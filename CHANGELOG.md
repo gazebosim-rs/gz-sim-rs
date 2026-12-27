@@ -21,6 +21,11 @@ Added:
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- The multi-fidelity engine takes mesh collisions: a static link's single mesh as its
+  triangle surface, and any mesh that states `optimization="convex_hull"` as its convex
+  hull, beside other collisions of a link too. `--convex-hulls` and
+  `WorldRuntimeOptions::convex_hulls` ask for the hulls of all meshes of moving links.
+  `spawn_link_of_parts` and `spawn_material_mesh_link` do both on the engine.
 
 Changed:
 

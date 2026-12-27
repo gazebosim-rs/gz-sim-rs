@@ -11,6 +11,14 @@ and one admitted dynamic convex hull, with geometry, contact and reset tests.
 Unsupported nonconvex dynamic input must fail explicitly; no silent hull
 approximation, automatic decomposition, heightmaps or general format conversion.
 
+The multi-fidelity engine came later and is not part of that acceptance. It takes a
+static link's single mesh as the same triangle surface. A mesh that states
+`optimization="convex_hull"` collides with its convex hull there, also on a moving link
+and beside other collisions. `--convex-hulls` (`WorldRuntimeOptions::convex_hulls`) asks
+for that of all meshes of moving links, such as those of an arm converted from URDF,
+which cannot state it. A hull fills hollows: nothing enters a hollow or slot of a moving
+mesh. Give such a link several convex collisions instead. Decomposition is refused.
+
 ## Reuse and missing semantics
 
 Use pinned glTF 1.4.1 maintained readers with only the `utils` feature, and

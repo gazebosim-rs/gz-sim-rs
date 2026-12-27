@@ -177,6 +177,18 @@ pub struct CollisionSpec {
     pub orientation: [f64; 4],
 }
 
+/// One collision among those of a link.
+#[derive(Debug, Clone)]
+pub enum CollisionPart {
+    Primitive(CollisionSpec),
+    /// The convex hull of points in the collision's frame, which lies in the link's.
+    ConvexHull {
+        points: Vec<[f64; 3]>,
+        position: [f64; 3],
+        orientation: [f64; 4],
+    },
+}
+
 /// A link's inertial frame, relative to its body frame. Tensor order is xx,yy,zz,xy,xz,yz.
 #[derive(Debug, Clone, Copy)]
 pub struct Inertia {

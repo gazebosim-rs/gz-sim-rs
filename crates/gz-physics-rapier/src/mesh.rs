@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Admission for the maintained Parry mesh constructors; no hull approximation.
+//! Admission for the maintained Parry mesh constructors; a hull only where asked for.
 use gz_physics::PhysicsError;
 use rapier3d_f64::{parry::utils::ccw_face_normal, prelude::*};
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,6 +95,26 @@ pub(super) fn collider(
     // Its maintained face/edge construction is used only after proving that input.
     ColliderBuilder::convex_mesh(points, &indices)
         .ok_or_else(|| invalid("maintained convex mesh construction refused the admitted boundary"))
+}
+
+/// Build the convex hull of points in meters, which may repeat or lie inside it.
+pub(super) fn hull(points: &[[f64; 3]]) -> Result<ColliderBuilder, PhysicsError> {
+    if points.len() > MAX_VERTICES || points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err(invalid(
+            "hull points must be finite and within their budget",
+        ));
+    }
+    let mut points = points.to_vec();
+    points.sort_unstable_by(|a, b| a.partial_cmp(b).expect("finite points"));
+    points.dedup();
+    let points: Vec<_> = points.into_iter().map(Vector::from).collect();
+    ColliderBuilder::convex_hull(&points)
+        .filter(|hull| {
+            // The hull of points in a tilted plane has a volume of rounding errors.
+            let size = hull.shape.compute_local_aabb().extents().length();
+            hull.shape.mass_properties(1.).mass() > 1e-9 * size.powi(3)
+        })
+        .ok_or_else(|| invalid("points must enclose a volume to have a convex hull"))
 }
 
 fn convex_boundary(points: &[Vector], faces: &[[u32; 3]]) -> Result<(), PhysicsError> {
