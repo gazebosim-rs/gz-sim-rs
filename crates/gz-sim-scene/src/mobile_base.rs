@@ -45,8 +45,17 @@ struct Bases(BTreeMap<u64, Drive>);
 
 struct Drive {
     command: BaseCommand,
-    /// The velocity it gave the body for the last step.
-    given: Option<[DVec3; 2]>,
+    /// What it gave the body for the last step.
+    given: Option<Given>,
+}
+
+#[derive(Clone, Copy)]
+struct Given {
+    /// Of the centre of mass.
+    velocity: DVec3,
+    angular: DVec3,
+    /// The velocity a force took from the slide down a slope, over the step.
+    hold: DVec3,
 }
 
 /// Move `model` at `command` from the next step on, until another command,
@@ -144,8 +153,13 @@ fn drive(world: &mut World) {
             };
             let next = next_velocity(&state, center, gravity, drive, dt);
             drive.given = Some(next);
-            let [linear, angular] = next.map(|v| v.to_array());
-            if let Err(error) = backend.set_world_velocity(body, linear, angular) {
+            let [linear, angular] = [next.velocity, next.angular].map(|v| v.to_array());
+            let given = inverse_mass(&backend, body).and_then(|inverse_mass| {
+                let force = next.hold / (inverse_mass * dt);
+                backend.set_world_velocity(body, linear, angular)?;
+                backend.add_world_wrench(body, force.to_array(), [0.0; 3])
+            });
+            if let Err(error) = given {
                 world
                     .resource::<StepFault>()
                     .report(BaseFault { model, error });
@@ -155,22 +169,29 @@ fn drive(world: &mut World) {
     });
 }
 
-/// The body's velocity at its centre of mass, and its angular velocity, for the
-/// step of `dt` ahead.
+/// The engine's own, read off what an impulse of one would do.
+fn inverse_mass(backend: &PhysicsBackend, body: BodyId) -> Result<f64, PhysicsError> {
+    let engine = backend.downcast_ref::<MultiFidelityBackend>();
+    let engine = engine.expect("a base is on the multifidelity engine");
+    let velocity = |impulse| engine.velocity_after_impulse(body, [0.0, 0.0, impulse], [0.0; 3]);
+    Ok(velocity(1.0)?.0[2] - velocity(0.0)?.0[2])
+}
+
+/// What to give the body for the step of `dt` ahead.
 fn next_velocity(
     state: &gz_physics::BodyState,
     center: DVec3,
     gravity: DVec3,
     drive: &Drive,
     dt: f64,
-) -> [DVec3; 2] {
+) -> Given {
     let command = &drive.command;
     let orientation = DQuat::from_array(state.orientation);
     let arm = orientation * center;
     let velocity = DVec3::from_array(state.velocity);
     let mut angular = DVec3::from_array(state.angular_velocity);
     let turned = |v: DVec2, yaw: f64| DVec2::from_angle(yaw).rotate(v);
-    let given_yaw = drive.given.map_or(angular.z, |[_, angular]| angular.z);
+    let given_yaw = drive.given.map_or(angular.z, |given| given.angular.z);
 
     // How fast the centre of mass goes about the link's origin at a yaw rate.
     let tilting = angular;
@@ -194,23 +215,31 @@ fn next_velocity(
     let wanted = turned(forward.rotate(DVec2::from_array(command.velocity)), turn);
     let wanted = wanted + swing.truncate();
     // A base's velocity turns with it, as wheels make it.
-    let mut current = turned(origin.truncate(), last_turn + turn)
+    let current = turned(origin.truncate(), last_turn + turn)
         + about(steered(given_yaw), halfway_arm).truncate();
 
-    // On a slope the drive also holds the base there. In the air nothing does.
+    // On a slope the drive also holds the base there, against as much of the slide
+    // as the last step had: a base that something else holds too slides less. In
+    // the air nothing holds it.
     let up = orientation * DVec3::Z;
     let fall = gravity * dt;
-    let borne = drive
-        .given
-        .map(|[given, _]| (velocity - given - fall).dot(up));
-    if borne.is_some_and(|borne| borne > fall.length() / 2.0) {
-        current -= (fall - up * fall.dot(up)).truncate();
-    }
+    let slide = fall - up * fall.dot(up);
+    let hold = drive.given.map_or(DVec3::ZERO, |given| {
+        let gained = velocity - given.velocity;
+        let borne = (gained - fall).dot(up) > fall.length() / 2.0;
+        let share = (gained - given.hold).dot(slide) / slide.length_squared();
+        if borne && share > 0.0 {
+            -slide * share.min(1.0)
+        } else {
+            DVec3::ZERO
+        }
+    });
 
     let limit = command.linear_acceleration * dt;
     let planar = current + (wanted - current).clamp_length_max(limit);
-    [
-        planar.extend(velocity.z - about(tilting.z, last_arm).z + swing.z),
+    Given {
+        velocity: planar.extend(velocity.z - about(tilting.z, last_arm).z + swing.z),
         angular,
-    ]
+        hold,
+    }
 }

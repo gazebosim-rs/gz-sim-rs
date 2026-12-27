@@ -215,6 +215,10 @@ fn a_limited_base_turns_as_an_unlimited_one_does() {
 
 /// The base on a ramp whose top passes through the origin and rises along x.
 fn on_a_slope() -> Simulation {
+    on_a_slope_by(0.002)
+}
+
+fn on_a_slope_by(step: f64) -> Simulation {
     let slope: f64 = 0.17;
     let (sin, cos) = slope.sin_cos();
     let pose_on = |height: f64| {
@@ -223,11 +227,7 @@ fn on_a_slope() -> Simulation {
     };
     let ramp = still("ramp", &pose_on(-0.5), "60 60 1");
     let base = BASE.replace("0 0 0.1 0 0 0<", &format!("{}<", pose_on(0.1)));
-    load(
-        PhysicsEngine::MultiFidelity,
-        0.002,
-        &format!("{base}{ramp}"),
-    )
+    load(PhysicsEngine::MultiFidelity, step, &format!("{base}{ramp}"))
 }
 
 #[test]
@@ -285,7 +285,74 @@ fn a_limited_base_drives_across_and_down_a_slope() {
     };
     command_base(&mut sim, base, down).unwrap();
     sim.step_exact(1000).unwrap();
-    assert_near(velocity(&sim).linear[0], -1.05, 0.06);
+    assert_near(velocity(&sim).linear[0], -0.97, 0.03);
+}
+
+#[test]
+fn a_base_does_not_creep_down_a_slope_however_long_the_step() {
+    for step in [0.001, 0.01, 0.05] {
+        for linear_acceleration in [0.5, f64::INFINITY] {
+            let mut sim = on_a_slope_by(step);
+            let command = BaseCommand {
+                linear_acceleration,
+                ..AT_ONCE
+            };
+            let base = id(&sim, "w::base");
+            command_base(&mut sim, base, command).unwrap();
+            let steps = |seconds: f64| (seconds / step).round() as u64;
+            sim.step_exact(steps(1.0)).unwrap();
+            let (from, _) = pose(&sim);
+            sim.step_exact(steps(3.0)).unwrap();
+            let (to, _) = pose(&sim);
+            for axis in 0..2 {
+                assert_near(to[axis], from[axis], 0.005);
+            }
+        }
+    }
+}
+
+/// A tilted base slides less than its tilt says when its other end is held up.
+#[test]
+fn a_base_on_two_supports_is_not_driven_uphill() {
+    let run = |support: &str, base: &str, speed: f64, linear_acceleration: f64| {
+        let models = BASE.replace("0 0 0.1 0 0 0", base) + support;
+        let mut sim = world(0.002, &models);
+        let command = BaseCommand {
+            velocity: [speed, 0.0],
+            linear_acceleration,
+            ..AT_ONCE
+        };
+        let base = id(&sim, "w::base");
+        command_base(&mut sim, base, command).unwrap();
+        let mut slowest = f64::INFINITY;
+        for step in 0..3000 {
+            sim.step_exact(1).unwrap();
+            if step > 500 {
+                slowest = slowest.min(velocity(&sim).linear[0]);
+            }
+        }
+        (pose(&sim).0[0], slowest)
+    };
+    // Off the end of a platform, front first.
+    let platform = still("platform", "-2 0 0.05 0 0 0", "4 4 0.1");
+    let (x, slowest) = run(&platform, "-0.6 0 0.2 0 0 0", 0.2, 0.5);
+    assert_near(x, 0.6, 0.05);
+    assert!(slowest > 0.1, "{slowest}");
+    // At rest with its front on a curb.
+    for height in [0.1_f64, 0.15] {
+        let curb = still(
+            "curb",
+            &format!("1.32 0 {} 0 0 0", height / 2.0),
+            &format!("2 4 {height}"),
+        );
+        let tilt = (height / 0.72).asin();
+        let (sin, cos) = tilt.sin_cos();
+        let start = format!("0 0 {} 0 {} 0", 0.4 * sin + 0.1 * cos + 0.002, -tilt);
+        for limit in [0.3, 0.5] {
+            let (x, _) = run(&curb, &start, 0.0, limit);
+            assert_near(x, 0.0, 0.03);
+        }
+    }
 }
 
 #[test]
