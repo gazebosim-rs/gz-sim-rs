@@ -308,6 +308,146 @@ fn messages_ros_cannot_carry_are_rejected() {
 }
 
 #[test]
+fn messages_that_do_not_decode_are_rejected() {
+    // Field 2 is a number here, and a string or a message in all of these.
+    let other = Vector3d {
+        x: 1.0,
+        ..Default::default()
+    };
+    for (relay, name, label) in [
+        (Relay::Clock, "Clock", Clock::full_name()),
+        (Relay::LaserScan, "LaserScan", LaserScan::full_name()),
+        (Relay::Odometry, "Odometry", Odometry::full_name()),
+        (Relay::OdometryTf, "TFMessage", Odometry::full_name()),
+        (Relay::Tf, "TFMessage", PoseV::full_name()),
+        (Relay::Imu, "Imu", Imu::full_name()),
+    ] {
+        assert!(
+            relayed_as(relay, name, &other, label).is_none(),
+            "{relay:?}"
+        );
+    }
+}
+
+#[test]
+fn messages_without_a_field_ros_needs_are_rejected() {
+    let time = |sec, nsec| Some(Time { sec, nsec });
+    for sim in [None, time(1 << 31, 0), time(0, -1)] {
+        let clock = Clock {
+            sim,
+            ..Default::default()
+        };
+        assert!(
+            relayed(Relay::Clock, "Clock", &clock).is_none(),
+            "{clock:?}"
+        );
+    }
+
+    let unstamped = header(&[("frame_id", "a"), ("child_frame_id", "b")]).map(|header| Header {
+        stamp: None,
+        ..header
+    });
+    let mut valueless = header(&[("frame_id", "a"), ("child_frame_id", "b")]);
+    valueless.as_mut().unwrap().data[0].value.clear();
+    let no_parent = header(&[("child_frame_id", "b")]);
+    for header in [None, unstamped, valueless, no_parent] {
+        let scan = LaserScan {
+            header: header.clone(),
+            ..scan()
+        };
+        assert!(
+            relayed(Relay::LaserScan, "LaserScan", &scan).is_none(),
+            "{header:?}"
+        );
+        let imu = Imu {
+            header: header.clone(),
+            ..imu()
+        };
+        assert!(relayed(Relay::Imu, "Imu", &imu).is_none(), "{header:?}");
+        assert_no_transform(header);
+    }
+    assert_no_transform(header(&[("frame_id", "a")]));
+
+    let no_pose = Odometry {
+        pose: None,
+        ..odometry()
+    };
+    let no_twist = Odometry {
+        twist: None,
+        ..odometry()
+    };
+    assert!(relayed(Relay::OdometryTf, "TFMessage", &no_pose).is_none());
+    for odometry in [no_pose, no_twist] {
+        assert!(relayed(Relay::Odometry, "Odometry", &odometry).is_none());
+    }
+}
+
+/// Neither an odometry nor a pose message under `header` reaches ROS.
+fn assert_no_transform(header: Option<Header>) {
+    let odometry = Odometry {
+        header: header.clone(),
+        ..odometry()
+    };
+    for (relay, name) in [
+        (Relay::Odometry, "Odometry"),
+        (Relay::OdometryTf, "TFMessage"),
+    ] {
+        assert!(relayed(relay, name, &odometry).is_none(), "{header:?}");
+    }
+    let poses = PoseV {
+        pose: vec![Pose {
+            header: header.clone(),
+            ..transform("a", "b", 1.0)
+        }],
+        ..Default::default()
+    };
+    assert!(
+        relayed(Relay::Tf, "TFMessage", &poses).is_none(),
+        "{header:?}"
+    );
+}
+
+#[test]
+fn covariances_gazebo_does_not_state_are_unknown() {
+    let unstated = Imu {
+        orientation_covariance: None,
+        angular_velocity_covariance: Some(FloatV::default()),
+        linear_acceleration_covariance: None,
+        ..imu()
+    };
+    let sample = relayed(Relay::Imu, "Imu", &unstated).unwrap();
+    let bytes = sample.payload().to_bytes();
+    for start in [52, 148, 244] {
+        assert_eq!(bytes[start..start + 72], [0; 72], "at {start}");
+    }
+    assert_eq!(bytes.len(), 244 + 72);
+}
+
+#[test]
+fn a_command_cut_short_anywhere_is_rejected() {
+    let session = isolated_session();
+    let routes = [
+        route(Relay::CmdVel, "@/gz@/gz", "/cmd_vel", 0),
+        route(Relay::CmdVelStamped, "@/gz@/gz", "/cmd_vel", 0),
+    ];
+    let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
+    let (_gazebo, received) = listen(&session, "@/gz@/gz");
+    let mut rejected = 0;
+    for name in ["Twist", "TwistStamped"] {
+        let (path, command) = ros(name);
+        for end in 0..command.len() {
+            session
+                .put(format!("0/cmd_vel/{path}"), &command[..end])
+                .wait()
+                .unwrap();
+            rejected += 1;
+            assert_eq!(bridge.rejected(), rejected, "{name} cut to {end} bytes");
+        }
+    }
+    assert!(received.try_recv().is_err());
+}
+
+#[test]
 fn ros_commands_reach_gazebo() {
     let session = isolated_session();
     let routes = [
