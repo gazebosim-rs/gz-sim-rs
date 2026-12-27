@@ -17,8 +17,9 @@ pub struct BaseCommand {
     pub yaw_rate: f64,
     /// Most the drive speeds up or slows the base, in m/s², besides what holds it
     /// on a slope. It also bounds the push on what stands in the way, at the
-    /// base's mass times this. Infinite for at once, and for a push that grows as
-    /// the step shrinks.
+    /// base's mass times this; downhill, the slope's pull on the base can add to
+    /// that. What holds the base on a slope also resists a push up it. Infinite
+    /// for at once, and for a push that grows as the step shrinks.
     pub linear_acceleration: f64,
     /// Most the yaw rate changes, in rad/s². Infinite for at once.
     pub angular_acceleration: f64,
