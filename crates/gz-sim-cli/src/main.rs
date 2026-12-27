@@ -200,6 +200,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             stiff_static_contacts: args.stiff_static_contacts,
             sdf_default_friction: args.sdf_default_friction,
             gpu_adapter: args.gpu_adapter.as_deref(),
+            mesh_resources: Some(&resolver),
             ..Default::default()
         };
         let loader = if args.urdf {

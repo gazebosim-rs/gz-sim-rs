@@ -47,6 +47,7 @@ pub enum Warning {
 /// URI maps precede cwd; other roots follow it. Include lookup does not implicitly
 /// search the including file's directory. URI suffixes retain native literal `%`.
 /// Canonical file URLs are source identities, not a URL-decoding lookup policy.
+#[derive(Debug)]
 pub struct LocalResources {
     cwd: PathBuf,
     roots: Vec<PathBuf>,
@@ -123,14 +124,15 @@ impl LocalResources {
         Ok(Resource { canonical_uri, xml })
     }
 
-    pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
+    /// The local file or directory that a URI such as `model://robot/meshes/arm.stl` names.
+    pub fn find(&self, uri: &str) -> Option<PathBuf> {
         // Native lookup treats every failed stat as a nonmatching candidate.
         for (prefix, roots) in &self.uri_paths {
             if let Some(suffix) = uri.strip_prefix(prefix) {
                 for root in roots {
                     let path = append(&self.cwd.join(root), suffix);
                     if fs::metadata(&path).is_ok() {
-                        return self.read_path(&path);
+                        return Some(path);
                     }
                 }
             }
@@ -146,10 +148,35 @@ impl LocalResources {
                     .iter()
                     .map(|root| append(&self.cwd.join(root), suffix)),
             );
-        for path in candidates {
-            if fs::metadata(&path).is_ok() {
-                return self.read_path(&path);
+        candidates
+            .into_iter()
+            .find(|path| fs::metadata(path).is_ok())
+    }
+
+    /// Point each mesh of these models that names a resource by a `model://` URI to the
+    /// local file it finds. One that it does not find stays as it is.
+    pub fn locate_meshes(&self, models: &mut [sdformat::Model]) {
+        for model in models {
+            self.locate_meshes(&mut model.models);
+            for link in &mut model.links {
+                let collisions = link.collisions.iter_mut().map(|c| &mut c.geometry);
+                let visuals = link.visuals.iter_mut().filter_map(|v| v.geometry.as_mut());
+                for geometry in collisions.chain(visuals) {
+                    if let sdformat::Geometry::Mesh(mesh) = geometry
+                        && mesh.uri.starts_with("model://")
+                        && let Some(path) = self.find(&mesh.uri)
+                        && let Ok((_, uri)) = canonical_source(&path)
+                    {
+                        mesh.uri = uri;
+                    }
+                }
             }
+        }
+    }
+
+    pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
+        if let Some(path) = self.find(uri) {
+            return self.read_path(&path);
         }
         if let Some(client) = &self.fuel {
             let scheme = uri.split_once("://").map_or("", |(scheme, _)| scheme);
