@@ -29,6 +29,9 @@ Changed:
   step share an index of the collision poses and run in parallel, with the same
   ranges as before. The web viewer draws at most 128 evenly spaced beams of a
   denser scan. `diff_drive_fleet COUNT STEPS BEAMS` measures it.
+- A server's per-tick drive checks no longer search the world once per robot,
+  nor repeat a wheel binding check just made. A server with 64 robots steps
+  about 1.9 times as fast.
 - Lidar range noise no longer needs a zero minimum range. Noisy ranges clip to
   the declared minimum and maximum.
 - Lidar scans carry intensities: the `<laser_retro>` of the collision each beam

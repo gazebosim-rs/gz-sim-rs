@@ -264,7 +264,8 @@ impl Stream {
                 .entity(self.entity)
                 .contains::<PendingResetRemoval>()
     }
-    fn live(&self, sim: &Simulation) -> bool {
+    /// Whether the model is still this stream's, short of its wheel binding.
+    fn attached(&self, sim: &Simulation) -> bool {
         let world = sim.world();
         world.get::<EntityKind>(self.entity) == Some(&EntityKind::Model)
             && world.get::<DiffDriveConfiguration>(self.entity) == Some(&self.metadata)
@@ -276,8 +277,11 @@ impl Stream {
                     && world.get::<ChildOf>(self.entity).and_then(|parent| {
                         world.get::<EntityId>(parent.parent()).map(EntityId::get)
                     }) == self.parent
-                    && gz_sim_scene::diff_drive_binding_matches(sim, self.identity)
             })
+    }
+    fn live(&self, sim: &Simulation) -> bool {
+        self.attached(sim)
+            && (self.name.is_none() || gz_sim_scene::diff_drive_binding_matches(sim, self.identity))
     }
 }
 
@@ -286,6 +290,8 @@ pub(super) struct Drives {
     next_poll: usize,
 }
 
+/// Check the streams against their owners. Callers go on to `live_owners`,
+/// which checks every wheel binding.
 fn retained(
     sim: &Simulation,
     drives: &Drives,
@@ -331,7 +337,7 @@ fn retained(
                 return Err(Error::DiffDriveIdentity);
             }
         }
-        if !stream.removed(sim) && !stream.live(sim) {
+        if !stream.removed(sim) && !stream.attached(sim) {
             return Err(Error::DiffDriveIdentity);
         }
     }
@@ -617,17 +623,22 @@ fn live_owners(
     restoring: bool,
 ) -> Result<BTreeMap<u64, Candidate>, Error> {
     let owners = candidates(sim, saved, restoring)?;
-    if let Some(saved) = saved {
-        for (id, row) in saved {
-            let present = sim.world().iter_entities().any(|node| {
-                !node.contains::<PendingResetRemoval>()
-                    && (node.get::<EntityId>().map(EntityId::get) == Some(*id)
-                        || node.get::<Name>().map(|name| &name.0) == Some(&row.name))
-            });
-            if present && !owners.contains_key(id) {
-                return Err(Error::DiffDriveIdentity);
-            }
-        }
+    // Search the world only for owners without a live drive, and once for all.
+    let missing: Vec<_> = saved
+        .iter()
+        .flatten()
+        .filter(|(id, _)| !owners.contains_key(id))
+        .collect();
+    if !missing.is_empty()
+        && sim.world().iter_entities().any(|node| {
+            !node.contains::<PendingResetRemoval>()
+                && missing.iter().any(|(id, row)| {
+                    node.get::<EntityId>().map(EntityId::get) == Some(**id)
+                        || node.get::<Name>().map(|name| &name.0) == Some(&row.name)
+                })
+        })
+    {
+        return Err(Error::DiffDriveIdentity);
     }
     Ok(owners)
 }
@@ -676,7 +687,15 @@ impl Server {
             self.reset_failed = true;
             return Err(error);
         }
-        self.retire_diff_drive();
+        if let Some(drives) = &mut self.diff_drive {
+            // Validated above: what was not removed is live.
+            drives
+                .streams
+                .retain(|_, stream| !stream.removed(&self.simulation));
+            if drives.streams.is_empty() {
+                self.diff_drive = None;
+            }
+        }
         Ok(())
     }
     pub(super) fn poll_diff_drive(&mut self) -> Result<(), Error> {
