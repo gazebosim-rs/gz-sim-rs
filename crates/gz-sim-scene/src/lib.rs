@@ -740,7 +740,8 @@ pub struct WorldRuntimeOptions<'a> {
     pub sdf_default_friction: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
-    /// Where to find meshes with a `model://` URI. The resolver finds only included models.
+    /// Where to find meshes with a `model://` or `package://` URI. The resolver finds only
+    /// included models.
     pub mesh_resources: Option<&'a gz_assets::LocalResources>,
     /// SDF plugins the application implements; they load instead of failing admission.
     pub plugin_claims: Option<&'a PluginClaims>,

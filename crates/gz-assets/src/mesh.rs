@@ -90,7 +90,7 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     if base.scheme() != "file" {
         return Err(invalid("mesh collision source must be a local SDF file"));
     }
-    if crate::is_model(&mesh.uri) {
+    if crate::is_resource(&mesh.uri) {
         return Err(invalid(format!("no resource path has {}", mesh.uri)));
     }
     let uri = base.join(&mesh.uri).map_err(|e| invalid(e.to_string()))?;

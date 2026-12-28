@@ -277,10 +277,12 @@ fn located_meshes_keep_symlinks_and_other_uris() {
     fs::write(temp.path().join("secret.stl"), "").unwrap();
     std::os::unix::fs::symlink("../secret.stl", robot.join("arm.stl")).unwrap();
     let resolver = LocalResources::new(temp.path().into(), vec![], 4096).unwrap();
-    let uris = located(&resolver, ["MODEL://robot/arm.stl", "robot/arm.stl"]);
     let link = robot.parent().unwrap().canonicalize().unwrap();
     let link = format!("file://{}/robot/arm.stl", link.display());
-    assert_eq!(uris, [link, "robot/arm.stl".into()]);
+    for uri in ["MODEL://robot/arm.stl", "package://robot/arm.stl"] {
+        let uris = located(&resolver, [uri, "robot/arm.stl"]);
+        assert_eq!(uris, [link.clone(), "robot/arm.stl".into()], "{uri}");
+    }
 }
 
 /// The URIs, once located, of a collision mesh and of a visual mesh in a nested model.

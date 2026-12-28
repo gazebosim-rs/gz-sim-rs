@@ -151,8 +151,9 @@ impl LocalResources {
             .find(|path| fs::metadata(path).is_ok())
     }
 
-    /// Point each mesh of these models that has a `model://` URI, or the URL of a file in
-    /// a cached Fuel model, to the local file. One that is not found stays as it is.
+    /// Point each mesh of these models that has a `model://` or `package://` URI, or the URL
+    /// of a file in a cached Fuel model, to the local file. One that is not found stays as
+    /// it is.
     pub fn locate_meshes(&self, models: &mut [sdformat::Model]) {
         for model in models {
             self.locate_meshes(&mut model.models);
@@ -172,7 +173,7 @@ impl LocalResources {
     }
 
     fn mesh_file(&self, uri: &str) -> Option<PathBuf> {
-        if is_model(uri) {
+        if is_resource(uri) {
             return self.find(uri);
         }
         // Fuel gives a model it installs such URLs in place of its `model://` URIs.
@@ -262,9 +263,11 @@ fn canonical_source(path: &Path) -> Result<(PathBuf, String), AssetError> {
     Ok((canonical, uri))
 }
 
-fn is_model(uri: &str) -> bool {
-    uri.split_once("://")
-        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("model"))
+/// Whether the resource paths are to have it: `model://`, or `package://` from ROS.
+fn is_resource(uri: &str) -> bool {
+    uri.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("model") || scheme.eq_ignore_ascii_case("package")
+    })
 }
 
 /// A file's URL that keeps a symlink in its place, for the checks on what it points to.
