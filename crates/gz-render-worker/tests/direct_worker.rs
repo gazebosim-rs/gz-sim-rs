@@ -347,7 +347,7 @@ fn oversized_wire_frame_reports_protocol_failure() {
         }
     ));
     let stdin = worker.child.stdin.as_mut().unwrap();
-    stdin.write_all(&131_073_u32.to_le_bytes()).unwrap();
+    stdin.write_all(&u32::MAX.to_le_bytes()).unwrap();
     stdin.flush().unwrap();
     assert!(matches!(
         worker.next(),
@@ -631,7 +631,7 @@ fn closed_output_terminates_on_protocol_stale_time_and_snapshot_replies() {
         drop(output);
         if case == 0 {
             let stdin = worker.child.stdin.as_mut().unwrap();
-            stdin.write_all(&131_073_u32.to_le_bytes()).unwrap();
+            stdin.write_all(&u32::MAX.to_le_bytes()).unwrap();
             stdin.flush().unwrap();
         } else {
             worker.send(Request::Snapshot {
