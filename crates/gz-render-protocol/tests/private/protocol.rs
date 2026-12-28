@@ -561,7 +561,7 @@ fn reject_depth_reply(reply: &Reply) {
 #[test]
 fn calibrated_depth_snapshot_preserves_all_wire_fields_and_version_three() {
     // Historical test ID is retained; the version-nine handshake keeps this payload unchanged.
-    assert_eq!(PROTOCOL_VERSION, 10);
+    assert_eq!(PROTOCOL_VERSION, 11);
     let request = depth_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -798,7 +798,7 @@ fn shape_snapshot() -> Request {
 }
 #[test]
 fn version_four_shapes_preserve_explicit_geometry_and_all_f64_fields() {
-    assert_eq!(PROTOCOL_VERSION, 10);
+    assert_eq!(PROTOCOL_VERSION, 11);
     let request = shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -966,7 +966,7 @@ fn sphere_shape_snapshot() -> Request {
 
 #[test]
 fn version_five_sphere_wire_preserves_mixed_shapes_and_exact_old_payloads() {
-    assert_eq!(PROTOCOL_VERSION, 10);
+    assert_eq!(PROTOCOL_VERSION, 11);
     let request = sphere_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1110,7 +1110,7 @@ fn ellipsoid_shape_snapshot() -> Request {
 
 #[test]
 fn version_six_ellipsoid_wire_preserves_semiaxes_and_every_old_shape_payload() {
-    assert_eq!(PROTOCOL_VERSION, 10);
+    assert_eq!(PROTOCOL_VERSION, 11);
     let request = ellipsoid_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1199,6 +1199,7 @@ fn lighting_travels_with_finite_values_and_a_bounded_number_of_lights() {
             id: 4,
             specular: [0.5; 3],
             emissive: [0.0, 0.1, 0.2],
+            roughness: 0.25,
             casts_shadows: false,
             visible: true,
         }],
@@ -1219,6 +1220,7 @@ fn lighting_travels_with_finite_values_and_a_bounded_number_of_lights() {
     refuses(&|to| to.lights[0].diffuse[0] = f32::NAN);
     refuses(&|to| to.lights[1].specular[0] = f32::NAN);
     refuses(&|to| to.surfaces[0].emissive[0] = f32::NAN);
+    refuses(&|to| to.surfaces[0].roughness = f32::NAN);
     refuses(&|to| to.surfaces = vec![to.surfaces[0].clone(); MAX_VISUALS + 1]);
     for (index, light) in lighting.lights.iter().enumerate() {
         let value = serde_json::to_value(light).unwrap();
@@ -1260,7 +1262,11 @@ fn meshes_travel_as_a_bounded_path_and_a_finite_scale() {
     let with = |path: String, scale| {
         let mut request = ellipsoid_shape_snapshot();
         if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut request {
-            visuals[3].geometry = Geometry::Mesh { path, scale };
+            visuals[3].geometry = Geometry::Mesh {
+                path,
+                scale,
+                own_materials: true,
+            };
         }
         request
     };
@@ -1392,7 +1398,7 @@ fn depth_shape_snapshot() -> Request {
 
 #[test]
 fn version_seven_depth_shapes_preserve_all_geometries_and_legacy_depth_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 10);
+    assert_eq!(PROTOCOL_VERSION, 11);
     let request = depth_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1826,7 +1832,7 @@ fn rgbd_snapshot() -> Request {
 
 #[test]
 fn rgbd_v9_preserves_one_cut_and_both_complete_planes_within_existing_caps() {
-    assert_eq!(PROTOCOL_VERSION, 10);
+    assert_eq!(PROTOCOL_VERSION, 11);
     let mut request = rgbd_snapshot();
     if let Request::CalibratedRgbdShapeSnapshot { visuals, .. } = &mut request {
         let original = visuals.clone();

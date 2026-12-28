@@ -9,7 +9,6 @@ import bevy_pbr::render::{
 
 const PI: f32 = 3.14159265;
 // What Gazebo gives a material that is not physically based.
-const ROUGHNESS: f32 = 0.5;
 const REFLECTANCE: f32 = 0.03;
 
 struct Light {
@@ -33,6 +32,7 @@ struct Surface {
     diffuse: vec3<f32>,
     light_count: u32,
     specular: vec3<f32>,
+    roughness: f32,
     // Of the ambient light and the surface itself.
     glow: vec3<f32>,
     lights: array<Light, 16>,
@@ -47,18 +47,19 @@ fn reflected(light: Light, normal: vec3<f32>, to_light: vec3<f32>, to_eye: vec3<
     let n_h = saturate(dot(normal, halfway));
     let v_h = saturate(dot(to_eye, halfway));
 
-    let width = pow(ROUGHNESS, 4.0);
+    let width = pow(surface.roughness, 4.0);
     let f = (n_h * width - n_h) * n_h + 1.0;
-    let distribution = width / (f * f);
+    // Without the bound, a surface without roughness divides zero by zero in its highlight.
+    let distribution = width / max(f * f, 1e-12);
     let masking = n_l * sqrt((n_v - n_v * width) * n_v + width)
         + n_v * sqrt((n_l - n_l * width) * n_l + width);
     let visibility = 0.5 / ((masking + 1e-6) * PI);
     let fresnel = REFLECTANCE + pow(1.0 - v_h, 5.0) * (1.0 - REFLECTANCE);
     let specular = fresnel * distribution * visibility * surface.specular * light.specular;
 
-    let grazing = ROUGHNESS * 0.5 + 2.0 * v_h * v_h * ROUGHNESS - 1.0;
+    let grazing = surface.roughness * 0.5 + 2.0 * v_h * v_h * surface.roughness - 1.0;
     let scatter = (1.0 + grazing * pow(1.0 - n_l, 5.0)) * (1.0 + grazing * pow(1.0 - n_v, 5.0));
-    let energy = mix(1.0, 1.0 / 1.51, ROUGHNESS);
+    let energy = mix(1.0, 1.0 / 1.51, surface.roughness);
     let diffuse = scatter * energy * (1.0 - fresnel) / PI * surface.diffuse * light.diffuse;
     // Gazebo's lights are pi times as strong as their color.
     return n_l * PI * (specular + diffuse);

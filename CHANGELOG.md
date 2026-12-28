@@ -25,6 +25,8 @@ Added:
   rays, answered from several threads exactly as `cast_ray` answers them.
 - An RGBD camera may have a `<depth_camera><clip>`, and a camera Gaussian noise without
   mean and deviation, which adds nothing. Robot descriptions often have both.
+- Cameras show an OBJ mesh visual without a `<material>` in the materials of its file, as
+  Gazebo does. It used to end the run.
 
 Changed:
 

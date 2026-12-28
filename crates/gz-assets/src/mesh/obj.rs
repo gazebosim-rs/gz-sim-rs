@@ -1,10 +1,70 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Admission envelope around maintained tobj; no material or filesystem access.
+//! Admission envelope around maintained tobj. Only [`painted`] reads material files.
 use super::{
-    Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid, stl,
+    Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid, io_error,
+    read, stl,
 };
-use std::{collections::BTreeMap, io::Cursor};
+use std::{cell::RefCell, collections::BTreeMap, io::Cursor, path::Path};
+
+/// How a surface of an OBJ file looks. Its textures are not supported.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Material {
+    pub diffuse: [f32; 3],
+    pub specular: [f32; 3],
+    pub emissive: [f32; 3],
+    pub roughness: f32,
+}
+
+impl Material {
+    /// As Gazebo reads it: what the file leaves out is zero, and the shininess changes nothing.
+    fn read(from: &tobj::Material) -> Result<Self, MeshError> {
+        let refuse = |what| Err(invalid(format!("OBJ material {}: {what}", from.name)));
+        let number = |name| match from.unknown_param.get(name) {
+            Some(text) => text.parse().ok(),
+            None => Some(0.0_f32),
+        };
+        let texture = [
+            &from.ambient_texture,
+            &from.diffuse_texture,
+            &from.specular_texture,
+            &from.normal_texture,
+            &from.shininess_texture,
+            &from.dissolve_texture,
+        ]
+        .into_iter()
+        .any(Option::is_some)
+            || from.unknown_param.keys().any(|name| {
+                let name = name.to_ascii_lowercase();
+                name.starts_with("map_")
+                    || ["bump", "norm", "refl", "disp", "decal"].contains(&name.as_str())
+            });
+        if texture {
+            return refuse("textures are unsupported");
+        }
+        if from.dissolve.unwrap_or(1.0) != 1.0 || number("Tr") != Some(0.0) {
+            return refuse("transparency is unsupported");
+        }
+        if number("Pm") != Some(0.0) {
+            return refuse("metal is unsupported");
+        }
+        let Some(roughness) = number("Pr").filter(|value| (0.0..=1.0).contains(value)) else {
+            return refuse("the roughness is not between 0 and 1");
+        };
+        let colors = [from.diffuse, from.specular, from.emissive].map(Option::unwrap_or_default);
+        if !colors.as_flattened().iter().all(|value| value.is_finite()) {
+            return refuse("a color is not finite");
+        }
+        let [diffuse, specular, emissive] =
+            colors.map(|color| color.map(|value| value.clamp(0.0, 1.0)));
+        Ok(Self {
+            diffuse,
+            specular,
+            emissive,
+            roughness,
+        })
+    }
+}
 
 fn reference(value: &str, count: usize) -> Result<(), MeshError> {
     // Bound before upstream's optional-channel index arithmetic. Zero may not
@@ -41,8 +101,15 @@ fn corner(value: &str, counts: [usize; 3]) -> Result<(), MeshError> {
     }
 }
 
-/// With `shape_only`, materials are left out unread.
-fn envelope(bytes: &[u8], shape_only: bool) -> Result<Vec<u8>, MeshError> {
+/// What to do with the names of materials and their files.
+#[derive(Clone, Copy)]
+enum Names {
+    Refuse,
+    LeaveOut,
+    Keep,
+}
+
+fn envelope(bytes: &[u8], names: Names) -> Result<Vec<u8>, MeshError> {
     if bytes.is_empty() || bytes.len() > FILE_BYTES || bytes.contains(&0) {
         return Err(invalid(
             "OBJ input is empty, contains NUL or exceeds 16 MiB",
@@ -117,7 +184,8 @@ fn envelope(bytes: &[u8], shape_only: bool) -> Result<Vec<u8>, MeshError> {
                     return Err(invalid("OBJ smoothing metadata is invalid"));
                 }
             }
-            "mtllib" | "usemtl" if shape_only => continue,
+            "mtllib" | "usemtl" if matches!(names, Names::LeaveOut) => continue,
+            "mtllib" | "usemtl" if matches!(names, Names::Keep) => {}
             _ => {
                 return Err(invalid(
                     "OBJ directive/material/external resource is unsupported",
@@ -142,23 +210,112 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
 
 /// Materials are refused only for [`Detail::All`].
 fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> {
-    let admitted = envelope(bytes, detail != Detail::All)?;
+    let names = match detail {
+        Detail::All => Names::Refuse,
+        _ => Names::LeaveOut,
+    };
+    let forbidden = |_: &Path| Err(tobj::LoadError::MaterialParseError);
+    let Parsed { mesh, .. } = parse(&envelope(bytes, names)?, detail, forbidden)?;
+    Ok(mesh)
+}
+
+/// The triangles of each material that has some, in Z-up axes and without those that have no
+/// area. The material files are those the OBJ names, in or below `root`.
+pub(super) fn painted(
+    bytes: &[u8],
+    root: &Path,
+) -> Result<Vec<(Material, TriangleMesh)>, MeshError> {
+    let failure = RefCell::new(None);
+    let library = |name: &Path| {
+        let path = root.join(name);
+        let read = path
+            .canonicalize()
+            .map_err(|error| io_error(&path, error))
+            .and_then(|path| {
+                if path.starts_with(root) {
+                    read(&path)
+                } else {
+                    Err(invalid("OBJ material file is outside its directory"))
+                }
+            });
+        // The parser would panic at a color of fewer numbers.
+        let read = read.and_then(|bytes| {
+            let short = String::from_utf8_lossy(&bytes).lines().any(|line| {
+                let mut words = line.split_whitespace();
+                matches!(words.next(), Some("Ka" | "Kd" | "Ks" | "Ke")) && words.count() < 3
+            });
+            if short {
+                return Err(invalid(
+                    "OBJ material has a color of fewer than three numbers",
+                ));
+            }
+            Ok(bytes)
+        });
+        match read {
+            Ok(bytes) => tobj::load_mtl_buf(&mut bytes.as_slice()),
+            Err(error) => {
+                failure.borrow_mut().get_or_insert(error);
+                Err(tobj::LoadError::OpenFileFailed)
+            }
+        }
+    };
+    let parsed = parse(&envelope(bytes, Names::Keep)?, Detail::Visible, library);
+    if let Some(error) = failure.take() {
+        return Err(error);
+    }
+    let Parsed {
+        mesh,
+        materials,
+        painted,
+    } = parsed?;
+    let mut parts = BTreeMap::new();
+    for (face, material) in mesh.triangles.iter().zip(painted) {
+        let index = material.ok_or_else(|| invalid("OBJ has a face without a known material"))?;
+        let (part, moved) = parts.entry(index).or_insert_with(|| {
+            let part = TriangleMesh {
+                vertices: Vec::new(),
+                triangles: Vec::new(),
+            };
+            (part, BTreeMap::new())
+        });
+        part.triangles.push(face.map(|corner| {
+            *moved.entry(corner).or_insert_with(|| {
+                part.vertices.push(mesh.vertices[corner as usize]);
+                part.vertices.len() as u32 - 1
+            })
+        }));
+    }
+    parts
+        .into_iter()
+        .map(|(index, (part, _))| Ok((Material::read(&materials[index])?, part)))
+        .collect()
+}
+
+struct Parsed {
+    mesh: TriangleMesh,
+    materials: Vec<tobj::Material>,
+    /// The index of the material of each triangle.
+    painted: Vec<Option<usize>>,
+}
+
+fn parse(
+    admitted: &[u8],
+    detail: Detail,
+    library: impl Fn(&Path) -> tobj::MTLLoadResult,
+) -> Result<Parsed, MeshError> {
     let options = tobj::LoadOptions {
         single_index: false,
         triangulate: false,
         ..Default::default()
     };
-    let (models, materials) = tobj::load_obj_buf(&mut Cursor::new(admitted), &options, |_| {
-        Err(tobj::LoadError::MaterialParseError)
-    })
-    .map_err(|error| invalid(format!("invalid OBJ: {error}")))?;
-    if !materials
-        .map_err(|_| invalid("OBJ material loading is forbidden"))?
-        .is_empty()
-        || models.len() > 128
-    {
-        return Err(invalid("OBJ model/material count is unsupported"));
+    let (models, materials) = tobj::load_obj_buf(&mut Cursor::new(admitted), &options, library)
+        .map_err(|error| invalid(format!("invalid OBJ: {error}")))?;
+    let materials =
+        materials.map_err(|error| invalid(format!("invalid OBJ materials: {error}")))?;
+    if materials.is_empty() && models.len() > 128 {
+        return Err(invalid("OBJ model count is unsupported"));
     }
+    let mut painted = Vec::new();
     let mut mesh = TriangleMesh {
         vertices: Vec::new(),
         triangles: Vec::new(),
@@ -167,8 +324,7 @@ fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> 
     let mut left_out = Vec::new();
     for model in models {
         let parsed = model.mesh;
-        if parsed.material_id.is_some()
-            || !parsed.vertex_color.is_empty()
+        if !parsed.vertex_color.is_empty()
             || !parsed.positions.len().is_multiple_of(3)
             || !parsed.indices.len().is_multiple_of(3)
             || parsed.face_arities.iter().any(|&n| n != 3)
@@ -215,13 +371,18 @@ fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> 
             }
             stl::normal(&mesh.vertices, face, "OBJ")?;
             mesh.triangles.push(face);
+            painted.push(parsed.material_id);
         }
     }
     if mesh.triangles.is_empty() {
         return Err(invalid("OBJ has no decoded triangles"));
     }
     stl::on_surface(&left_out, &indexed, &mesh.triangles, "OBJ")?;
-    Ok(mesh)
+    Ok(Parsed {
+        mesh,
+        materials,
+        painted,
+    })
 }
 
 pub(super) fn scaled(

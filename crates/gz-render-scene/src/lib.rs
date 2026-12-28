@@ -11,7 +11,7 @@ use gz_render_frame::camera::{Calibration, CameraConfig};
 use gz_render_frame::{WorldPose as RenderWorldPose, to_render_pose};
 use gz_render_protocol::{
     Geometry, Light, LightKind, Lighting, MAX_LIGHTS, MAX_SHADOW_LIGHTS, MAX_VISUALS, Reach,
-    Request, ShapeVisual, Stamp, Surface, Visual,
+    Request, SDF_ROUGHNESS, ShapeVisual, Stamp, Surface, Visual,
 };
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
@@ -468,10 +468,9 @@ fn extract_visuals(
         let properties = entity
             .get::<VisualProperties>()
             .ok_or(SnapshotError::MissingVisualData(id))?;
-        let material = entity
-            .get::<VisualMaterial>()
-            .ok_or(SnapshotError::MissingVisualData(id))?;
+        let material = entity.get::<VisualMaterial>().map(|material| &material.0);
         let mut rotation = DQuat::from_array(pose.rotation);
+        let mut own_materials = false;
         let (geometry, dimensions) = match geometry.0.as_ref() {
             sdformat::Geometry::Box { size } => (Geometry::Box { size: *size }, *size),
             sdformat::Geometry::Cylinder { radius, length } if content != Content::Boxes => {
@@ -520,34 +519,46 @@ fn extract_visuals(
                     .to_string_lossy()
                     .into_owned();
                 let scale = mesh.scale;
-                (Geometry::Mesh { path, scale }, scale)
+                own_materials =
+                    material.is_none() && gz_assets::mesh::has_own_materials(path.as_ref());
+                let mesh = Geometry::Mesh {
+                    path,
+                    scale,
+                    // A depth image shows none.
+                    own_materials: own_materials && content == Content::Color,
+                };
+                (mesh, scale)
             }
             _ => return Err(SnapshotError::UnsupportedGeometry(id)),
         };
-        let material = &material.0;
+        if material.is_none() && !own_materials {
+            return Err(SnapshotError::MissingVisualData(id));
+        }
         let black = [0.0, 0.0, 0.0, 1.0];
         let unsupported_visibility = match visibility_mask {
             Some(_) => !supports_camera_visibility_bits(properties.0.visibility_flags),
             None => properties.0.visibility_flags != u32::MAX,
         };
-        let unsupported_shading = material.render_order != 0.0
-            || !material.lighting
-            || material.double_sided
-            || material.shader != sdformat::ShaderType::Pixel
-            || !material.normal_map.is_empty()
-            || material.script.is_some()
-            || material.pbr.is_some();
-        let unsupported_color = match content {
+        let unsupported_shading = |material: &sdformat::Material| {
+            material.render_order != 0.0
+                || !material.lighting
+                || material.double_sided
+                || material.shader != sdformat::ShaderType::Pixel
+                || !material.normal_map.is_empty()
+                || material.script.is_some()
+                || material.pbr.is_some()
+        };
+        let unsupported_color = |material: &sdformat::Material| match content {
             Content::Depth => false,
             // As in Gazebo, the ambient color and the shininess change nothing.
             Content::Color => {
                 let colors = [material.specular, material.emissive];
-                unsupported_shading
+                unsupported_shading(material)
                     || lighting.is_none() && material.emissive != black
                     || !valid_colors(&colors.map(rgb))
             }
             Content::Boxes => {
-                unsupported_shading
+                unsupported_shading(material)
                     || !properties.0.cast_shadows
                     || material.ambient != black
                     || material.specular != black
@@ -557,11 +568,13 @@ fn extract_visuals(
         };
         if properties.0.transparency != 0.0
             || unsupported_visibility
-            || unsupported_color
-            || material.diffuse[3] != 1.0
-            || material.diffuse[..3]
-                .iter()
-                .any(|value| !value.is_finite() || !(0.0..=1.0).contains(value))
+            || material.is_some_and(|material| {
+                unsupported_color(material)
+                    || material.diffuse[3] != 1.0
+                    || material.diffuse[..3]
+                        .iter()
+                        .any(|value| !value.is_finite() || !(0.0..=1.0).contains(value))
+            })
         {
             return Err(SnapshotError::UnsupportedMaterial(id));
         }
@@ -582,18 +595,22 @@ fn extract_visuals(
         if visuals.len() == MAX_VISUALS {
             return Err(SnapshotError::TooManyVisuals);
         }
+        let color = |of: fn(&sdformat::Material) -> [f32; 4]| {
+            material.map_or([0.0; 3], |material| rgb(of(material)))
+        };
         visuals.push((
             ShapeVisual {
                 id,
                 translation: pose.translation,
                 rotation: rotation.to_array(),
                 geometry,
-                color: rgb(material.diffuse),
+                color: color(|material| material.diffuse),
             },
             Surface {
                 id,
-                specular: rgb(material.specular),
-                emissive: rgb(material.emissive),
+                specular: color(|material| material.specular),
+                emissive: color(|material| material.emissive),
+                roughness: SDF_ROUGHNESS,
                 casts_shadows: properties.0.cast_shadows,
                 visible: visibility_mask
                     .is_none_or(|mask| properties.0.visibility_flags & mask != 0),
