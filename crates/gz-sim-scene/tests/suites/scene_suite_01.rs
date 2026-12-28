@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Original integration modules retain their source paths and run in separate processes.
+#[path = "../collision_geometry.rs"]
+mod collision_geometry;
 #[path = "../edge_slip_restart.rs"]
 mod edge_slip_restart;
 #[path = "../fidelity_zones.rs"]
