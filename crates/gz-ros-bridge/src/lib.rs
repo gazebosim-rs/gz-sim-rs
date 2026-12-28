@@ -17,6 +17,7 @@ use gz_sim_proto::{
 };
 use std::{
     collections::{BTreeMap, btree_map::Entry},
+    num::NonZeroUsize,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -106,6 +107,9 @@ pub struct Route {
     pub ros_topic: String,
     /// `ROS_DOMAIN_ID` of the nodes to reach.
     pub ros_domain: u32,
+    /// The queue depth ROS nodes see in the topic's QoS. It only describes the
+    /// topic: messages are relayed one by one and none are kept.
+    pub depth: NonZeroUsize,
 }
 
 /// Relays until dropped. Its routes are fixed: give robots that come and go a
@@ -146,7 +150,7 @@ impl Bridge {
             };
             let spec = Arc::new(route.relay.spec());
             let endpoint = node.endpoint(next_id(), &route.ros_topic, &spec.ros)?;
-            let token = endpoint.token(spec.to_ros);
+            let token = endpoint.token(spec.to_ros, route.depth);
             if spec.to_ros {
                 to_ros.push(ToRos::new(ros, &endpoint.key, &token, spec, &route.gz_key)?);
             } else {
