@@ -31,6 +31,7 @@ Changed:
 - `<sensor type="rgbd_camera">` renders: `<topic>/image`, `<topic>/depth_image` and
   `<topic>/camera_info`, the images of one render. Its `<topic>/points` is not served.
   `CameraOutputConfig` gains `depth_key`.
+- Cameras render plane visuals, from their front only.
 - Cameras render mesh visuals: local glTF, STL and OBJ files, in the diffuse color of the
   visual's `<material>`.
 - Depth and RGBD cameras render worlds with visuals behind them or before their near

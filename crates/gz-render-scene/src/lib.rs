@@ -328,6 +328,7 @@ fn extract_visuals(
         let material = entity
             .get::<VisualMaterial>()
             .ok_or(SnapshotError::MissingVisualData(id))?;
+        let mut rotation = DQuat::from_array(pose.rotation);
         let (geometry, dimensions) = match geometry.0.as_ref() {
             sdformat::Geometry::Box { size } => (Geometry::Box { size: *size }, *size),
             sdformat::Geometry::Cylinder { radius, length } if calibrated_shapes => {
@@ -362,6 +363,13 @@ fn extract_visuals(
                     return Err(SnapshotError::InvalidVisual(id));
                 }
                 (Geometry::Ellipsoid { radii: *radii }, dimensions)
+            }
+            sdformat::Geometry::Plane { normal, size } if calibrated_shapes => {
+                let normal = DVec3::from(*normal)
+                    .try_normalize()
+                    .ok_or(SnapshotError::InvalidVisual(id))?;
+                rotation *= DQuat::from_rotation_arc(DVec3::Z, normal);
+                (Geometry::Plane { size: *size }, [size[0], size[1], 1.0])
             }
             sdformat::Geometry::Mesh(mesh) if calibrated_shapes => {
                 let path = gz_assets::mesh::local_path(mesh)
@@ -406,7 +414,7 @@ fn extract_visuals(
             || to_render_pose(
                 RenderWorldPose {
                     translation: DVec3::from_array(pose.translation),
-                    rotation: DQuat::from_array(pose.rotation),
+                    rotation,
                 },
                 DVec3::from_array(origin),
             )
@@ -421,7 +429,7 @@ fn extract_visuals(
             ShapeVisual {
                 id,
                 translation: pose.translation,
-                rotation: pose.rotation,
+                rotation: rotation.to_array(),
                 geometry,
                 color: [
                     material.diffuse[0],

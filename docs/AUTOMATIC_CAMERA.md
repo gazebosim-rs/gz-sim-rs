@@ -40,9 +40,10 @@ Depth is `+inf` where nothing is seen or beyond the far plane, and `-inf` where 
 is before the near plane, where the color is the background's. Like Gazebo's, the
 camera renders from 0.9 of the near distance: what is nearer still is not seen.
 
-## Mesh visuals
+## Plane and mesh visuals
 
-Cameras render box, cylinder, sphere, ellipsoid and mesh visuals. A mesh is a local glTF,
+Cameras render box, cylinder, sphere, ellipsoid, plane and mesh visuals. A plane is a
+rectangle that shows from the side of its normal only, as in Gazebo. A mesh is a local glTF,
 STL or OBJ file of at most 16 MiB, with 131,072 vertices and 262,144 triangles, or
 eight times as many in a glTF, and has the diffuse color of the
 visual's `<material>`, which a visual must have; colors, materials and textures of the

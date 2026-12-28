@@ -36,6 +36,10 @@ pub enum Geometry {
     Ellipsoid {
         radii: [f64; 3],
     },
+    /// A rectangle that shows from +Z only.
+    Plane {
+        size: [f64; 2],
+    },
     /// A glTF, STL or OBJ file, which the renderer reads once.
     Mesh {
         path: String,
@@ -274,6 +278,7 @@ fn valid_shape_snapshot(
                     }
                     Geometry::Sphere { radius } => radius.is_finite(),
                     Geometry::Ellipsoid { radii } => radii.iter().all(|x| x.is_finite()),
+                    Geometry::Plane { size } => size.iter().all(|x| x.is_finite()),
                     Geometry::Mesh { path, scale } => {
                         path.len() <= MAX_PATH && scale.iter().all(|x| x.is_finite())
                     }
