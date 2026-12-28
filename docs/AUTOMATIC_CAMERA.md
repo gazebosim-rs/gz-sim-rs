@@ -71,11 +71,12 @@ file may have 64 Mi pixels together. The process of each camera holds its own co
 5.3 bytes a pixel, and more while it loads. The file must be in the directory above that
 of the mesh, in the model directory, or below either; one not found from the mesh is
 sought in `../materials/textures`. A missing one is an error, where Gazebo shows the
-mesh without it. It repeats beyond its edges, and its alpha does not show. An image of
-only grey values gives amounts of light, not sRGB colors, as in Gazebo. A texture
-multiplies the diffuse color of an OBJ and replaces that of a Collada file. An OBJ
-material with one but without `Kd` has a diffuse color of 0.6; in Gazebo that holds only
-until a material of the file has a `Kd`, and later ones are black.
+mesh without it. It repeats beyond its edges, and its alpha does not show. As in Gazebo,
+a greyscale image without alpha, and any image of 16 bits a channel, gives amounts of
+light, not sRGB colors. A texture multiplies the diffuse color of an OBJ and replaces
+that of a Collada file. An OBJ material with one but without `Kd` has a diffuse color of
+0.6; in Gazebo that holds only until a material of the file has a `Kd`, and later ones
+are black.
 
 The web viewer refuses a mesh visual that has a `<material>`, an OBJ that names materials,
 and every `.dae`, so a world with any of these cannot have both a camera and the viewer.

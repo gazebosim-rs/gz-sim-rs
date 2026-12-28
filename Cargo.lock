@@ -2547,6 +2547,7 @@ name = "gz-camera-output"
 version = "2.6.0"
 dependencies = [
  "bevy_ecs",
+ "gz-assets",
  "gz-render-client",
  "gz-render-protocol",
  "gz-render-scene",

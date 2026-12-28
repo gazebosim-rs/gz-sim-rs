@@ -773,3 +773,136 @@ fn a_mesh_shows_the_texture_of_its_material() {
         "{white:?}"
     );
 }
+
+/// A loose model of one box, without a `<material>` if it has a mesh.
+fn loose(name: &str, visual: &str) -> String {
+    let material = match visual.contains("<mesh>") {
+        true => "",
+        false => "<material><diffuse>0 1 0 1</diffuse></material>",
+    };
+    format!(
+        "<sdf version='1.12'><model name='{name}'><link name='body'>
+        <collision name='shape'><geometry><box><size>0.2 1 1</size></box></geometry></collision>
+        <visual name='shape'><geometry>{visual}</geometry>{material}</visual></link></model></sdf>"
+    )
+}
+
+#[test]
+fn cameras_show_models_that_are_created_moved_and_removed() {
+    let (session, endpoint) = observer();
+    let cameras = [("rgbd_camera", [320, 200]), ("camera", [64, 64])];
+    let (mut app, settings) = application(&world(&cameras), &endpoint).unwrap();
+    let key = app.server().options().topic_key("/rig_0/image").unwrap();
+    let images = session.declare_subscriber(key).wait().unwrap();
+    // A package of a textured mesh.
+    let root = tempfile::tempdir().unwrap();
+    let package = root.path().join("boxes");
+    std::fs::create_dir(&package).unwrap();
+    let obj = "mtllib a.mtl\nv 0 0.5 -0.5\nv 0 -0.5 -0.5\nv 0 -0.5 0.5\nv 0 0.5 0.5\nvt 0 0\nusemtl a\nf 1/1 2/1 3/1\nf 1/1 3/1 4/1\n";
+    std::fs::write(package.join("a.obj"), obj).unwrap();
+    let material = "newmtl a\nKd 1 1 1\nmap_Kd a.png\n";
+    std::fs::write(package.join("a.mtl"), material).unwrap();
+    image::RgbImage::from_pixel(1, 1, image::Rgb([0, 0, 255]))
+        .save(package.join("a.png"))
+        .unwrap();
+    let roots = vec![root.path().to_owned()];
+    let resources = gz_assets::LocalResources::new("/".into(), roots, 4096).unwrap();
+    app.server_mut().set_resources(resources);
+
+    // The color in the center, and that a metre to the left of what is a metre away, of an image
+    // that no earlier step rendered.
+    let look = |app: &mut CameraServer| {
+        let from = app.server().simulation().elapsed();
+        let until = Instant::now() + Duration::from_secs(60);
+        loop {
+            assert!(Instant::now() < until, "an image is missing");
+            app.tick(&settings).unwrap();
+            for row in app.capture_all().unwrap() {
+                match row.result {
+                    Ok(_) | Err(CameraServerError::Camera(CameraOutputError::Busy)) => {}
+                    Err(error) => panic!("camera {}: {error}", row.sensor_id),
+                }
+            }
+            for sample in images.try_iter() {
+                let image = Image::decode(sample.payload().to_bytes().as_ref()).unwrap();
+                let stamp = image.header.as_ref().unwrap().stamp.unwrap();
+                if Duration::new(stamp.sec as u64, stamp.nsec as u32) > from {
+                    return [160, 20].map(|column| {
+                        let start = 3 * (100 * 320 + column);
+                        let pixel = &image.data[start..start + 3];
+                        (0..3).max_by_key(|&channel| pixel[channel]).unwrap()
+                    });
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let [red, green, blue] = [0, 1, 2];
+    let at = |y: f64| gz_sim_scene::WorldPose {
+        translation: [1.0, y, 1.0],
+        rotation: [0.0, 0.0, 0.0, 1.0],
+    };
+    let create = |app: &mut CameraServer, visual: &str| {
+        let model = loose("loose", visual);
+        let source = gz_sim_scene::ModelSource::Sdf(&model);
+        app.server_mut()
+            .create_model(source, None, true, Some(at(0.0)))
+            .map_err(|error| error.to_string())
+    };
+    assert_eq!(look(&mut app), [red; 2]);
+    let cube = "<box><size>0.2 1 1</size></box>";
+    let model = create(&mut app, cube).unwrap();
+    assert_eq!(look(&mut app), [green, red]);
+    let state = gz_sim_scene::ModelState {
+        translation: at(1.0).translation,
+        rotation: at(1.0).rotation,
+        linear_velocity: [0.0; 3],
+        angular_velocity: [0.0; 3],
+    };
+    app.server_mut().set_model_state(model, state).unwrap();
+    assert_eq!(look(&mut app), [red, green]);
+    app.server_mut().remove_editable_model(model).unwrap();
+    assert_eq!(look(&mut app), [red; 2]);
+    let mesh = |file: &str| format!("<mesh><uri>package://boxes/{file}</uri></mesh>");
+    let model = create(&mut app, &mesh("a.obj")).unwrap();
+    assert_eq!(look(&mut app), [blue, red]);
+    app.server_mut().remove_editable_model(model).unwrap();
+
+    // What cameras cannot show is refused, and they go on.
+    std::fs::write(package.join("broken.obj"), "f 1 2 3\n").unwrap();
+    std::fs::write(package.join("unlit.obj"), obj.replace("a.mtl", "unlit.mtl")).unwrap();
+    std::fs::write(package.join("unlit.mtl"), "newmtl a\nKe 1 1 1\n").unwrap();
+    for (visual, why) in [
+        (mesh("none.obj"), "no resource path has"),
+        (mesh("broken.obj"), "broken.obj: "),
+        (mesh("unlit.obj"), "glows"),
+        ("<capsule/>".into(), "unsupported"),
+    ] {
+        let error = create(&mut app, &visual).unwrap_err();
+        assert!(error.contains(why), "{visual}: {error}");
+    }
+    assert_eq!(look(&mut app), [red; 2]);
+}
+
+#[test]
+fn a_model_with_more_visuals_than_a_camera_shows_is_not_created() {
+    let (_session, endpoint) = observer();
+    let mut source = world(&[("rgbd_camera", [64, 64])]);
+    let visual = |index: usize| {
+        format!(
+            "<visual name='{index}'><geometry><box><size>1 1 1</size></box></geometry><material><diffuse>1 1 1 1</diffuse></material></visual>"
+        )
+    };
+    // One place is left.
+    let more: String = (2..4096).map(visual).collect();
+    source.insert_str(source.find("<visual").unwrap(), &more);
+    let (mut app, _) = application(&source, &endpoint).unwrap();
+    let mut create = || {
+        let model = loose("loose", "<sphere><radius>0.1</radius></sphere>");
+        let source = gz_sim_scene::ModelSource::Sdf(&model);
+        app.server_mut().create_model(source, None, true, None)
+    };
+    create().unwrap();
+    let error = create().unwrap_err().to_string();
+    assert!(error.contains("visuals"), "{error}");
+}

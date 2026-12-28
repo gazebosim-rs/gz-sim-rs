@@ -28,8 +28,9 @@ The narrow append helper uses standard OsString operations to preserve this rule
 Path::join would discard the earlier root. Explicit read_path uses normal absolute
 path semantics, independently of include lookup.
 
-The mesh of a collision or visual may have a `model://` URI, which these paths resolve
-as they do an include, to a `file://` URL that the viewer uses too. Applications that
+The mesh of a collision or visual may have a `model://` or `package://` URI, which these
+paths resolve as they do an include, to a `file://` URL that the viewer uses too. For a
+ROS package, name the directory that holds it, such as its `share`. Applications that
 embed the loader pass them as `WorldRuntimeOptions::mesh_resources`. The meshes of an
 included Fuel model come from its cached copy. No other mesh is downloaded.
 

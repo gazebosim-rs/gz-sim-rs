@@ -12,6 +12,7 @@ mod apply_link_wrench;
 mod apply_link_wrench_io;
 mod contact;
 mod contact_io;
+mod create;
 mod diff_drive;
 mod diff_drive_io;
 mod force_io;
@@ -69,8 +70,6 @@ pub enum Error {
     CameraOutputRequired,
     #[error("external camera ownership must match the complete configured loaded camera set")]
     CameraIdentity,
-    #[error("camera-owned world editing requires a later renderer admission phase")]
-    CameraWorldEdit,
     #[error(transparent)]
     Setup(#[from] SetupError),
     #[error("Zenoh world endpoint: {0}")]
@@ -159,6 +158,12 @@ pub enum Error {
     ImuActivation(#[from] gz_sim_scene::ImuActivationError),
     #[error(transparent)]
     WorldEdit(#[from] gz_sim_scene::WorldEditError),
+    #[error(transparent)]
+    Create(#[from] gz_sim_scene::CreateError),
+    #[error("{0}")]
+    CreateRequest(&'static str),
+    #[error("the world cannot have the model: {0}")]
+    CreateCheck(String),
     #[error(transparent)]
     WorldRemove(#[from] gz_sim_scene::RemoveError),
     #[error(transparent)]
@@ -258,6 +263,8 @@ pub struct Counters {
     pub physics_requests_rejected: u64,
     pub scheduled_inputs_applied: u64,
     pub scheduled_inputs_rejected: u64,
+    pub models_created: u64,
+    pub create_requests_rejected: u64,
     pub poses_set: u64,
     pub pose_requests_rejected: u64,
     pub removals_queued: u64,
@@ -1447,6 +1454,10 @@ pub struct Server {
     pose_rate: poses::PublicationRate,
     interest_policy: InterestPolicy,
     removals: removals::Removals,
+    create_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    /// Finds what created models name.
+    resources: Box<dyn gz_sim_scene::ModelResources + Send>,
+    create_checks: Vec<create::Check>,
     pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     real_time_factor: f64,
@@ -1739,16 +1750,25 @@ impl Server {
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
         let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
-        let [remove, remove_blocking, pose_requests, physics_requests] =
-            world_io.service_inputs([
-                vec![(service("remove")?, "gz.msgs.Entity")],
-                vec![(service("remove/blocking")?, "gz.msgs.Entity")],
-                vec![
-                    (service("set_pose")?, "gz.msgs.Pose"),
-                    (service("set_pose_vector")?, "gz.msgs.Pose_V"),
-                ],
-                vec![(service("set_physics")?, "gz.msgs.Physics")],
-            ])?;
+        let [
+            remove,
+            remove_blocking,
+            create_requests,
+            pose_requests,
+            physics_requests,
+        ] = world_io.service_inputs([
+            vec![(service("remove")?, "gz.msgs.Entity")],
+            vec![(service("remove/blocking")?, "gz.msgs.Entity")],
+            vec![
+                (service("create")?, "gz.msgs.EntityFactory"),
+                (service("create_multiple")?, "gz.msgs.EntityFactory_V"),
+            ],
+            vec![
+                (service("set_pose")?, "gz.msgs.Pose"),
+                (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+            ],
+            vec![(service("set_physics")?, "gz.msgs.Physics")],
+        ])?;
         let removals = removals::Removals::new([remove, remove_blocking]);
         let real_time_factor = gz_sim_scene::declared_real_time_factor(&simulation);
         #[cfg(feature = "gpu-batch")]
@@ -1970,6 +1990,9 @@ impl Server {
             pose_rate: poses::PublicationRate::default(),
             interest_policy: InterestPolicy::default(),
             removals,
+            create_requests,
+            resources: Box::new(sdformat::NoResources),
+            create_checks: Vec::new(),
             pose_requests,
             physics_requests,
             real_time_factor,
@@ -2099,25 +2122,23 @@ impl Server {
 
     fn admit_world_edit(&self) -> Result<(), Error> {
         self.admit_command()?;
-        self.simulation.validate_steps(0)?;
-        if self
-            .simulation
-            .world()
-            .iter_entities()
-            .any(|entity| entity.contains::<gz_sim_scene::CameraSensor>())
-        {
-            return Err(Error::CameraWorldEdit);
-        }
-        Ok(())
+        Ok(self.simulation.validate_steps(0)?)
     }
 
-    /// Clone one startup-prepared standalone model between completed frames.
+    /// Clone one startup-prepared standalone model between completed frames, unless a check of
+    /// [`Self::add_create_check`] finds an error.
     /// This never exposes general mutable Simulation access or adds IO streams.
     pub fn spawn_model_template(
         &mut self,
         template: &gz_sim_scene::ModelTemplate,
         pose: gz_sim_scene::WorldPose,
     ) -> Result<u64, Error> {
+        self.admit_spawn()?;
+        let id = gz_sim_scene::spawn_model_template(&mut self.simulation, template, pose)?;
+        self.check_created(id)
+    }
+
+    fn admit_spawn(&self) -> Result<(), Error> {
         self.admit_world_edit()?;
         if !gz_sim_scene::apply_link_wrench_active(&self.simulation)
             && self
@@ -2128,11 +2149,7 @@ impl Server {
         {
             return Err(Error::ApplyLinkWrenchReactivation);
         }
-        Ok(gz_sim_scene::spawn_model_template(
-            &mut self.simulation,
-            template,
-            pose,
-        )?)
+        Ok(())
     }
 
     /// Explicit world-state replacement, separate from controller actuation.
@@ -2720,6 +2737,7 @@ impl Server {
         }
         self.removals
             .poll(&self.world_io, self.command_budget, &mut self.counters)?;
+        self.poll_create()?;
         self.poll_set_pose()?;
         self.poll_set_physics()?;
         if let Some(forces) = &mut self.forces {

@@ -41,9 +41,15 @@ Added:
   [STATE_LOG.md](docs/STATE_LOG.md).
 - `run_to_sim_time` in `/world/<name>/control` runs to a simulation time and pauses
   there, as upstream (part of FW8).
+- `gz-render-worker` is also a library: an application that embeds the simulator can build
+  the program of its cameras from `gz_render_worker::run`.
 - `/world/<name>/set_physics` sets the real-time factor a world runs at (part of
   FW8). It refuses another step size or gravity, which cannot change in a run.
   An embedder paces by `Server::real_time_factor`.
+- `/world/<name>/create` and `/world/<name>/create_multiple` add models from SDF to a
+  running world, as upstream's `UserCommands` (part of FW8). The reply says whether they
+  were created, and why not. See [HEADLESS.md](docs/HEADLESS.md) for which models can be.
+  An embedder calls `Server::create_model`.
 - `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
   while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
   whether they were put there; upstream's says only that the request was queued.
@@ -136,6 +142,8 @@ Added:
   0.005 kg·m² take about five times as long to step as with 0.1.
 - The `Sensors` system may be declared on a model, as robots described in URDF do, and
   on several. It serves the world, as upstream.
+- `DynamicBackend::ray_caster` prepares the current collision poses for many
+  rays, answered from several threads exactly as `cast_ray` answers them.
 - An RGBD camera may have a `<depth_camera><clip>`, and a camera Gaussian noise without
   mean and deviation, which adds nothing. Robot descriptions often have both.
 - Cameras show an OBJ mesh visual without a `<material>` in the materials of its file, as
@@ -164,6 +172,18 @@ Changed:
   write them. They are ignored there, and still refused for visuals.
 - An OBJ collision mesh may name materials (`mtllib`, `usemtl`) and have triangles with
   two equal corners, as exporters write them. Both are ignored; the web viewer still
+- A collision or visual mesh may have a `model://` or `package://` URI, found on the
+  resource paths as included models are. The meshes of an included Fuel model come from the cache.
+  Applications pass `WorldRuntimeOptions::mesh_resources`.
+
+Changed:
+
+- Worlds with cameras can be edited: `/create`, `/create_multiple`, `/set_pose`,
+  `/set_pose_vector` and their functions on `Server` no longer refuse them, nor do payloads
+  and welds. A model that the cameras could not show is not created. `Error::CameraWorldEdit`
+  is gone.
+- A created model may name meshes on the resource paths. `Server::set_resources` takes
+  `ModelResources`.
 - A world runs up to 16 RGB and depth cameras of any mix and size, not only one or
   two of one kind, each in its own renderer process. `CameraServer::new_with_server_session`
   and `Server::with_external_cameras` take them, and `--camera-worker` needs no

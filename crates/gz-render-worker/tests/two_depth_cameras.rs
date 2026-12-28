@@ -772,7 +772,9 @@ fn depth_pair_busy_reset_and_two_to_one_to_zero_retirement_keep_original_owners(
     let before = rig.app.server().simulation().elapsed();
     assert!(matches!(
         rig.app.server_mut().remove_editable_model(model),
-        Err(gz_sim_server::Error::CameraWorldEdit)
+        Err(gz_sim_server::Error::WorldEdit(
+            gz_sim_scene::WorldEditError::UnsupportedModel
+        ))
     ));
     assert_eq!(rig.app.server().simulation().elapsed(), before);
     rig.remove.store(1, Ordering::Release);

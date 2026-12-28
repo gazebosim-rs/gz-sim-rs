@@ -110,7 +110,11 @@ impl<'a> Images<'a> {
         }
         let decoded = reader().decode().map_err(|e| named(&e))?;
         let rgba = match decoded.color() {
-            ColorType::L8 | ColorType::L16 => of_light(&decoded),
+            ColorType::L8
+            | ColorType::L16
+            | ColorType::La16
+            | ColorType::Rgb16
+            | ColorType::Rgba16 => of_light(&decoded),
             _ => decoded.into_rgba8(),
         };
         let index = self.loaded.len();
@@ -124,17 +128,23 @@ impl<'a> Images<'a> {
     }
 }
 
-/// Gazebo takes an image of only grey values for an amount of light, not for sRGB colors.
+/// Gazebo takes a greyscale image, and any of 16 bits, for amounts of light, not for sRGB colors.
 fn of_light(image: &DynamicImage) -> image::RgbaImage {
-    let grey = image.to_luma16();
-    image::RgbaImage::from_fn(grey.width(), grey.height(), |x, y| {
-        let light = f32::from(grey.get_pixel(x, y).0[0]) / f32::from(u16::MAX);
-        let color = if light <= 0.003_130_8 {
-            12.92 * light
-        } else {
-            1.055 * light.powf(1.0 / 2.4) - 0.055
-        };
-        let [r, g, b] = [(255.0 * color).round() as u8; 3];
+    let srgb: Vec<u8> = (0..=u16::MAX)
+        .map(|value| {
+            let light = f32::from(value) / f32::from(u16::MAX);
+            let color = if light <= 0.003_130_8 {
+                12.92 * light
+            } else {
+                1.055 * light.powf(1.0 / 2.4) - 0.055
+            };
+            (255.0 * color).round() as u8
+        })
+        .collect();
+    let light = image.to_rgba16();
+    image::RgbaImage::from_fn(light.width(), light.height(), |x, y| {
+        let [r, g, b, _] = light.get_pixel(x, y).0;
+        let [r, g, b] = [r, g, b].map(|value| srgb[usize::from(value)]);
         image::Rgba([r, g, b, u8::MAX])
     })
 }

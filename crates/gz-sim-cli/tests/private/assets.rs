@@ -968,10 +968,12 @@ fn real_mesh_bridge_delivers_resources_and_committed_controls_and_refuses_dead_a
         thread::sleep(Duration::from_millis(2));
     }
     client.join().unwrap();
-    let assets = bridge.assets.as_mut().unwrap();
+    let mut shared = bridge.assets.lock().unwrap();
+    let assets = shared.as_mut().unwrap();
     assets.stop.store(true, Ordering::Release);
     assets.worker.take().unwrap().join().unwrap();
     assert!(!assets.healthy());
+    drop(shared);
     let error = bridge
         .publish(server.simulation(), "default", Vec::new())
         .unwrap_err();

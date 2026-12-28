@@ -125,7 +125,7 @@ visual bytes and routes are captured at startup and remain valid when the source
 model is removed. Runtime visual aliases refer only to those declared bytes and
 retire on removal/reset. Mesh collision admission uses the existing static
 triangle-mesh/dynamic-convex-only policy, with no hull approximation. General formats, new resources, nested
-models, joints/sensors on edited models and camera-owned mutable scenes remain
+models and joints/sensors on edited models remain
 outside this delivery. Canonical pose publication observes edits on the next
 normal server tick; the local browser gets the committed full Scene immediately.
 
@@ -166,8 +166,8 @@ preparation. It then publishes a new full Scene and matching catalog/ACK at a
 new sequence. This places world/epoch validation after any reset accepted during
 that tick. Paused edits may share a clock time while differing in Scene sequence,
 which is why the side-channel fence is mandatory. The first lifecycle delivery
-refuses camera-owned world edits and the CLI combination with `--camera-worker`.
-Mutable renderer-scene admission is deferred; existing RGB/depth worlds and their
+refuses the CLI combination with `--camera-worker`.
+Existing RGB/depth worlds and their
 headless defaults retain their accepted behavior.
 Existing measured sensor samples retain their own acquisition time; an edit
 does not synthesize a new scan or replay a committed acquisition.
