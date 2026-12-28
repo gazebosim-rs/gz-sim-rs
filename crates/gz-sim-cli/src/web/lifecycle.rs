@@ -730,8 +730,10 @@ impl Lifecycle {
             }
             Operation::GetState(id) => {
                 catalog.encode()?;
-                admit_model_removal(sim, *id).map_err(|_| invalid())?;
-                Ok((*id, Some(model_state(sim, *id).map_err(|_| invalid())?)))
+                let state = admit_model_removal(sim, *id)
+                    .and_then(|()| model_state(sim, *id))
+                    .map_err(|_| invalid())?;
+                Ok((*id, Some(state)))
             }
             Operation::SetState(id, state) => {
                 let (visual, pose) = model_visual_pose(
