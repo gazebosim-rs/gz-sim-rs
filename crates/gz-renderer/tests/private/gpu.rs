@@ -29,6 +29,43 @@ fn permanent_shader_failures_are_distinct_from_pending_imports() {
 }
 
 #[test]
+fn a_gpu_without_depth_clip_control_refuses_only_shadows() {
+    let mut renderer = Renderer::new().unwrap();
+    renderer.has_shadows = false;
+    let mut show = |casts_shadows| {
+        let sun = Light {
+            kind: LightKind::Directional {
+                direction: [0.0, 0.0, -1.0],
+                casts_shadows,
+            },
+            diffuse: [1.0; 3],
+            specular: [0.0; 3],
+        };
+        renderer.set_calibrated_rgbd_primitive_snapshot(
+            &PrimitiveSnapshot {
+                epoch: 1,
+                time: Duration::ZERO,
+                origin: DVec3::ZERO,
+                visuals: Vec::new(),
+                lighting: Some(Lighting {
+                    ambient: [0.0; 3],
+                    background: [0.0; 3],
+                    lights: vec![sun],
+                    surfaces: Vec::new(),
+                }),
+            },
+            Calibration::from_horizontal_fov(64, 64, 1.0, 0.1, 10.0).unwrap(),
+            WorldPose {
+                translation: DVec3::ZERO,
+                rotation: glam::DQuat::IDENTITY,
+            },
+        )
+    };
+    assert!(matches!(show(true), Err(RenderError::NoShadows)));
+    show(false).unwrap();
+}
+
+#[test]
 fn invalid_shader_fails_the_renderer() {
     use bevy::render::render_resource::{RenderPipelineDescriptor, VertexState};
     let mut renderer = Renderer::new().unwrap();
