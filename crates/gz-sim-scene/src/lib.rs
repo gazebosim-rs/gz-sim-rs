@@ -130,7 +130,7 @@ pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carr
 pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
 mod world_create;
 mod world_spawn;
-pub use world_create::{CreateError, ModelSource, create_model};
+pub use world_create::{CreateError, ModelResources, ModelSource, create_model};
 pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_template};
 mod imu_lifecycle;
 mod imu_reference;

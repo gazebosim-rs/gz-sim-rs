@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Concrete programmatic camera application; the ordinary Server stays headless.
+use crate::created;
 use crate::{
     CameraOutputConfig, CameraOutputError, CameraWriterScope, Progress, ScheduledCameraOutput,
 };
@@ -258,7 +259,7 @@ impl CameraServer {
                 xyz_cloud_mode: false,
                 xyz_cloud_format: CloudFormat::Xyz,
                 pair_kind: PairKind::Any,
-                server,
+                server: created::checked(server, camera_options.origin),
                 prepared_epoch: epoch,
                 shared_server_session: true,
             });
@@ -297,7 +298,7 @@ impl CameraServer {
             xyz_cloud_mode: false,
             xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Rgb,
-            server,
+            server: created::checked(server, camera_options.origin),
             prepared_epoch: epoch,
             shared_server_session: true,
         })
@@ -340,7 +341,7 @@ impl CameraServer {
             xyz_cloud_mode: false,
             xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Rgb,
-            server,
+            server: created::checked(server, camera_options.origin),
             prepared_epoch: epoch,
             shared_server_session: false,
         })
@@ -378,7 +379,7 @@ impl CameraServer {
             xyz_cloud_mode: false,
             xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Rgb,
-            server,
+            server: created::checked(server, camera_options.origin),
             prepared_epoch: epoch,
             shared_server_session: false,
         })
@@ -417,7 +418,7 @@ impl CameraServer {
             xyz_cloud_mode: false,
             xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Depth,
-            server,
+            server: created::checked(server, camera_options.origin),
             prepared_epoch: epoch,
             shared_server_session: false,
         })
@@ -457,7 +458,7 @@ impl CameraServer {
             xyz_cloud_mode: false,
             xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Mixed,
-            server,
+            server: created::checked(server, camera_options.origin),
             prepared_epoch: epoch,
             shared_server_session: false,
         })
@@ -502,7 +503,7 @@ impl CameraServer {
             xyz_cloud_mode: false,
             xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Mixed,
-            server,
+            server: created::checked(server, camera_options.origin),
             prepared_epoch: epoch,
             shared_server_session: true,
         })

@@ -14,6 +14,7 @@ pub use application::{
 };
 
 pub mod camera_messages;
+mod created;
 mod scheduled;
 pub mod xyz_cloud_messages;
 pub use scheduled::ScheduledCameraOutput;

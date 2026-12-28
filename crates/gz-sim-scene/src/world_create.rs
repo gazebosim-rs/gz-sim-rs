@@ -7,6 +7,7 @@ use super::{
     world_spawn::{prepare_one_link, spawn_named_model},
 };
 use bevy_ecs::hierarchy::ChildOf;
+use gz_assets::LocalResources;
 use gz_sim_core::Simulation;
 use sdformat::{Resource, ResourceResolver};
 use std::{collections::BTreeSet, time::Duration};
@@ -46,9 +47,23 @@ impl From<LoadError> for CreateError {
 const WORLD: &str =
     "<sdf version='1.12'><world name='create'><include><uri>model</uri></include></world></sdf>";
 
+/// Finds what a created model names.
+pub trait ModelResources: ResourceResolver {
+    /// Point the meshes of these models to local files, as [`LocalResources::locate_meshes`].
+    fn locate_meshes(&self, _models: &mut [sdformat::Model]) {}
+}
+
+impl ModelResources for sdformat::NoResources {}
+
+impl ModelResources for LocalResources {
+    fn locate_meshes(&self, models: &mut [sdformat::Model]) {
+        self.locate_meshes(models);
+    }
+}
+
 struct Requested<'a> {
     model: ModelSource<'a>,
-    resolver: &'a dyn ResourceResolver,
+    resolver: &'a dyn ModelResources,
 }
 
 impl ResourceResolver for Requested<'_> {
@@ -76,7 +91,7 @@ pub fn create_model(
     name: Option<&str>,
     rename: bool,
     pose: Option<WorldPose>,
-    resolver: &dyn ResourceResolver,
+    resolver: &dyn ModelResources,
 ) -> Result<u64, CreateError> {
     let world = sim.world();
     let backend = world.get_resource::<PhysicsBackend>();
@@ -94,8 +109,9 @@ pub fn create_model(
         step: Some(Duration::from_millis(1)),
         ..Default::default()
     };
-    let resolver = Requested { model, resolver };
-    let sdf = sdformat::load_str(WORLD, "create", &resolver).map_err(LoadError::from)?;
+    let requested = Requested { model, resolver };
+    let mut sdf = sdformat::load_str(WORLD, "create", &requested).map_err(LoadError::from)?;
+    resolver.locate_meshes(&mut sdf.worlds[0].models);
     // This admits what any world does, before the running one changes.
     let (alone, sdf) = load_parsed_world(sdf, "create", options, runtime, None, false)?;
     let [model] = &sdf.worlds[0].models[..] else {

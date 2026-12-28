@@ -8,13 +8,13 @@ use gz_sim_proto::{
     msgs::{Boolean, EntityFactory, EntityFactoryV, Header, entity_factory::From, header::Map},
     prost::Message,
 };
-use gz_sim_scene::{ModelSource, WorldPose};
+use gz_sim_scene::{ModelResources, ModelSource, WorldPose};
 
 pub(super) type Check = Box<dyn Fn(&Simulation, u64) -> Result<(), String> + Send>;
 
 impl Server {
     /// Find what created models name with `resources`. Without it, they cannot name anything.
-    pub fn set_resources(&mut self, resources: impl sdformat::ResourceResolver + Send + 'static) {
+    pub fn set_resources(&mut self, resources: impl ModelResources + Send + 'static) {
         self.resources = Box::new(resources);
     }
 
@@ -44,12 +44,17 @@ impl Server {
         let resources = &*self.resources;
         let id =
             gz_sim_scene::create_model(&mut self.simulation, model, name, rename, pose, resources)?;
+        self.check_created(id)?;
+        self.counters.models_created += 1;
+        Ok(id)
+    }
+
+    pub(super) fn check_created(&mut self, id: u64) -> Result<u64, Error> {
         let mut checks = self.create_checks.iter();
         if let Err(why) = checks.try_for_each(|check| check(&self.simulation, id)) {
             gz_sim_scene::remove_model(&mut self.simulation, id)?;
             return Err(Error::CreateCheck(why));
         }
-        self.counters.models_created += 1;
         Ok(id)
     }
 

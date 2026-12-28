@@ -70,8 +70,6 @@ pub enum Error {
     CameraOutputRequired,
     #[error("external camera ownership must match the complete configured loaded camera set")]
     CameraIdentity,
-    #[error("camera-owned world editing requires a later renderer admission phase")]
-    CameraWorldEdit,
     #[error(transparent)]
     Setup(#[from] SetupError),
     #[error("Zenoh world endpoint: {0}")]
@@ -1441,7 +1439,7 @@ pub struct Server {
     removals: removals::Removals,
     create_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     /// Finds what created models name.
-    resources: Box<dyn sdformat::ResourceResolver + Send>,
+    resources: Box<dyn gz_sim_scene::ModelResources + Send>,
     create_checks: Vec<create::Check>,
     pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
@@ -2098,19 +2096,11 @@ impl Server {
         if self.pending_reset || self.prepared_reset.is_some() {
             return Err(Error::IoPreparationRequired);
         }
-        self.simulation.validate_steps(0)?;
-        if self
-            .simulation
-            .world()
-            .iter_entities()
-            .any(|entity| entity.contains::<gz_sim_scene::CameraSensor>())
-        {
-            return Err(Error::CameraWorldEdit);
-        }
-        Ok(())
+        Ok(self.simulation.validate_steps(0)?)
     }
 
-    /// Clone one startup-prepared standalone model between completed frames.
+    /// Clone one startup-prepared standalone model between completed frames, unless a check of
+    /// [`Self::add_create_check`] finds an error.
     /// This never exposes general mutable Simulation access or adds IO streams.
     pub fn spawn_model_template(
         &mut self,
@@ -2118,11 +2108,8 @@ impl Server {
         pose: gz_sim_scene::WorldPose,
     ) -> Result<u64, Error> {
         self.admit_spawn()?;
-        Ok(gz_sim_scene::spawn_model_template(
-            &mut self.simulation,
-            template,
-            pose,
-        )?)
+        let id = gz_sim_scene::spawn_model_template(&mut self.simulation, template, pose)?;
+        self.check_created(id)
     }
 
     fn admit_spawn(&self) -> Result<(), Error> {

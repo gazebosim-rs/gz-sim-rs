@@ -358,6 +358,12 @@ impl sdformat::ResourceResolver for Reporting {
     }
 }
 
+impl gz_sim_scene::ModelResources for Reporting {
+    fn locate_meshes(&self, models: &mut [sdformat::Model]) {
+        self.0.locate_meshes(models);
+    }
+}
+
 /// Files of a world's inputs, one [`gz_sim_server::TimedInput`] a line, and what its inputs
 /// may name.
 #[derive(Default)]

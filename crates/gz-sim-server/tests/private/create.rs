@@ -288,6 +288,8 @@ impl ResourceResolver for Crates {
     }
 }
 
+impl gz_sim_scene::ModelResources for Crates {}
+
 #[test]
 fn a_model_file_is_found_as_an_include_is() {
     let mut server = server("create-file", PhysicsEngine::Rapier);

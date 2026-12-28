@@ -720,7 +720,9 @@ fn pair_busy_reset_and_sensor_retirement_preserve_the_other_real_camera() {
     let before = rig.app.server().simulation().elapsed();
     assert!(matches!(
         rig.app.server_mut().remove_editable_model(model),
-        Err(gz_sim_server::Error::CameraWorldEdit)
+        Err(gz_sim_server::Error::WorldEdit(
+            gz_sim_scene::WorldEditError::UnsupportedModel
+        ))
     ));
     assert_eq!(rig.app.server().simulation().elapsed(), before);
     rig.remove.store(1, Ordering::Release);

@@ -165,6 +165,8 @@ impl LocalResources {
                         && let Some(path) = self.mesh_file(&mesh.uri)
                         && let Some(uri) = unresolved_source(&path)
                     {
+                        // SDF of no file can name such a mesh, but no other file.
+                        mesh.source.uri.clone_from(&uri);
                         mesh.uri = uri;
                     }
                 }
