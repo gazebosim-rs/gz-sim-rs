@@ -29,6 +29,8 @@ mod local_free_offset;
 mod local_robot_joints;
 #[path = "../local_weld.rs"]
 mod local_weld;
+#[path = "../mobile_base.rs"]
+mod mobile_base;
 #[path = "../obj_collisions.rs"]
 mod obj_collisions;
 #[path = "../odometry_3d.rs"]
