@@ -82,3 +82,12 @@ fn a_link_that_needs_a_body_still_needs_a_collision() {
         }
     }
 }
+
+#[test]
+fn a_marking_needs_an_engine_that_allows_links_without_a_body() {
+    let error = load(MARKING, PhysicsEngine::Tpe).err();
+    assert!(
+        matches!(&error, Some(LoadError::Unsupported { feature, .. }) if feature.contains("collision count")),
+        "{error:?}"
+    );
+}
