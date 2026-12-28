@@ -357,26 +357,21 @@ impl From<RenderError> for SnapshotFailure {
     }
 }
 
-/// The mesh files read so far, by path and the bits of their scale.
+/// The mesh files read so far.
 #[derive(Default)]
-struct Meshes(BTreeMap<(String, [u64; 3]), MeshId>);
+struct Meshes(BTreeMap<String, MeshId>);
 
 impl Meshes {
-    fn key(path: String, scale: [f64; 3]) -> (String, [u64; 3]) {
-        (path, scale.map(f64::to_bits))
-    }
-
     fn load(&mut self, renderer: &mut Renderer, visuals: &[ShapeVisual]) -> Result<(), String> {
         for visual in visuals {
-            let Geometry::Mesh { path, scale } = &visual.geometry else {
+            let Geometry::Mesh { path, .. } = &visual.geometry else {
                 continue;
             };
-            let Entry::Vacant(entry) = self.0.entry(Self::key(path.clone(), *scale)) else {
+            let Entry::Vacant(entry) = self.0.entry(path.clone()) else {
                 continue;
             };
             let named = |error: &dyn std::fmt::Display| format!("mesh {path}: {error}");
-            let mesh =
-                gz_assets::mesh::load_visible(path.as_ref(), *scale).map_err(|e| named(&e))?;
+            let mesh = gz_assets::mesh::load_visible(path.as_ref()).map_err(|e| named(&e))?;
             let id = renderer
                 .add_mesh(&mesh.vertices, &mesh.triangles)
                 .map_err(|e| named(&e))?;
@@ -648,7 +643,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     PrimitiveVisual::Mesh(MeshVisual {
                                                         id: v.id,
                                                         pose,
-                                                        mesh: meshes.0[&Meshes::key(path, scale)],
+                                                        mesh: meshes.0[&path],
+                                                        scale: scale.into(),
                                                         color: v.color,
                                                     })
                                                 }

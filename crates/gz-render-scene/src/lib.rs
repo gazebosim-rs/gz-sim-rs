@@ -18,7 +18,7 @@ use gz_sim_scene::{
 
 const MAX_VISUALS: usize = 128;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotError {
     #[error("simulation is faulted")]
     Faulted,
@@ -30,8 +30,8 @@ pub enum SnapshotError {
     MissingVisualData(u64),
     #[error("visual {0} has unsupported geometry")]
     UnsupportedGeometry(u64),
-    #[error("visual {0} needs a whole local glTF, STL or OBJ mesh with a positive scale")]
-    UnsupportedMesh(u64),
+    #[error("visual {0} has a mesh that cannot be rendered: {1}")]
+    UnsupportedMesh(u64, String),
     #[error("visual {0} has unsupported material or visual properties")]
     UnsupportedMaterial(u64),
     #[error("visual {0} has an invalid or unrepresentable pose or size")]
@@ -365,9 +365,11 @@ fn extract_visuals(
             }
             sdformat::Geometry::Mesh(mesh) if calibrated_shapes => {
                 let path = gz_assets::mesh::local_path(mesh)
-                    .ok()
-                    .and_then(|path| path.into_os_string().into_string().ok())
-                    .ok_or(SnapshotError::UnsupportedMesh(id))?;
+                    .map_err(|error| {
+                        SnapshotError::UnsupportedMesh(id, format!("{}: {error}", mesh.uri))
+                    })?
+                    .to_string_lossy()
+                    .into_owned();
                 let scale = mesh.scale;
                 (Geometry::Mesh { path, scale }, scale)
             }

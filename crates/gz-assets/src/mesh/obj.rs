@@ -220,7 +220,7 @@ fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> 
     if mesh.triangles.is_empty() {
         return Err(invalid("OBJ has no decoded triangles"));
     }
-    stl::on_surface(&left_out, &indexed, "OBJ")?;
+    stl::on_surface(&left_out, &indexed, &mesh.triangles, "OBJ")?;
     Ok(mesh)
 }
 

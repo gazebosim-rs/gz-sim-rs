@@ -101,6 +101,7 @@ pub struct MeshVisual {
     pub id: u64,
     pub pose: WorldPose,
     pub mesh: MeshId,
+    pub scale: DVec3,
     pub color: [f32; 3],
 }
 #[derive(Debug, Clone)]
@@ -374,6 +375,7 @@ impl Renderer {
         let info = adapter.get_info();
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
+        let max_buffer = device.limits().max_buffer_size;
         let render_creation = RenderCreation::manual(
             RenderDevice::from(device),
             RenderQueue::new(queue),
@@ -415,13 +417,23 @@ impl Renderer {
             RenderErrorPolicy::StopRendering
         }));
         app.finish();
-        app.sub_app_mut(RenderApp).add_systems(
-            RenderStartup,
-            (|mut support: ResMut<GpuPreprocessingSupport>| {
-                support.max_supported_mode = GpuPreprocessingMode::None;
+        // Bevy would let the buffers of many meshes grow past the limit of the device.
+        app.sub_app_mut(RenderApp)
+            .insert_resource(bevy::render::mesh::allocator::MeshAllocatorSettings {
+                slab_allocator_settings: bevy::render::slab_allocator::SlabAllocatorSettings {
+                    max_slab_size: max_buffer,
+                    large_threshold: max_buffer / 2,
+                    ..default()
+                },
+                ..default()
             })
-            .after(bevy::render::init_gpu_resource::<GpuPreprocessingSupport>),
-        );
+            .add_systems(
+                RenderStartup,
+                (|mut support: ResMut<GpuPreprocessingSupport>| {
+                    support.max_supported_mode = GpuPreprocessingMode::None;
+                })
+                .after(bevy::render::init_gpu_resource::<GpuPreprocessingSupport>),
+            );
         app.cleanup();
         let world = app.world_mut();
         let mut image =
@@ -652,7 +664,7 @@ impl Renderer {
                     (
                         visual.id,
                         visual.pose,
-                        DVec3::ONE,
+                        visual.scale,
                         visual.color,
                         MeshKind::Loaded(visual.mesh),
                     )
