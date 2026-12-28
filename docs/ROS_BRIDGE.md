@@ -15,6 +15,8 @@ publishes Gazebo messages over Zenoh, embedded or in another process.
 | `OdometryTf` | `gz.msgs.Odometry` | `tf2_msgs/TFMessage` |
 | `Tf` | `gz.msgs.Pose_V` | `tf2_msgs/TFMessage` |
 | `Imu` | `gz.msgs.IMU` | `sensor_msgs/Imu` |
+| `Image` | `gz.msgs.Image` | `sensor_msgs/Image` |
+| `CameraInfo` | `gz.msgs.CameraInfo` | `sensor_msgs/CameraInfo` |
 | `JointState` | `gz.msgs.Model`, the first axis of each joint | `sensor_msgs/JointState` |
 | `String` | `gz.msgs.StringMsg` | `std_msgs/String` |
 | `CmdVel` | `gz.msgs.Twist` | from `geometry_msgs/Twist` |
@@ -31,6 +33,10 @@ publishes Gazebo messages over Zenoh, embedded or in another process.
   `<child_frame_id>` in the world.
 - Topics are reliable and volatile. `Route::depth` sets the queue depth their QoS
   states, to match the driver a simulated sensor stands in for.
+- `Image` keeps the pixels as they are: depth is `32FC1` in metres. The 32-bit integer,
+  16-bit float and color float formats have no ROS encoding and are dropped.
+- Images are converted on the thread that delivers them, which is the simulation's when
+  the bridge shares its session.
 - `JointState` leaves out joints without a first axis and names no frame. Its efforts
   are zero when, as from `gz-sim-server`, the Gazebo message states none.
 - A message that is not what its route carries is dropped and counted by
@@ -55,7 +61,7 @@ ROS_DOMAIN_ID=1 python3 tests/ros2_client.py 1
 ROS_DOMAIN_ID=2 python3 tests/ros2_client.py 2
 ```
 
-The client checks discovery, every topic but those of `JointState`, `String`, `Bool` and
+The client checks discovery, every topic but those of `Image`, `CameraInfo`, `JointState`, `String`, `Bool` and
 `Float64`, and that commands of both kinds move its robot. It passes on Jazzy and
 Lyrical. CI does not run it. Navigation with Nav2 (FW13's acceptance) is not yet
 checked.

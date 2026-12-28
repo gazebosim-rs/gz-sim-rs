@@ -5,8 +5,9 @@
 use crate::cdr::{Reader, Writer};
 use gz_sim_proto::{
     msgs::{
-        Axis, Boolean, Clock, Double, FloatV, Header, Imu, LaserScan, Model, Odometry, Pose, PoseV,
-        Quaternion, StringMsg, Time, Twist, Vector3d,
+        Axis, Boolean, CameraInfo, Clock, Double, FloatV, Header, Image, Imu, LaserScan, Model,
+        Odometry, PixelFormatType, Pose, PoseV, Quaternion, StringMsg, Time, Twist, Vector3d,
+        camera_info::distortion::DistortionModelType,
     },
     prost::Message,
 };
@@ -93,6 +94,63 @@ pub(crate) fn imu(bytes: &[u8]) -> Option<Vec<u8>> {
     out.f64s(covariance(imu.angular_velocity_covariance.as_ref())?);
     out.f64s(vector(imu.linear_acceleration.as_ref()));
     out.f64s(covariance(imu.linear_acceleration_covariance.as_ref())?);
+    Some(out.finish())
+}
+
+pub(crate) fn image(bytes: &[u8]) -> Option<Vec<u8>> {
+    let image = Image::decode(bytes).ok()?;
+    let encoding = match image.pixel_format_type() {
+        PixelFormatType::LInt8 => "mono8",
+        PixelFormatType::LInt16 => "mono16",
+        PixelFormatType::RgbInt8 => "rgb8",
+        PixelFormatType::RgbaInt8 => "rgba8",
+        PixelFormatType::RgbInt16 => "rgb16",
+        PixelFormatType::BgrInt8 => "bgr8",
+        PixelFormatType::BgraInt8 => "bgra8",
+        PixelFormatType::BgrInt16 => "bgr16",
+        PixelFormatType::RFloat32 => "32FC1",
+        PixelFormatType::BayerRggb8 => "bayer_rggb8",
+        PixelFormatType::BayerBggr8 => "bayer_bggr8",
+        PixelFormatType::BayerGbrg8 => "bayer_gbrg8",
+        PixelFormatType::BayerGrbg8 => "bayer_grbg8",
+        // ROS names no such encoding.
+        _ => return None,
+    };
+    if u64::from(image.step) * u64::from(image.height) != image.data.len() as u64 {
+        return None;
+    }
+    let mut out = Writer::new();
+    header(&mut out, image.header.as_ref()?)?;
+    out.u32(image.height);
+    out.u32(image.width);
+    out.string(encoding)?;
+    let big_endian = 0;
+    out.u8(big_endian);
+    out.u32(image.step);
+    out.bytes(&image.data)?;
+    Some(out.finish())
+}
+
+pub(crate) fn camera_info(bytes: &[u8]) -> Option<Vec<u8>> {
+    let info = CameraInfo::decode(bytes).ok()?;
+    let mut out = Writer::new();
+    header(&mut out, info.header.as_ref()?)?;
+    out.u32(info.height);
+    out.u32(info.width);
+    let distortion = info.distortion.unwrap_or_default();
+    out.string(match distortion.model() {
+        DistortionModelType::PlumbBob => "plumb_bob",
+        DistortionModelType::RationalPolynomial => "rational_polynomial",
+        DistortionModelType::Equidistant => "equidistant",
+    })?;
+    out.length(distortion.k.len())?;
+    out.f64s(distortion.k);
+    out.f64s(<[f64; 9]>::try_from(info.intrinsics?.k).ok()?);
+    out.f64s(<[f64; 9]>::try_from(info.rectification_matrix).ok()?);
+    out.f64s(<[f64; 12]>::try_from(info.projection?.p).ok()?);
+    // Neither binned nor cropped: two factors, then the region's four numbers and a flag.
+    (0..6).for_each(|_| out.u32(0));
+    out.u8(0);
     Some(out.finish())
 }
 
