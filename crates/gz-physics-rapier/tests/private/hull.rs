@@ -190,3 +190,32 @@ fn a_hull_admits_the_rounding_of_a_mesh_file() {
         }
     }
 }
+
+#[test]
+fn a_hull_admits_uneven_corners_of_a_mesh_file() {
+    // Two rims, whose corners a file has in micrometers: some nearly lie on a line between
+    // others, or nearly coincide.
+    for seed in 0..400_u64 {
+        let mut state = seed;
+        let angles: Vec<_> = std::iter::repeat_with(|| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            TAU * (state >> 32) as f64 / f64::from(u32::MAX)
+        })
+        .take(200)
+        .collect();
+        for radius in [0.09, 0.097] {
+            let rim = |radius: f64, z: f64| {
+                let points = angles.iter().map(move |angle| [angle.cos(), angle.sin()]);
+                points.map(move |[x, y]| {
+                    [radius * x, radius * y, z].map(|meters| (meters * 1e6).round() * 1e-6)
+                })
+            };
+            let points: Vec<_> = rim(0.097, -0.115).chain(rim(radius, 0.1)).collect();
+            if let Err(error) = collider(&points) {
+                panic!("{seed} {radius}: {error}");
+            }
+        }
+    }
+}
