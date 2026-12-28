@@ -11,6 +11,26 @@ and one admitted dynamic convex hull, with geometry, contact and reset tests.
 Unsupported nonconvex dynamic input must fail explicitly; no silent hull
 approximation, automatic decomposition, heightmaps or general format conversion.
 
+The multi-fidelity engine came later and is not part of that acceptance. It takes a
+static link's single mesh as the same triangle surface. A mesh that states
+`optimization="convex_hull"` collides with its convex hull there, also on a moving link
+and beside other collisions. `--convex-hulls` (`WorldRuntimeOptions::convex_hulls`) asks
+for that of all meshes of moving links, such as those of an arm converted from URDF,
+which cannot state it. A hull fills hollows: nothing enters a hollow or slot of a moving
+mesh. Give such a link several convex collisions instead. Decomposition is refused.
+Contact cost grows with the vertices of a hull, so prefer collision meshes whose hull
+has at most a few hundred.
+A hull holds every point to about 1e-4 of its size, also of thin plates and rods. A mesh
+whose points times its hull's faces exceed 2³⁰ is refused, as can be a dense rim of
+points that are uneven by rounding. Two hulls with faces of the same outline, exactly
+stacked, shift before they rest: 5 mm for a box, and 38 mm for the top one of three
+24-sided prisms of radius 0.1 m. A hull's face of more than four corners carries what
+lies on it by four of them, so a much smaller box near its rim may sink or fall through.
+Use a primitive or a static triangle surface for a round platform. The edges between
+the triangles of a static surface snag what slides over it, most with small triangles, so
+model a flat floor as a plane or a box. Models that are spawned while
+the simulation runs cannot have meshes.
+
 ## Reuse and missing semantics
 
 Use pinned glTF 1.4.1 maintained readers with only the `utils` feature, and
