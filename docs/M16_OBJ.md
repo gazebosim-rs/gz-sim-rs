@@ -53,7 +53,7 @@ refused for. One is the lines `mtllib` and `usemtl`, whose files are not looked 
 limits hold for these lines too, so a name with a backslash is still refused. The other is
 triangles of which two corners are one point after f32 rounding, if all their corners are
 on other triangles. A mesh with one elsewhere is refused, since a small part far from the
-origin could vanish. STL has no such exception.
+origin could vanish. STL has the second exception too.
 
 ## Existing integration boundaries
 

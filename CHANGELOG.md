@@ -24,6 +24,8 @@ Added:
 
 Changed:
 
+- An STL collision mesh may have attribute words, such as colors, and triangles with two
+  equal corners. Both are ignored.
 - An OBJ collision mesh may name materials (`mtllib`, `usemtl`) and have triangles with
   two equal corners, as exporters write them. Both are ignored; the web viewer still
   refuses a visual that has them.

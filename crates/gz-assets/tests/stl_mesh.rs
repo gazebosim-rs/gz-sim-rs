@@ -159,6 +159,38 @@ fn malformed_envelopes_attributes_numeric_and_topology_inputs_refuse() {
     assert!(decode_stl(format!("solid {}\nendsolid\n", "x".repeat(2049)).as_bytes()).is_err());
 }
 
+/// Neither changes the shape, and files of real robots have both.
+#[test]
+fn collisions_ignore_attributes_and_triangles_with_two_equal_corners() {
+    let root = tempfile::tempdir().expect("fixture");
+    let load = |bytes: &[u8]| {
+        fs::write(root.path().join("shape.stl"), bytes).expect("STL");
+        load(&input(root.path(), "shape.stl", [1.; 3]))
+    };
+    let [a, b, c, d] = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+    let mut colored = binary([[a, b, c]]);
+    colored[132] = 1;
+    assert_eq!(load(&colored).expect("attribute").triangles, [[0, 1, 2]]);
+    for thin in [
+        [a, a, b],
+        [b, a, b],
+        [c, b, b],
+        [a, [-0., 0., 0.], b],
+        [a; 3],
+    ] {
+        let bytes = binary([thin, [a, b, c]]);
+        let mesh = load(&bytes).expect("thin triangle");
+        assert_eq!(mesh.vertices, [a, b, c].map(|point| point.map(f64::from)));
+        assert_eq!(mesh.triangles, [[0, 1, 2]]);
+        assert!(decode_stl(&bytes).is_err(), "{thin:?} in a visual");
+        assert!(load(&binary([thin])).is_err(), "only {thin:?}");
+    }
+    let error = load(&binary([[a, a, d], [a, b, c]])).expect_err("a lost line");
+    assert!(error.0.contains("not on the surface"), "{error}");
+    let collinear = [a, b, [2., 0., 0.]];
+    assert!(load(&binary([collinear, [a, b, c]])).is_err());
+}
+
 #[test]
 fn face_budget_is_independent_of_unique_vertices_and_signed_zero_is_canonical() {
     let triangle = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];

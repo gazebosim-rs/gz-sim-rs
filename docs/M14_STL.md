@@ -14,8 +14,8 @@ does not establish a passing candidate or acceptance.
 An SDF mesh may name a local lowercase `.stl` file, relative to its local SDF
 source or through an existing admitted file URI. The bounded ASCII path and
 canonical resource-directory/symlink rules remain in force. Network and Fuel
-resolution, submesh selection/recentering, optimization/decomposition and embedded
-color/attribute payloads are outside this increment. No original source or remote
+resolution, submesh selection/recentering, optimization/decomposition and the colors
+of a visual are outside this increment. No original source or remote
 resource is rewritten or downloaded.
 
 `gz-assets` uses pinned maintained `stl_io` 0.11.0 triangle iteration. The eager
@@ -23,7 +23,7 @@ unbounded indexed-reader convenience API is not used. Input is at most 16 MiB,
 with at most 262144 triangles and 131072 unique vertices. Indices are constructed
 incrementally from exact f32 coordinate bits with signed zero normalized; no
 approximate welding, count-based reservation, face deletion or topology repair
-occurs. Repeated vertices do not consume the unique-vertex budget. All coordinates
+occurs, but for the exception below. Repeated vertices do not consume the unique-vertex budget. All coordinates
 and supplied normals must be finite. Every triangle must have representable,
 nonzero f64 area before and after positive finite SDF scale.
 
@@ -35,6 +35,10 @@ unchanged. Other inputs use the maintained ASCII facet grammar, with a resource
 limit of 2048 bytes per line and one `endsolid` as the last nonblank line. This
 envelope closes the upstream reader's stop-at-first-terminator behavior, refusing
 trailing/concatenated documents rather than ignoring them. Empty geometry refuses.
+
+A collision needs only the shape, so `mesh::load` ignores attribute words. It also leaves
+out triangles of which two corners are one point, if all their corners are on other
+triangles; a mesh with one elsewhere is refused. A visual is refused for both.
 
 STL coordinates are Z-up, with units supplied by the file/SDF scale convention;
 the format itself declares no units. Scale applies exactly once. The existing
