@@ -1461,7 +1461,7 @@ impl ExternalCameras<'_> {
     /// The IDs are exactly the loaded cameras, each one supported.
     fn match_loaded(&self, world: &bevy_ecs::world::World) -> bool {
         let mut actual = BTreeSet::new();
-        let mut kinds = [0; 2];
+        let mut kinds = [0; 3];
         for camera in world.iter_entities() {
             let Some(sensor) = camera.get::<gz_sim_scene::CameraSensor>() else {
                 continue;
@@ -1472,6 +1472,7 @@ impl ExternalCameras<'_> {
             match sensor.0.effective_type().map(|kind| kind.as_str()) {
                 Some("camera") => kinds[0] += 1,
                 Some("depth_camera") => kinds[1] += 1,
+                Some("rgbd_camera") => kinds[2] += 1,
                 _ => return false,
             }
             if !self.ids.contains(&id)
@@ -1486,7 +1487,9 @@ impl ExternalCameras<'_> {
         }
         !actual.is_empty()
             && actual.len() == self.ids.len()
-            && self.kinds.is_none_or(|expected| kinds == expected)
+            && self
+                .kinds
+                .is_none_or(|[rgb, depth]| kinds == [rgb, depth, 0])
     }
 }
 
@@ -1615,7 +1618,7 @@ impl Server {
     }
 
     /// Construct after an external application has prepared the output of every
-    /// loaded camera, RGB or depth. IDs form a set; the caller owns the outputs
+    /// loaded camera, RGB, depth or RGBD. IDs form a set; the caller owns the outputs
     /// and must preserve their lifetime outside tick.
     pub fn with_external_cameras(
         simulation: Simulation,

@@ -28,6 +28,9 @@ Changed:
   two of one kind, each in its own renderer process. `CameraServer::new_with_server_session`
   and `Server::with_external_cameras` take them, and `--camera-worker` needs no
   `--camera-mixed-pair` for one of each.
+- `<sensor type="rgbd_camera">` renders: `<topic>/image`, `<topic>/depth_image` and
+  `<topic>/camera_info`, the images of one render. Its `<topic>/points` is not served.
+  `CameraOutputConfig` gains `depth_key`.
 - RGB and depth cameras, alone, as a pair or synchronized with a point cloud, take
   images of any size with sides up to 4,096 and at most 4,000,000 pixels, not only
   64×64 and 320×240. Pixels leave the render worker as raw bytes, protocol version
