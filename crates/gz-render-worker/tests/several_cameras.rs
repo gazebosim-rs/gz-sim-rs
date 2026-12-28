@@ -445,19 +445,24 @@ fn a_mesh_looks_like_the_box_it_describes() {
     }
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("box.obj"), obj).unwrap();
-    let mesh = |file: &str| {
+    let mesh = |file: &str, scale: &str| {
         let uri = format!("file://{}/{file}", folder.path().display());
         visual(
             "0 0 0 0 0 0 1",
-            &format!("<mesh><uri>{uri}</uri><scale>0.1 0.1 0.1</scale></mesh>"),
+            &format!("<mesh><uri>{uri}</uri><scale>{scale}</scale></mesh>"),
         )
     };
-    let [color, depth] = rgbd_view(&mesh("box.obj")).unwrap();
-    let [box_color, box_depth] = rgbd_view(&visual(
-        "0.1 0.5 0.2 0 0 0 1",
-        "<box><size>0.4 0.6 0.8</size></box>",
-    ))
-    .unwrap();
+    // The same file again, a third as wide and twice as high.
+    let small = mesh("box.obj", "0.1 0.03 0.2").replace("shape", "small");
+    let both = mesh("box.obj", "0.1 0.1 0.1") + &small;
+    let [color, depth] = rgbd_view(&both).unwrap();
+    let boxes = visual("0.1 0.5 0.2 0 0 0 1", "<box><size>0.4 0.6 0.8</size></box>")
+        + &visual(
+            "0.1 0.15 0.4 0 0 0 1",
+            "<box><size>0.4 0.18 1.6</size></box>",
+        )
+        .replace("shape", "small");
+    let [box_color, box_depth] = rgbd_view(&boxes).unwrap();
     assert!(color == box_color, "the colors differ");
     let depth = depths(&depth);
     let nearer = depth.iter().filter(|depth| **depth < 1.9).count();
@@ -466,6 +471,8 @@ fn a_mesh_looks_like_the_box_it_describes() {
         assert!((mesh - expected).abs() < 1e-4, "{mesh} {expected}");
     }
 
-    let error = rgbd_view(&mesh("missing.obj")).unwrap_err().to_string();
+    let error = rgbd_view(&mesh("missing.obj", "1 1 1"))
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("missing.obj"), "{error}");
 }

@@ -123,16 +123,17 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
 /// Decode a default (otherwise first) glTF scene or an admitted STL/OBJ surface.
 /// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up.
 /// All formats apply the positive finite SDF scale once before the rigid pose.
-/// Materials of an OBJ, and its triangles with two equal corners, are left out.
+/// Materials of an OBJ, attributes of an STL, and triangles of both that have two equal
+/// corners on an edge of another, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
     load_file(&local_path(mesh)?, mesh.scale, Detail::Shape)
 }
 
-/// What an image of a mesh in one color shows, for a path from [`local_path`]. Unlike
+/// What an image of a mesh in one color shows, for a path from [`local_path`], unscaled. Unlike
 /// [`load`], it leaves out every triangle without area.
-pub fn load_visible(path: &Path, scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
-    load_file(path, scale, Detail::Visible)
+pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
+    load_file(path, [1.0; 3], Detail::Visible)
 }
 
 /// How much of a file to refuse rather than leave out.
@@ -156,11 +157,11 @@ impl Detail {
         }
     }
 
-    fn leaves_out(self, points: [[f32; 3]; 3], on_surface: &mut Vec<[f32; 3]>) -> bool {
+    fn leaves_out(self, points: [[f32; 3]; 3], on_surface: &mut Vec<[[f32; 3]; 3]>) -> bool {
         let [a, b, c] = points;
         let equal = a == b || b == c || c == a;
         if equal && self == Self::Shape {
-            on_surface.extend(points);
+            on_surface.push(points);
         }
         let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
         equal && self != Self::All || self == Self::Visible && (b - a).cross(c - a) == DVec3::ZERO

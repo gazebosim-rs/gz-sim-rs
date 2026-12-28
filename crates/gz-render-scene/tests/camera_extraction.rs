@@ -1404,11 +1404,11 @@ fn mesh_visuals_name_their_local_file_and_the_rest_is_refused() {
         },
     ];
     for mesh in &refused {
-        assert_eq!(
-            extract(mesh),
-            Err(SnapshotError::UnsupportedMesh(visual_id)),
-            "{mesh:?}"
-        );
+        let Err(SnapshotError::UnsupportedMesh(id, reason)) = extract(mesh) else {
+            panic!("{mesh:?}")
+        };
+        assert_eq!(id, visual_id);
+        assert!(reason.starts_with(&mesh.uri), "{reason}");
     }
 }
 

@@ -2002,6 +2002,7 @@ fn meshes_that_cannot_be_drawn_are_refused() {
             id: 1,
             pose,
             mesh,
+            scale: DVec3::ONE,
             color: [1.0; 3],
         })],
     };
@@ -2015,4 +2016,16 @@ fn meshes_that_cannot_be_drawn_are_refused() {
     other
         .set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, pose)
         .unwrap();
+}
+
+#[test]
+fn many_large_meshes_fit_the_buffers_of_the_device() {
+    let mut renderer = Renderer::new().unwrap();
+    let triangles = vec![[0, 1, 2]; 2_000_000];
+    for _ in 0..12 {
+        renderer
+            .add_mesh(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], &triangles)
+            .unwrap();
+        renderer.update().unwrap();
+    }
 }

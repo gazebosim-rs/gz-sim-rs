@@ -659,7 +659,7 @@ fn repeated_geometry_cannot_exceed_the_aggregate_decoded_vertex_budget() {
     refuses(&mesh, "decoded vertex budget");
     // An image shows a finer mesh than a collision may have.
     let path = gz_assets::mesh::local_path(&mesh).unwrap();
-    let visible = gz_assets::mesh::load_visible(&path, mesh.scale).unwrap();
+    let visible = gz_assets::mesh::load_visible(&path).unwrap();
     assert_eq!(visible.vertices.len(), 2 * 65_538);
 }
 

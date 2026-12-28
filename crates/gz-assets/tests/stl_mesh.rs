@@ -185,8 +185,16 @@ fn collisions_ignore_attributes_and_triangles_with_two_equal_corners() {
         assert!(decode_stl(&bytes).is_err(), "{thin:?} in a visual");
         assert!(load(&binary([thin])).is_err(), "only {thin:?}");
     }
-    let error = load(&binary([[a, a, d], [a, b, c]])).expect_err("a lost line");
-    assert!(error.0.contains("not on the surface"), "{error}");
+    // A line that leaves the surface, one between two parts, and one across a square.
+    let far = [a, b, c].map(|[x, y, z]| [x + 9., y, z]);
+    for (lost, other) in [
+        ([a, a, d], [a, b, c]),
+        ([b, b, far[0]], far),
+        ([a, a, [1., 1., 0.]], [b, [1., 1., 0.], c]),
+    ] {
+        let error = load(&binary([lost, [a, b, c], other])).expect_err("a lost line");
+        assert!(error.0.contains("not on the surface"), "{error}");
+    }
     let collinear = [a, b, [2., 0., 0.]];
     assert!(load(&binary([collinear, [a, b, c]])).is_err());
 }
@@ -283,12 +291,12 @@ fn an_image_leaves_out_triangles_without_area() {
     let root = tempfile::tempdir().expect("fixture");
     let visible = |name: &str, bytes: &[u8]| {
         fs::write(root.path().join(name), bytes).expect("mesh");
-        let mesh = input(root.path(), name, [2.0, 1.0, 1.0]);
+        let mesh = input(root.path(), name, [1.0; 3]);
         assert!(load(&mesh).is_err(), "{name} as a collision");
-        load_visible(&local_path(&mesh).expect("path"), mesh.scale).expect(name)
+        load_visible(&local_path(&mesh).expect("path")).expect(name)
     };
     let [a, b, c, far] = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [2., 0., 0.]];
-    let expected = [[0., 0., 0.], [2., 0., 0.], [0., 1., 0.]];
+    let expected = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]];
     let mut stl = binary([[a, b, far], [far, far, b], [a, b, c]]);
     stl[132] = 1;
     let mesh = visible("thin.stl", &stl);
