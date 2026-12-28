@@ -55,6 +55,26 @@ textures of the file are not used. The web viewer refuses a mesh visual that has
 The renderer of each camera reads a file when it first sees it, and again when it starts
 again, as after a reset. A file that cannot be read ends the run with its name.
 
+## Lights and materials
+
+If the world has a `<light>`, color images are lit as Gazebo's with the Ogre 2 engine, and
+most pixels differ by at most one level of 255. They show:
+
+- directional, point and spot lights, up to 16 that are on, with their diffuse and specular
+  color, intensity, attenuation, cone and falloff;
+- shadows of directional lights, except from visuals with `<cast_shadows>false`;
+- the diffuse, specular and emissive color of each material;
+- the ambient light and the background color of the world's `<scene>`.
+
+As in Gazebo, a material's `<ambient>` and `<shininess>` change nothing, nor does the
+constant attenuation of a light. A mesh has flat triangles, also where the normals of its
+file would make it look smooth.
+
+A world without a light shows each visual in its plain diffuse color on a dark background,
+unlike Gazebo, which still has the ambient light. An emissive color is refused there. Point
+and spot lights that cast shadows end the run, as do transparent, textured and physically
+based materials. A depth camera sees no lights, so it takes any.
+
 ## Preparation and ownership
 
 Construct from a loaded `Simulation`, `ServerOptions`, explicit world Zenoh

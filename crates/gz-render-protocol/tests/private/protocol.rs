@@ -1147,6 +1147,106 @@ fn planes_travel_with_a_finite_size() {
 }
 
 #[test]
+fn lighting_travels_with_finite_values_and_a_bounded_number_of_lights() {
+    let with = |lighting: Lighting| {
+        let mut request = ellipsoid_shape_snapshot();
+        if let Request::CalibratedShapeSnapshot { lighting: to, .. } = &mut request {
+            *to = Some(Box::new(lighting));
+        }
+        request
+    };
+    let reach = Reach {
+        range: 20.0,
+        linear: 0.1,
+        quadratic: 0.02,
+    };
+    let kinds = [
+        LightKind::Directional {
+            direction: [0.0, 0.0, -1.0],
+            casts_shadows: true,
+        },
+        LightKind::Point {
+            position: [1.0, 2.0, 3.0],
+            reach,
+        },
+        LightKind::Spot {
+            position: [1.0, 2.0, 3.0],
+            reach,
+            direction: [0.0, 1.0, 0.0],
+            inner_angle: 0.3,
+            outer_angle: 0.8,
+            falloff: 2.0,
+        },
+    ];
+    let light = |kind| Light {
+        kind,
+        diffuse: [0.8, 0.7, 0.6],
+        specular: [0.1, 0.2, 0.3],
+    };
+    let lighting = Lighting {
+        ambient: [0.4; 3],
+        background: [0.7; 3],
+        lights: kinds.map(light).into(),
+        surfaces: vec![Surface {
+            id: 4,
+            specular: [0.5; 3],
+            emissive: [0.0, 0.1, 0.2],
+            casts_shadows: false,
+        }],
+    };
+    let request = with(lighting.clone());
+    let mut wire = Vec::new();
+    write_request(&mut wire, &request).unwrap();
+    assert_eq!(read_request(&mut wire.as_slice()).unwrap(), Some(request));
+
+    let refuses = |change: &dyn Fn(&mut Lighting)| {
+        let mut changed = lighting.clone();
+        change(&mut changed);
+        assert!(!with(changed.clone()).wire_valid(), "{changed:?}");
+    };
+    refuses(&|to| to.ambient[1] = f32::NAN);
+    refuses(&|to| to.background[2] = f32::INFINITY);
+    refuses(&|to| to.lights = vec![to.lights[0].clone(); 17]);
+    refuses(&|to| to.lights[0].diffuse[0] = f32::NAN);
+    refuses(&|to| to.lights[1].specular[0] = f32::NAN);
+    refuses(&|to| to.surfaces[0].emissive[0] = f32::NAN);
+    refuses(&|to| to.surfaces = vec![to.surfaces[0].clone(); 129]);
+    for (index, light) in lighting.lights.iter().enumerate() {
+        let value = serde_json::to_value(light).unwrap();
+        let fields = value["kind"].as_object().unwrap().values().next().unwrap();
+        let mut numbers = 0;
+        for field in fields.as_object().unwrap().keys() {
+            if field == "casts_shadows" {
+                continue;
+            }
+            numbers += 1;
+            refuses(&|to| spoil(&mut to.lights[index].kind, field));
+        }
+        assert_eq!(numbers, [1, 2, 6][index]);
+    }
+}
+
+fn spoil(kind: &mut LightKind, field: &str) {
+    let value = match (kind, field) {
+        (
+            LightKind::Directional { direction, .. } | LightKind::Spot { direction, .. },
+            "direction",
+        ) => &mut direction[1],
+        (LightKind::Point { position, .. } | LightKind::Spot { position, .. }, "position") => {
+            &mut position[1]
+        }
+        (LightKind::Point { reach, .. } | LightKind::Spot { reach, .. }, "reach") => {
+            &mut reach.linear
+        }
+        (LightKind::Spot { inner_angle, .. }, "inner_angle") => inner_angle,
+        (LightKind::Spot { outer_angle, .. }, "outer_angle") => outer_angle,
+        (LightKind::Spot { falloff, .. }, "falloff") => falloff,
+        other => panic!("{other:?}"),
+    };
+    *value = f64::NAN;
+}
+
+#[test]
 fn meshes_travel_as_a_bounded_path_and_a_finite_scale() {
     let with = |path: String, scale| {
         let mut request = ellipsoid_shape_snapshot();

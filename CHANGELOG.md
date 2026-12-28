@@ -31,6 +31,10 @@ Changed:
 - `<sensor type="rgbd_camera">` renders: `<topic>/image`, `<topic>/depth_image` and
   `<topic>/camera_info`, the images of one render. Its `<topic>/points` is not served.
   `CameraOutputConfig` gains `depth_key`.
+- Cameras render worlds with lights, which used to end the run: directional lights with
+  shadows, point and spot lights, the `<scene>`'s ambient light and background, and the
+  diffuse, specular and emissive color of materials, in the colors of Gazebo with Ogre 2.
+  See [AUTOMATIC_CAMERA.md](docs/AUTOMATIC_CAMERA.md#lights-and-materials).
 - Cameras render plane visuals, from their front only.
 - Cameras render mesh visuals: local glTF, STL and OBJ files, in the diffuse color of the
   visual's `<material>`. `SnapshotError` is no longer `Copy`.

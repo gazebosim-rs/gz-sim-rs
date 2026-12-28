@@ -45,7 +45,9 @@ pub enum SnapshotError {
     MissingCamera(u64),
     #[error("camera sensor {0} has unsupported or invalid calibration")]
     InvalidCamera(u64),
-    #[error("world lighting is not supported by the renderer")]
+    #[error(
+        "the renderer does not support the lights of the world: it shows up to 16, and shadows of directional ones only"
+    )]
     UnsupportedLighting,
 }
 
@@ -321,14 +323,16 @@ fn extract_lighting(sim: &Simulation, content: Content) -> Result<Option<Lightin
         }
         match (content, light, entity.get::<WorldPose>()) {
             (Content::Depth, ..) => {}
-            (Content::Color, Some(light), Some(pose)) => lights.push((entity.id(), light, pose)),
+            (Content::Color, Some(light), Some(pose)) => {
+                lights.push((entity.get::<EntityId>(), light, pose))
+            }
             _ => return Err(SnapshotError::UnsupportedLighting),
         }
     }
     if lights.is_empty() {
         return Ok(None);
     }
-    lights.sort_unstable_by_key(|(entity, ..)| *entity);
+    lights.sort_unstable_by_key(|(id, ..)| id.map(|id| id.get()));
     let lights = lights
         .into_iter()
         .filter(|(_, light, _)| light.0.light_on)
