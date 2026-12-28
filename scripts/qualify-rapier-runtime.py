@@ -286,7 +286,7 @@ RGB_TESTS = [
     "cli_sphere_rgb_keeps_worker_lazy_and_depth_and_owner_refusals",
     "cli_ellipsoid_rgb_keeps_worker_lazy_and_depth_and_owner_refusals",
     "cli_primitive_depth_keeps_all_static_poses_and_worker_lazy_without_demand",
-    "cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds",
+    "cli_two_depth_cameras_keep_workers_lazy_and_refuse_unowned_or_too_many_cameras",
     "listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker",
     "mixed_camera_opt_in_preserves_default_refusal_and_lazy_workers",
     "explicit_intrinsics_keep_workers_lazy_and_refuse_invalid_calibration",

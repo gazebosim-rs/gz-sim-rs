@@ -18,7 +18,7 @@ use gz_sim_scene::{
 
 const MAX_VISUALS: usize = 128;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotError {
     #[error("simulation is faulted")]
     Faulted,
@@ -30,6 +30,8 @@ pub enum SnapshotError {
     MissingVisualData(u64),
     #[error("visual {0} has unsupported geometry")]
     UnsupportedGeometry(u64),
+    #[error("visual {0} has a mesh that cannot be rendered: {1}")]
+    UnsupportedMesh(u64, String),
     #[error("visual {0} has unsupported material or visual properties")]
     UnsupportedMaterial(u64),
     #[error("visual {0} has an invalid or unrepresentable pose or size")]
@@ -134,7 +136,11 @@ pub fn extract_camera(
         .is_some_and(|sensor| {
             matches!(
                 sensor.0.effective_type(),
-                Some(sdformat::SensorType::Camera | sdformat::SensorType::DepthCamera)
+                Some(
+                    sdformat::SensorType::Camera
+                        | sdformat::SensorType::DepthCamera
+                        | sdformat::SensorType::RgbdCamera
+                )
             )
         });
     let visibility_mask = if calibrated_shapes {
@@ -191,7 +197,15 @@ pub fn extract_camera(
     let curved = visuals
         .iter()
         .any(|visual| !matches!(visual.geometry, Geometry::Box { .. }));
-    let request = if sensor.0.effective_type() == Some(sdformat::SensorType::DepthCamera) {
+    let request = if sensor.0.effective_type() == Some(sdformat::SensorType::RgbdCamera) {
+        Request::CalibratedRgbdShapeSnapshot {
+            request_id,
+            stamp,
+            origin,
+            visuals,
+            camera,
+        }
+    } else if sensor.0.effective_type() == Some(sdformat::SensorType::DepthCamera) {
         if curved {
             Request::CalibratedDepthShapeSnapshot {
                 request_id,
@@ -226,6 +240,10 @@ pub fn extract_camera(
             camera,
         }
     };
+    // The renderer has no skewed projection for color and depth at once.
+    if matches!(request, Request::CalibratedRgbdShapeSnapshot { .. }) && !request.wire_valid() {
+        return Err(invalid());
+    }
     debug_assert!(request.wire_valid());
     Ok(request)
 }
@@ -310,6 +328,7 @@ fn extract_visuals(
         let material = entity
             .get::<VisualMaterial>()
             .ok_or(SnapshotError::MissingVisualData(id))?;
+        let mut rotation = DQuat::from_array(pose.rotation);
         let (geometry, dimensions) = match geometry.0.as_ref() {
             sdformat::Geometry::Box { size } => (Geometry::Box { size: *size }, *size),
             sdformat::Geometry::Cylinder { radius, length } if calibrated_shapes => {
@@ -344,6 +363,21 @@ fn extract_visuals(
                     return Err(SnapshotError::InvalidVisual(id));
                 }
                 (Geometry::Ellipsoid { radii: *radii }, dimensions)
+            }
+            sdformat::Geometry::Plane { normal, size } if calibrated_shapes => {
+                rotation *= gz_assets::mesh::plane_rotation(*normal)
+                    .ok_or(SnapshotError::InvalidVisual(id))?;
+                (Geometry::Plane { size: *size }, [size[0], size[1], 1.0])
+            }
+            sdformat::Geometry::Mesh(mesh) if calibrated_shapes => {
+                let path = gz_assets::mesh::local_path(mesh)
+                    .map_err(|error| {
+                        SnapshotError::UnsupportedMesh(id, format!("{}: {error}", mesh.uri))
+                    })?
+                    .to_string_lossy()
+                    .into_owned();
+                let scale = mesh.scale;
+                (Geometry::Mesh { path, scale }, scale)
             }
             _ => return Err(SnapshotError::UnsupportedGeometry(id)),
         };
@@ -380,7 +414,7 @@ fn extract_visuals(
             || to_render_pose(
                 RenderWorldPose {
                     translation: DVec3::from_array(pose.translation),
-                    rotation: DQuat::from_array(pose.rotation),
+                    rotation,
                 },
                 DVec3::from_array(origin),
             )
@@ -395,7 +429,7 @@ fn extract_visuals(
             ShapeVisual {
                 id,
                 translation: pose.translation,
-                rotation: pose.rotation,
+                rotation: rotation.to_array(),
                 geometry,
                 color: [
                     material.diffuse[0],

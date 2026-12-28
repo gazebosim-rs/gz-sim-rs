@@ -522,7 +522,7 @@ fn logical_camera_system_metadata_is_closed_unique_and_inert_without_a_sensor() 
 }
 
 #[test]
-fn scalar_camera_presets_do_not_expand_any_loaded_pair() {
+fn cameras_and_pairs_load_with_any_supported_image_size() {
     let xml = include_str!("../fixtures/camera-binding.sdf");
     let large = xml
         .replace("<width>64</width>", "<width>320</width>")
@@ -547,7 +547,7 @@ fn scalar_camera_presets_do_not_expand_any_loaded_pair() {
         ),
         (320, 240)
     );
-    for dimensions in [(319, 240), (320, 239), (640, 480)] {
+    for dimensions in [(0, 240), (320, 4097), (4096, 1025)] {
         let bad = large
             .replace(
                 "<width>320</width>",
@@ -586,18 +586,15 @@ fn scalar_camera_presets_do_not_expand_any_loaded_pair() {
         let large = fixture
             .replacen("<width>64</width>", "<width>320</width>", 1)
             .replacen("<height>64</height>", "<height>240</height>", 1);
-        assert!(matches!(
+        assert!(
             load_world_with_sdf_step(
                 &large,
                 "large-pair",
                 "default",
                 &sdformat::NoResources,
                 PhysicsEngine::Rapier
-            ),
-            Err(LoadError::Unsupported {
-                feature: "paired cameras require 64 by 64 targets",
-                ..
-            })
-        ));
+            )
+            .is_ok()
+        );
     }
 }

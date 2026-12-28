@@ -3,6 +3,10 @@
 
 # R13: organized 64 by 64 XYZ plus RGB cloud
 
+Images now take any supported size; see
+[image sizes](CAMERA_CALIBRATION.md#image-sizes). This page records the original
+64×64 work.
+
 Status: Root adopted the independently reviewed exact contract
 `670a48db47c8bc47d69736a63eb0109843adcb8ab01de21eebf868255553fead`
 (15,236 bytes), retained in `contract-source/adopted-contract.md`, and released

@@ -38,7 +38,8 @@ trailing/concatenated documents rather than ignoring them. Empty geometry refuse
 
 A collision needs only the shape, so `mesh::load` ignores attribute words. It also leaves
 out triangles of which two corners are one point, if what is left of them is an edge of
-another triangle; a mesh with one elsewhere is refused. A visual is refused for both.
+another triangle; a mesh with one elsewhere is refused. The web viewer refuses a visual that
+has them. A camera leaves out every triangle without area.
 
 STL coordinates are Z-up, with units supplied by the file/SDF scale convention;
 the format itself declares no units. Scale applies exactly once. The existing

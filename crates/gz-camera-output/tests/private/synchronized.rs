@@ -33,6 +33,7 @@ fn configs() -> [CameraOutputConfig; 2] {
         origin: [0.; 3],
         frame_id: "rgbd_optical".into(),
         image_key: format!("@/r11@/{i}/image"),
+        depth_key: None,
         info_key: format!("@/r11@/{i}/info"),
         worker_path: "/nonexistent/r11-worker".into(),
         max_message_bytes: NonZeroUsize::new(65536).unwrap(),
@@ -886,4 +887,30 @@ fn synchronized_wrong_identity_system_fault_and_closed_peer_refuse_cohort_admiss
         "failed peer admission must release both writer reservations"
     );
     assert_eq!((sim.elapsed(), sim.epoch()), (Duration::ZERO, 0));
+}
+
+#[test]
+fn a_pair_of_another_size_is_admitted_with_budgets_for_its_images() {
+    let mut sim = simulation(SOURCE);
+    for index in 0..2 {
+        mutate_camera(&mut sim, index, |sensor| {
+            let sdformat::SensorConfig::Camera(camera) = &mut sensor.config else {
+                unreachable!()
+            };
+            (camera.image_width, camera.image_height) = (320, 200);
+        });
+    }
+    let ids = synchronized_rgbd_ids(&sim).unwrap();
+    let request = extract_synchronized_rgbd(&sim, ids, 1, [0.; 3]).unwrap();
+    assert_eq!(request.dimensions(), Some([320, 200]));
+    let mut configs = configs();
+    // The budgets of a 64 by 64 pair.
+    assert!(matches!(
+        preflight(&sim, ids, [&configs[0], &configs[1]]),
+        Err(CameraOutputError::PublicationTooLarge { size, limit: 65536 }) if size > 320 * 200 * 3
+    ));
+    for config in &mut configs {
+        config.max_message_bytes = NonZeroUsize::new(300_000).unwrap();
+    }
+    preflight(&sim, ids, [&configs[0], &configs[1]]).unwrap();
 }

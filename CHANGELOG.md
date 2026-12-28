@@ -151,6 +151,24 @@ Changed:
   write them. They are ignored there, and still refused for visuals.
 - An OBJ collision mesh may name materials (`mtllib`, `usemtl`) and have triangles with
   two equal corners, as exporters write them. Both are ignored; the web viewer still
+- A world runs up to 16 RGB and depth cameras of any mix and size, not only one or
+  two of one kind, each in its own renderer process. `CameraServer::new_with_server_session`
+  and `Server::with_external_cameras` take them, and `--camera-worker` needs no
+  `--camera-mixed-pair` for one of each.
+- `<sensor type="rgbd_camera">` renders: `<topic>/image`, `<topic>/depth_image` and
+  `<topic>/camera_info`, the images of one render. Its `<topic>/points` is not served.
+  `CameraOutputConfig` gains `depth_key`.
+- Cameras render plane visuals, from their front only.
+- Cameras render mesh visuals: local glTF, STL and OBJ files, in the diffuse color of the
+  visual's `<material>`. `SnapshotError` is no longer `Copy`.
+- Depth and RGBD cameras render worlds with visuals behind them or before their near
+  plane, which used to end the run. As in Gazebo, a surface between 0.9 of the near
+  distance and the near plane reads `-inf`, and what is nearer is not seen. `RenderError::DepthNearClip` is gone.
+- RGB and depth cameras, alone, as a pair or synchronized with a point cloud, take
+  images of any size with sides up to 4,096 and at most 4,000,000 pixels, not only
+  64×64 and 320×240. Pixels leave the render worker as raw bytes, protocol version
+  10: rebuild `gz-render-worker` with the simulator. A `ZENOH_CONFIG` that states the
+  drop waits must state [those of camera worlds](docs/ZENOH_IO.md#supported-tcp-candidate).
 - An STL collision mesh may have attribute words, such as colors, and triangles with two
   equal corners on an edge of another triangle. Both are ignored; the web viewer still
   refuses a visual that has them.

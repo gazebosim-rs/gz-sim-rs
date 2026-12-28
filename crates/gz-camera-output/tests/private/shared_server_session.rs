@@ -324,7 +324,7 @@ fn shared_absence_and_preflight_failures_do_not_open_a_camera_peer_or_world_list
     let mut world = config();
     world.insert_json5("listen/endpoints", &endpoint).unwrap();
     let invalid_pair = pair_xml().replacen("/m63/b/image", "invalid**", 1);
-    let mixed_pair = pair_xml().replacen("type=\"camera\"", "type=\"depth_camera\"", 1);
+    let shared_topic = pair_xml().replacen("/m63/b/image", "/m63/a/image", 1);
     for source in [xml(true), pair_xml(), depth_pair_xml()] {
         let result = CameraServer::new_with_server_session(
             load(&source),
@@ -339,7 +339,7 @@ fn shared_absence_and_preflight_failures_do_not_open_a_camera_peer_or_world_list
             "complete camera preflight must precede the occupied world listener"
         );
     }
-    for source in [invalid_pair, mixed_pair] {
+    for source in [invalid_pair, shared_topic] {
         let result = CameraServer::new_with_server_session(
             load(&source),
             "default",
@@ -473,7 +473,7 @@ fn partial_shared_pair_install_retires_first_publisher_without_closing_world_io(
     let mut simulation = load(&pair_xml());
     simulation.set_paused(true);
     let options = options();
-    let mut prepared = prepare_pair(&simulation, &options, &settings).unwrap();
+    let mut prepared = prepare_pair_kind(&simulation, &options, &settings, PairKind::Rgb).unwrap();
     let ids = [prepared[0].binding.id, prepared[1].binding.id];
     let first_key = prepared[0].config.image_key.clone();
     // Both owners passed complete application preflight. Corrupt only the
@@ -503,7 +503,13 @@ fn partial_shared_pair_install_retires_first_publisher_without_closing_world_io(
         "the successfully installed first owner's discovery must retire on later failure"
     );
 
-    let prepared = prepare_pair(server.simulation(), server.options(), &settings).unwrap();
+    let prepared = prepare_pair_kind(
+        server.simulation(),
+        server.options(),
+        &settings,
+        PairKind::Rgb,
+    )
+    .unwrap();
     let pair =
         install_pair_with_session(server.simulation(), prepared, shared.clone(), false).unwrap();
     assert_eq!(

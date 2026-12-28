@@ -146,25 +146,7 @@ const WORLD_SYSTEMS: [(&str, &str, &str, &str); 10] = [
 const PHYSICS: usize = 0;
 const SENSORS: usize = 2;
 
-fn camera_targets(models: &[sdformat::Model], targets: &mut Vec<[u32; 2]>) {
-    for model in models {
-        for sensor in model.links.iter().flat_map(|link| &link.sensors) {
-            if let Some(camera) = sensor.camera() {
-                targets.push([camera.image_width, camera.image_height]);
-            }
-        }
-        camera_targets(&model.models, targets);
-    }
-}
-
 pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
-    let mut targets = Vec::new();
-    camera_targets(&world.models, &mut targets);
-    require(
-        targets.len() <= 1 || targets.iter().all(|target| *target == [64, 64]),
-        &world.name,
-        "paired cameras require 64 by 64 targets",
-    )?;
     let mut seen = [false; WORLD_SYSTEMS.len()];
     crate::grasp_fleet_sdf::models(world)?;
     for plugin in &world.plugins {

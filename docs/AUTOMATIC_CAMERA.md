@@ -4,9 +4,16 @@
 
 `CameraServer` in `gz-camera-output` composes the existing headless `Server` and
 single-camera output pump. A recognized, bare **world**
-`gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and exactly one
-supported loaded camera are required. The qualified camera domain remains RGB,
-64×64 with the existing calibration, visual and capture limits. Camera metadata
+`gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and one to 16
+supported loaded cameras are required: `CameraServer::new_with_server_session` takes
+any mix of RGB, depth and RGBD cameras, `CameraServer::new` one. Each camera that has an
+image subscriber runs its own renderer process, and one that fails ends the run.
+The simulation loop publishes the images: on a workstation with 16 cameras, 30 images
+of 640×480 a second from each halved its speed, and it paused 0.7 s for the renderers
+to exit on a reset. Two cameras whose topics lack `<camera_info_topic>` may derive the
+same one, which is refused. A camera has one of the supported
+[image sizes](CAMERA_CALIBRATION.md#image-sizes) and the existing calibration,
+visual and capture limits. Camera metadata
 without that world intent retains the manual API; it does not activate output.
 Duplicate Sensors records, model placement and Sensors payload are refused in
 this first application slice. These are scope limits, not native-invalid input.
@@ -14,9 +21,39 @@ this first application slice. These are scope limits, not native-invalid input.
 The ordinary Server refuses configured camera execution with
 `CameraOutputRequired` before creating world IO. A configured empty world stays
 headless. `with_external_camera_output` is an explicit ownership contract for the
-one validated camera ID, not a renderer inside Server. Only the camera crate
+validated camera ID, and `with_external_cameras` for all those of a world, not a
+renderer inside Server. Only the camera crate
 depends on Server; neither default Server nor CLI gains a rendering dependency.
 CLI ownership and full native Sensors/Manager behavior remain pending.
+
+## RGBD cameras
+
+An `rgbd_camera` renders color and depth at once. Its `<topic>`, or by default its
+scoped name, is the parent of its topics, as in Gazebo: `image`, `depth_image` and
+`camera_info`. Both images have the same stamp, frame and calibration, and an image
+without a subscriber is not sent. Its `points` topic is not served; a node such as
+`depth_image_proc` can derive the cloud. Skewed intrinsics without a `<projection>` are
+refused. The color image is not antialiased, since its pixels are those of the depth
+image.
+
+Depth is `+inf` where nothing is seen or beyond the far plane, and `-inf` where a surface
+is before the near plane, where the color is the background's. Like Gazebo's, the
+camera renders from 0.9 of the near distance: what is nearer still is not seen.
+
+## Plane and mesh visuals
+
+Cameras render box, cylinder, sphere, ellipsoid, plane and mesh visuals. A plane is a
+rectangle that shows from the side of its normal only, as in Gazebo, and its normal must
+not be zero. A mesh is a whole local `.gltf`, `.glb`, `.stl` or `.obj` file of triangles,
+of at most 16 MiB. An STL or OBJ may have 131,072 vertices and 262,144 triangles, a glTF
+eight times as many. A triangle shows only from its front, as a closed shape needs.
+
+A visual must have a `<material>`, whose diffuse color the mesh has; colors, materials and
+textures of the file are not used. The web viewer refuses a mesh visual that has a
+`<material>`, so a world with mesh visuals cannot have both a camera and the viewer.
+
+The renderer of each camera reads a file when it first sees it, and again when it starts
+again, as after a reset. A file that cannot be read ends the run with its name.
 
 ## Preparation and ownership
 
@@ -48,7 +85,7 @@ identity/epoch retirement checks as pumping. It belongs outside the critical
 step and can retire invalid native state. Matching remains advisory; actual
 native receipts establish delivery.
 
-One acquisition remains the bound. A full update may advance physics before a
+One acquisition per camera remains the bound. A full update may advance physics before a
 camera error such as Busy. The error is returned; no capture or frame is silently
 retried. Phase consumption follows the existing scheduler, including no-demand,
 partial-info, failure and pause semantics. Explicit steps while configured paused

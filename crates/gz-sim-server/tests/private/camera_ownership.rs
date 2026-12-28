@@ -289,7 +289,7 @@ fn external_camera_pair_matches_the_complete_rgb_set_before_network() {
                 if fault == "depth" {
                     sensor.kind = "depth_camera".into();
                 } else if let sdformat::SensorConfig::Camera(camera) = &mut sensor.config {
-                    camera.image_width = 32;
+                    camera.image_width = 4097;
                 } else {
                     panic!("loaded RGB configuration");
                 }
@@ -492,7 +492,7 @@ fn external_depth_pair_rejects_cardinality_identity_and_rgb_before_network() {
                         .clone();
                     if fault == "bad-width" {
                         if let sdformat::SensorConfig::Camera(camera) = &mut sensor.config {
-                            camera.image_width = 32;
+                            camera.image_width = 4097;
                         } else {
                             panic!("loaded camera configuration");
                         }
@@ -647,7 +647,7 @@ fn external_mixed_pair_rejects_invalid_complete_sets_before_network() {
                             let sdformat::SensorConfig::Camera(camera) = &mut sensor.config else {
                                 panic!("loaded camera configuration");
                             };
-                            camera.image_width = 32;
+                            camera.image_width = 4097;
                         }
                     }
                     sim.world_mut()
@@ -710,6 +710,89 @@ fn external_mixed_pair_rejects_invalid_complete_sets_before_network() {
         assert!(
             matches!(result, Err(Error::CameraIdentity)),
             "legacy mode={mode}"
+        );
+    }
+}
+
+#[test]
+fn images_of_every_size_pass_through_the_session_shared_with_cameras() {
+    use zenoh::{Wait, qos::CongestionControl};
+    let sim = simulation(true, true);
+    let id = camera_id(&sim);
+    let mut server = Server::with_external_camera_output(
+        sim,
+        "default",
+        options(),
+        config("tcp/127.0.0.1:0"),
+        NonZeroUsize::new(1).unwrap(),
+        id,
+    )
+    .unwrap();
+    let session = server.zenoh_session();
+    let endpoint = session.info().locators().wait().remove(0).to_string();
+    let mut other = config("tcp/127.0.0.1:0");
+    other
+        .insert_json5("connect/endpoints", &format!("[\"{endpoint}\"]"))
+        .unwrap();
+    let other = zenoh::open(other).wait().unwrap();
+    let images = other.declare_subscriber("images").wait().unwrap();
+    let publisher = session
+        .declare_publisher("images")
+        .congestion_control(CongestionControl::Drop)
+        .wait()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !publisher.matching_status().wait().unwrap().matching() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    for size in [256_000, 4_000_000, 16_000_000] {
+        // A busy machine may drop one, but not all of them.
+        let image = (0..40)
+            .find_map(|_| {
+                publisher.put(vec![7u8; size]).wait().unwrap();
+                images.recv_timeout(Duration::from_millis(250)).unwrap()
+            })
+            .unwrap_or_else(|| panic!("{size} bytes were always dropped"));
+        assert_eq!(image.payload().len(), size);
+    }
+    server.shutdown();
+}
+
+#[test]
+fn external_cameras_of_any_mix_are_claimed_whole_or_not_at_all() {
+    type Claim<'a> = &'a dyn Fn(&mut Vec<u64>);
+    let serve = |claim: Claim| {
+        let sim = mixed_pair_simulation(3, true);
+        let mut ids: Vec<_> = sim
+            .world()
+            .iter_entities()
+            .filter(|node| node.contains::<gz_sim_scene::CameraSensor>())
+            .map(|node| node.get::<EntityId>().unwrap().get())
+            .collect();
+        assert_eq!(ids.len(), 3);
+        claim(&mut ids);
+        Server::with_external_cameras(
+            sim,
+            "default",
+            options(),
+            config("tcp/127.0.0.1:0"),
+            NonZeroUsize::new(1).unwrap(),
+            &ids,
+        )
+    };
+    serve(&|ids| ids.reverse()).unwrap().shutdown();
+    let wrong: [Claim; 5] = [
+        &|ids| ids.clear(),
+        &|ids| ids.truncate(2),
+        &|ids| ids[2] = ids[0],
+        &|ids| ids[2] = u64::MAX,
+        &|ids| ids.push(ids[0]),
+    ];
+    for (index, claim) in wrong.into_iter().enumerate() {
+        assert!(
+            matches!(serve(claim), Err(Error::CameraIdentity)),
+            "claim {index}"
         );
     }
 }

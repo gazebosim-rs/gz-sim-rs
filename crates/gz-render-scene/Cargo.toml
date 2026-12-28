@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+gz-assets = { path = "../gz-assets" }
 gz-sim-core = { path = "../gz-sim-core" }
 gz-sim-scene = { path = "../gz-sim-scene", default-features = false }
 gz-render-frame = { path = "../gz-render-frame" }

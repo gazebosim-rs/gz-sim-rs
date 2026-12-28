@@ -5,7 +5,10 @@ use bevy::{
     camera::{CameraProjection, RenderTarget, SubCameraView},
     core_pipeline::tonemapping::Tonemapping,
     image::Image,
-    mesh::primitives::{CylinderAnchor, CylinderMeshBuilder},
+    mesh::{
+        Indices, PrimitiveTopology,
+        primitives::{CylinderAnchor, CylinderMeshBuilder},
+    },
     pbr::{PreparedMaterial, RenderMaterialInstances},
     prelude::*,
     render::{
@@ -27,10 +30,10 @@ use bevy::{
     shader::ShaderCacheError,
     window::ExitCondition,
 };
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 use gz_render_frame::{
     ConversionError, WorldPose,
-    camera::{Calibration, to_render_camera_pose},
+    camera::{Calibration, CameraConfig, CameraError, to_render_camera_pose},
     to_render_pose,
 };
 use std::{
@@ -90,12 +93,33 @@ pub struct EllipsoidVisual {
     pub radii: DVec3,
     pub color: [f32; 3],
 }
+/// A rectangle around the origin of its pose, which shows from +Z only.
+#[derive(Debug, Clone)]
+pub struct PlaneVisual {
+    pub id: u64,
+    pub pose: WorldPose,
+    pub size: DVec2,
+    pub color: [f32; 3],
+}
+/// A mesh that [`Renderer::add_mesh`] installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeshId(usize);
+#[derive(Debug, Clone)]
+pub struct MeshVisual {
+    pub id: u64,
+    pub pose: WorldPose,
+    pub mesh: MeshId,
+    pub scale: DVec3,
+    pub color: [f32; 3],
+}
 #[derive(Debug, Clone)]
 pub enum PrimitiveVisual {
     Box(BoxVisual),
     Cylinder(CylinderVisual),
     Sphere(SphereVisual),
     Ellipsoid(EllipsoidVisual),
+    Plane(PlaneVisual),
+    Mesh(MeshVisual),
 }
 #[derive(Debug, Clone)]
 pub struct PrimitiveSnapshot {
@@ -109,6 +133,8 @@ enum MeshKind {
     Box,
     Cylinder,
     Sphere,
+    Plane,
+    Loaded(MeshId),
 }
 
 /// One explicit directional light, independent of SDF's relative intensity scale.
@@ -206,10 +232,14 @@ pub enum RenderError {
     Device(#[from] wgpu::RequestDeviceError),
     #[error("invalid pose: {0}")]
     Pose(#[from] ConversionError),
+    #[error("invalid camera: {0}")]
+    Camera(#[from] CameraError),
     #[error("snapshot exceeds object limit or has duplicate or zero IDs")]
     InvalidIds,
     #[error("box dimensions and RGB values must be finite and in range")]
     InvalidVisual,
+    #[error("mesh is unknown, empty, not finite or has an index out of range")]
+    InvalidMesh,
     #[error("directional light ID, direction, linear RGB or illuminance is invalid")]
     InvalidLight,
     #[error("a readback is already in flight")]
@@ -228,13 +258,9 @@ pub enum RenderError {
     ReadbackPoisoned,
     #[error("no scene snapshot is installed")]
     NoSnapshot,
-    #[error("this renderer supports only 64 by 64 or scalar 320 by 240 calibrated targets")]
-    InvalidCameraDimensions,
-    #[error("metric depth requires every box strictly beyond the calibrated near plane")]
-    DepthNearClip,
     #[error("no calibrated metric-depth snapshot is installed")]
     NoDepthSnapshot,
-    #[error("no synchronized 64 by 64 RGBD snapshot is installed")]
+    #[error("no synchronized RGBD snapshot is installed")]
     NoRgbdSnapshot,
 }
 
@@ -315,8 +341,8 @@ pub enum UpdateStatus {
 
 /// Owns all renderer state. Drive it outside simulation stepping.
 ///
-/// Legacy targets are 64×64; calibrated scalar targets also admit320×240. The default camera looks from (0,0,5) toward
-/// the render origin; calibrated RGB snapshots also support cylinders, spheres and ellipsoids.
+/// Legacy targets are 64×64. The default camera looks from (0,0,5) toward the
+/// render origin; calibrated RGB snapshots support every [`PrimitiveVisual`].
 /// Legacy snapshots support boxes with optional directional illumination. This is not a sensor API.
 pub struct Renderer {
     app: App,
@@ -324,8 +350,10 @@ pub struct Renderer {
     target: Handle<Image>,
     target_dimensions: [u32; 2],
     mesh: Handle<Mesh>,
+    plane_mesh: Handle<Mesh>,
     cylinder_mesh: Option<Handle<Mesh>>,
     sphere_mesh: Option<Handle<Mesh>>,
+    loaded_meshes: Vec<Handle<Mesh>>,
     visuals: BTreeMap<u64, VisualEntity>,
     light: Option<(u64, Entity)>,
     stamp: Option<(u64, Duration)>,
@@ -358,6 +386,7 @@ impl Renderer {
         let info = adapter.get_info();
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
+        let max_buffer = device.limits().max_buffer_size;
         let render_creation = RenderCreation::manual(
             RenderDevice::from(device),
             RenderQueue::new(queue),
@@ -399,13 +428,23 @@ impl Renderer {
             RenderErrorPolicy::StopRendering
         }));
         app.finish();
-        app.sub_app_mut(RenderApp).add_systems(
-            RenderStartup,
-            (|mut support: ResMut<GpuPreprocessingSupport>| {
-                support.max_supported_mode = GpuPreprocessingMode::None;
+        // Bevy would let the buffers of many meshes grow past the limit of the device.
+        app.sub_app_mut(RenderApp)
+            .insert_resource(bevy::render::mesh::allocator::MeshAllocatorSettings {
+                slab_allocator_settings: bevy::render::slab_allocator::SlabAllocatorSettings {
+                    max_slab_size: max_buffer,
+                    large_threshold: max_buffer / 2,
+                    ..default()
+                },
+                ..default()
             })
-            .after(bevy::render::init_gpu_resource::<GpuPreprocessingSupport>),
-        );
+            .add_systems(
+                RenderStartup,
+                (|mut support: ResMut<GpuPreprocessingSupport>| {
+                    support.max_supported_mode = GpuPreprocessingMode::None;
+                })
+                .after(bevy::render::init_gpu_resource::<GpuPreprocessingSupport>),
+            );
         app.cleanup();
         let world = app.world_mut();
         let mut image =
@@ -424,14 +463,19 @@ impl Renderer {
         let mesh = world
             .resource_mut::<Assets<Mesh>>()
             .add(Cuboid::new(1.0, 1.0, 1.0));
+        let plane_mesh = world
+            .resource_mut::<Assets<Mesh>>()
+            .add(Plane3d::new(Vec3::Y, Vec2::splat(0.5)));
         Ok(Self {
             app,
             camera,
             target,
             target_dimensions: [WIDTH, HEIGHT],
             mesh,
+            plane_mesh,
             cylinder_mesh: None,
             sphere_mesh: None,
+            loaded_meshes: Vec::new(),
             visuals: BTreeMap::new(),
             light: None,
             stamp: None,
@@ -446,6 +490,45 @@ impl Renderer {
             in_flight: None,
             snapshot_dirty: false,
         })
+    }
+
+    /// Installs triangles in Gazebo axes for any number of [`MeshVisual`]s. A mesh
+    /// lives as long as this renderer.
+    pub fn add_mesh(
+        &mut self,
+        vertices: &[[f64; 3]],
+        triangles: &[[u32; 3]],
+    ) -> Result<MeshId, RenderError> {
+        self.check_device()?;
+        let positions: Vec<_> = vertices
+            .iter()
+            .map(|&[x, y, z]| [x as f32, z as f32, -y as f32])
+            .collect();
+        let indices: Vec<_> = triangles.concat();
+        if indices.is_empty()
+            || !positions
+                .as_flattened()
+                .iter()
+                .all(|value| value.is_finite())
+            || indices
+                .iter()
+                .any(|&index| index as usize >= positions.len())
+        {
+            return Err(RenderError::InvalidMesh);
+        }
+        let mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_indices(Indices::U32(indices));
+        let mesh = self
+            .app
+            .world_mut()
+            .resource_mut::<Assets<Mesh>>()
+            .add(mesh);
+        self.loaded_meshes.push(mesh);
+        Ok(MeshId(self.loaded_meshes.len() - 1))
     }
 
     /// The validated target dimensions currently installed in this renderer.
@@ -534,9 +617,6 @@ impl Renderer {
         dimensions: [u32; 2],
     ) -> Result<(), RenderError> {
         self.check_device()?;
-        if !matches!(dimensions, [64, 64] | [320, 240]) {
-            return Err(RenderError::InvalidCameraDimensions);
-        }
         let derived_light = light.map(derive_light).transpose()?;
         if snapshot.visuals.len() > MAX_OBJECTS {
             return Err(RenderError::InvalidIds);
@@ -590,6 +670,25 @@ impl Renderer {
                         2.0 * visual.radii,
                         visual.color,
                         MeshKind::Sphere,
+                    )
+                }
+                PrimitiveVisual::Plane(visual) => (
+                    visual.id,
+                    visual.pose,
+                    visual.size.extend(1.0),
+                    visual.color,
+                    MeshKind::Plane,
+                ),
+                PrimitiveVisual::Mesh(visual) => {
+                    if visual.mesh.0 >= self.loaded_meshes.len() {
+                        return Err(RenderError::InvalidMesh);
+                    }
+                    (
+                        visual.id,
+                        visual.pose,
+                        visual.scale,
+                        visual.color,
+                        MeshKind::Loaded(visual.mesh),
                     )
                 }
             };
@@ -723,6 +822,8 @@ impl Renderer {
                     .as_ref()
                     .expect("validated sphere mesh")
                     .clone(),
+                MeshKind::Plane => self.plane_mesh.clone(),
+                MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].clone(),
             };
             let color = Color::srgb(color[0], color[1], color[2]);
             if let Some(existing) = self.visuals.get_mut(&id) {
@@ -804,7 +905,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// Install a calibrated64×64 or320×240 camera with this complete scene snapshot.
+    /// Install a calibrated camera with this complete scene snapshot.
     /// The pose is a Gazebo camera world pose, rebased at the snapshot origin.
     pub fn set_calibrated_snapshot(
         &mut self,
@@ -835,9 +936,6 @@ impl Renderer {
     ) -> Result<(), RenderError> {
         self.check_device()?;
         let config = calibration.config();
-        if !matches!((config.width, config.height), (64, 64) | (320, 240)) {
-            return Err(RenderError::InvalidCameraDimensions);
-        }
         let camera = to_render_camera_pose(pose, snapshot.origin)?;
         self.set_snapshot_at_size(snapshot, light, [config.width, config.height])?;
         self.app.world_mut().entity_mut(self.camera).insert((
@@ -857,9 +955,6 @@ impl Renderer {
     ) -> Result<(), RenderError> {
         self.check_device()?;
         let config = calibration.config();
-        if !matches!((config.width, config.height), (64, 64) | (320, 240)) {
-            return Err(RenderError::InvalidCameraDimensions);
-        }
         let camera = to_render_camera_pose(pose, snapshot.origin)?;
         self.set_primitive_snapshot_with_light(snapshot, None, [config.width, config.height])?;
         self.app.world_mut().entity_mut(self.camera).insert((
@@ -869,9 +964,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// Install a calibrated, unlit metric-depth scene. Every box must be wholly
-    /// forward of the near plane; near/intersecting/behind geometry is refused.
-    /// This does not implement native near-range -INF sensor semantics.
+    /// Install a calibrated, unlit metric-depth scene.
     pub fn set_calibrated_depth_snapshot(
         &mut self,
         snapshot: &Snapshot,
@@ -879,17 +972,7 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         self.check_device()?;
-        if !matches!(
-            (calibration.config().width, calibration.config().height),
-            (64, 64) | (320, 240)
-        ) {
-            return Err(RenderError::InvalidCameraDimensions);
-        }
-        if snapshot.visuals.len() > MAX_OBJECTS {
-            return Err(RenderError::InvalidIds);
-        }
-        depth::validate_near(snapshot, calibration, pose)?;
-        self.set_calibrated_snapshot(snapshot, calibration, pose)?;
+        self.set_calibrated_snapshot(snapshot, depth::rendered(calibration)?, pose)?;
         self.app.world_mut().entity_mut(self.camera).insert((
             Msaa::Off,
             Camera3d {
@@ -904,8 +987,6 @@ impl Renderer {
     }
 
     /// Install actual primitive meshes for calibrated axial metric depth.
-    /// Admission conservatively checks every enclosing oriented-box corner;
-    /// curved surfaces do not relax the existing near-plane restriction.
     pub fn set_calibrated_primitive_depth_snapshot(
         &mut self,
         snapshot: &PrimitiveSnapshot,
@@ -913,49 +994,9 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         self.check_device()?;
-        if !matches!(
-            (calibration.config().width, calibration.config().height),
-            (64, 64) | (320, 240)
-        ) {
-            return Err(RenderError::InvalidCameraDimensions);
-        }
-        if snapshot.visuals.len() > MAX_OBJECTS {
-            return Err(RenderError::InvalidIds);
-        }
-        let bounds = Snapshot {
-            epoch: snapshot.epoch,
-            time: snapshot.time,
-            origin: snapshot.origin,
-            visuals: snapshot
-                .visuals
-                .iter()
-                .map(|visual| {
-                    let (id, pose, size, color) = match visual {
-                        PrimitiveVisual::Box(v) => (v.id, v.pose, v.size, v.color),
-                        PrimitiveVisual::Cylinder(v) => (
-                            v.id,
-                            v.pose,
-                            DVec3::new(2.0 * v.radius, 2.0 * v.radius, v.length),
-                            v.color,
-                        ),
-                        PrimitiveVisual::Sphere(v) => {
-                            (v.id, v.pose, DVec3::splat(2.0 * v.radius), v.color)
-                        }
-                        PrimitiveVisual::Ellipsoid(v) => (v.id, v.pose, 2.0 * v.radii, v.color),
-                    };
-                    BoxVisual {
-                        id,
-                        pose,
-                        size,
-                        color,
-                    }
-                })
-                .collect(),
-        };
-        depth::validate_near(&bounds, calibration, pose)?;
         // This installer completes its own ID/color/pose/dimension/f32/busy
         // preflight before committing any assets, entities or cancellation.
-        self.set_calibrated_primitive_snapshot(snapshot, calibration, pose)?;
+        self.set_calibrated_primitive_snapshot(snapshot, depth::rendered(calibration)?, pose)?;
         // RGB installation clears depth mode. Restore it only after success;
         // these component updates cannot introduce another admission failure.
         self.app.world_mut().entity_mut(self.camera).insert((
@@ -980,9 +1021,6 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         let config = calibration.config();
-        if (config.width, config.height) != (64, 64) {
-            return Err(RenderError::InvalidCameraDimensions);
-        }
         if config.skew != 0.0 || config.tx != 0.0 || config.ty != 0.0 {
             return Err(RenderError::NoRgbdSnapshot);
         }
@@ -1044,6 +1082,7 @@ impl Renderer {
             &depth,
             stamp,
             calibration,
+            world.resource::<ClearColor>().0.to_srgba().to_u8_array(),
         )?);
         let done = Arc::new(AtomicBool::new(false));
         let callback = done.clone();

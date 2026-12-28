@@ -34,6 +34,7 @@ fn configs() -> [CameraOutputConfig; 2] {
         origin: [0.; 3],
         frame_id: "rgbd_optical".into(),
         image_key: format!("@/r12@/{i}/image"),
+        depth_key: None,
         info_key: format!("@/r12@/{i}/info"),
         worker_path: "/nonexistent/r12-worker".into(),
         max_message_bytes: NonZeroUsize::new(65536).unwrap(),
@@ -209,8 +210,8 @@ fn xyz_five_keys_are_two_owners_with_atomic_reservation_rollback_and_poison_reco
     .unwrap();
     assert_eq!(
         owner.cloud.as_ref().unwrap().publisher.congestion_control(),
-        zenoh::qos::CongestionControl::Block,
-        "only the explicit cloud requests bounded transport backpressure"
+        zenoh::qos::CongestionControl::Drop,
+        "a cloud too large for a slow peer must not close its link"
     );
     for endpoint in &owner.endpoints {
         assert_eq!(

@@ -3,6 +3,9 @@
 use super::*;
 use gz_sim_proto::prost::Message;
 
+const RGBA_BYTES: usize = 64 * 64 * 4;
+const RGB_BYTES: usize = 64 * 64 * 3;
+
 #[test]
 fn rgb_frame_strips_alpha_preserves_rows_header_and_roundtrips() {
     let rgba: Vec<u8> = (0..64 * 64)
@@ -167,6 +170,8 @@ fn metric_depth_preserves_little_endian_metres_infinity_and_canonical_header() {
         .map(|index| {
             if index % 64 == 0 {
                 f32::INFINITY
+            } else if index % 64 == 1 {
+                f32::NEG_INFINITY
             } else {
                 1.25 + index as f32 / 100.0
             }
@@ -203,7 +208,7 @@ fn metric_depth_refuses_invalid_size_values_and_unrepresentable_time() {
             Err(CameraMessageError::InvalidDepthFrame)
         );
     }
-    for value in [0.0, -0.0, -1.0, f32::NEG_INFINITY, f32::NAN] {
+    for value in [0.0, -0.0, -1.0, f32::NAN] {
         let mut invalid = valid.clone();
         invalid[128..132].copy_from_slice(&value.to_le_bytes());
         assert_eq!(

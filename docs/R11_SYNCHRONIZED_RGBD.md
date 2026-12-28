@@ -3,6 +3,10 @@
 
 # R11: synchronized co-located 64 by 64 RGBD
 
+Images now take any supported size; see
+[image sizes](CAMERA_CALIBRATION.md#image-sizes). This page records the original
+64×64 work.
+
 Root selected this bounded contract on 2026-12-13 over accepted Main
 `c5ad39b34bf2dc64acf945a114071724c361f53f`. Dependencies are accepted R7 camera
 capabilities and accepted R10/current Main integration. Budget: at most five
