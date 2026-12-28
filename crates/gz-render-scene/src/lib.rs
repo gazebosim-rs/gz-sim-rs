@@ -30,6 +30,8 @@ pub enum SnapshotError {
     MissingVisualData(u64),
     #[error("visual {0} has unsupported geometry")]
     UnsupportedGeometry(u64),
+    #[error("visual {0} needs a whole local glTF, STL or OBJ mesh with a positive scale")]
+    UnsupportedMesh(u64),
     #[error("visual {0} has unsupported material or visual properties")]
     UnsupportedMaterial(u64),
     #[error("visual {0} has an invalid or unrepresentable pose or size")]
@@ -360,6 +362,14 @@ fn extract_visuals(
                     return Err(SnapshotError::InvalidVisual(id));
                 }
                 (Geometry::Ellipsoid { radii: *radii }, dimensions)
+            }
+            sdformat::Geometry::Mesh(mesh) if calibrated_shapes => {
+                let path = gz_assets::mesh::local_path(mesh)
+                    .ok()
+                    .and_then(|path| path.into_os_string().into_string().ok())
+                    .ok_or(SnapshotError::UnsupportedMesh(id))?;
+                let scale = mesh.scale;
+                (Geometry::Mesh { path, scale }, scale)
             }
             _ => return Err(SnapshotError::UnsupportedGeometry(id)),
         };

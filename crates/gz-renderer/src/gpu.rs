@@ -5,7 +5,10 @@ use bevy::{
     camera::{CameraProjection, RenderTarget, SubCameraView},
     core_pipeline::tonemapping::Tonemapping,
     image::Image,
-    mesh::primitives::{CylinderAnchor, CylinderMeshBuilder},
+    mesh::{
+        Indices, PrimitiveTopology,
+        primitives::{CylinderAnchor, CylinderMeshBuilder},
+    },
     pbr::{PreparedMaterial, RenderMaterialInstances},
     prelude::*,
     render::{
@@ -90,12 +93,23 @@ pub struct EllipsoidVisual {
     pub radii: DVec3,
     pub color: [f32; 3],
 }
+/// A mesh that [`Renderer::add_mesh`] installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeshId(usize);
+#[derive(Debug, Clone)]
+pub struct MeshVisual {
+    pub id: u64,
+    pub pose: WorldPose,
+    pub mesh: MeshId,
+    pub color: [f32; 3],
+}
 #[derive(Debug, Clone)]
 pub enum PrimitiveVisual {
     Box(BoxVisual),
     Cylinder(CylinderVisual),
     Sphere(SphereVisual),
     Ellipsoid(EllipsoidVisual),
+    Mesh(MeshVisual),
 }
 #[derive(Debug, Clone)]
 pub struct PrimitiveSnapshot {
@@ -109,6 +123,7 @@ enum MeshKind {
     Box,
     Cylinder,
     Sphere,
+    Loaded(MeshId),
 }
 
 /// One explicit directional light, independent of SDF's relative intensity scale.
@@ -212,6 +227,8 @@ pub enum RenderError {
     InvalidIds,
     #[error("box dimensions and RGB values must be finite and in range")]
     InvalidVisual,
+    #[error("mesh is unknown, empty, not finite or has an index out of range")]
+    InvalidMesh,
     #[error("directional light ID, direction, linear RGB or illuminance is invalid")]
     InvalidLight,
     #[error("a readback is already in flight")]
@@ -324,6 +341,7 @@ pub struct Renderer {
     mesh: Handle<Mesh>,
     cylinder_mesh: Option<Handle<Mesh>>,
     sphere_mesh: Option<Handle<Mesh>>,
+    loaded_meshes: Vec<Handle<Mesh>>,
     visuals: BTreeMap<u64, VisualEntity>,
     light: Option<(u64, Entity)>,
     stamp: Option<(u64, Duration)>,
@@ -430,6 +448,7 @@ impl Renderer {
             mesh,
             cylinder_mesh: None,
             sphere_mesh: None,
+            loaded_meshes: Vec::new(),
             visuals: BTreeMap::new(),
             light: None,
             stamp: None,
@@ -444,6 +463,45 @@ impl Renderer {
             in_flight: None,
             snapshot_dirty: false,
         })
+    }
+
+    /// Installs triangles in Gazebo axes for any number of [`MeshVisual`]s. A mesh
+    /// lives as long as this renderer.
+    pub fn add_mesh(
+        &mut self,
+        vertices: &[[f64; 3]],
+        triangles: &[[u32; 3]],
+    ) -> Result<MeshId, RenderError> {
+        self.check_device()?;
+        let positions: Vec<_> = vertices
+            .iter()
+            .map(|&[x, y, z]| [x as f32, z as f32, -y as f32])
+            .collect();
+        let indices: Vec<_> = triangles.concat();
+        if indices.is_empty()
+            || !positions
+                .as_flattened()
+                .iter()
+                .all(|value| value.is_finite())
+            || indices
+                .iter()
+                .any(|&index| index as usize >= positions.len())
+        {
+            return Err(RenderError::InvalidMesh);
+        }
+        let mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_indices(Indices::U32(indices));
+        let mesh = self
+            .app
+            .world_mut()
+            .resource_mut::<Assets<Mesh>>()
+            .add(mesh);
+        self.loaded_meshes.push(mesh);
+        Ok(MeshId(self.loaded_meshes.len() - 1))
     }
 
     /// The validated target dimensions currently installed in this renderer.
@@ -587,6 +645,18 @@ impl Renderer {
                         MeshKind::Sphere,
                     )
                 }
+                PrimitiveVisual::Mesh(visual) => {
+                    if visual.mesh.0 >= self.loaded_meshes.len() {
+                        return Err(RenderError::InvalidMesh);
+                    }
+                    (
+                        visual.id,
+                        visual.pose,
+                        DVec3::ONE,
+                        visual.color,
+                        MeshKind::Loaded(visual.mesh),
+                    )
+                }
             };
             if id == 0 || !ids.insert(id) {
                 return Err(RenderError::InvalidIds);
@@ -718,6 +788,7 @@ impl Renderer {
                     .as_ref()
                     .expect("validated sphere mesh")
                     .clone(),
+                MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].clone(),
             };
             let color = Color::srgb(color[0], color[1], color[2]);
             if let Some(existing) = self.visuals.get_mut(&id) {

@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+gz-assets = { path = "../gz-assets" }
 gz-renderer = { path = "../gz-renderer", features = ["gpu"] }
 gz-render-frame = { path = "../gz-render-frame" }
 gz-render-protocol = { path = "../gz-render-protocol" }

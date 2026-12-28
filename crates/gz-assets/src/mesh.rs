@@ -71,7 +71,8 @@ fn relative(value: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         })
 }
-fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
+/// The file of a whole local glTF, STL or OBJ mesh with a positive scale. Does not read it.
+pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     if mesh.optimization != sdformat::MeshOptimization::None || mesh.convex_decomposition.is_some()
     {
         return Err(invalid(
@@ -124,13 +125,17 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
 /// All formats apply the positive finite SDF scale once before the rigid pose.
 /// No texture/image loading, network request, Bevy resource or worker is created.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
-    let path = local_path(mesh)?;
+    load_file(&local_path(mesh)?, mesh.scale)
+}
+
+/// [`load`] for a path from [`local_path`].
+pub fn load_file(path: &Path, scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
     let root = path
         .parent()
         .ok_or_else(|| invalid("mesh needs a parent directory"))?
         .canonicalize()
-        .map_err(|e| io_error(&path, e))?;
-    let canonical = path.canonicalize().map_err(|e| io_error(&path, e))?;
+        .map_err(|e| io_error(path, e))?;
+    let canonical = path.canonicalize().map_err(|e| io_error(path, e))?;
     if !canonical.starts_with(&root) {
         return Err(invalid(
             "mesh document symlink escapes its resource directory",
@@ -138,10 +143,10 @@ pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
     }
     let bytes = read(&canonical)?;
     if path.extension().and_then(|v| v.to_str()) == Some("stl") {
-        return stl::scaled(&bytes, mesh.scale);
+        return stl::scaled(&bytes, scale);
     }
     if path.extension().and_then(|v| v.to_str()) == Some("obj") {
-        return obj::scaled(&bytes, mesh.scale);
+        return obj::scaled(&bytes, scale);
     }
     let gltf =
         gltf::Gltf::from_slice(&bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
@@ -213,8 +218,8 @@ pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
         .default_scene()
         .or_else(|| gltf.scenes().next())
         .ok_or_else(|| invalid("mesh document has no scene"))?;
-    let basis = DMat4::from_scale(DVec3::from(mesh.scale))
-        * DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2);
+    let basis =
+        DMat4::from_scale(DVec3::from(scale)) * DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2);
     let mut decoder = Decoder {
         buffers: &buffers,
         basis,

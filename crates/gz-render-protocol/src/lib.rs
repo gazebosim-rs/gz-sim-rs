@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
 pub const PROTOCOL_VERSION: u16 = 10;
-const MAX_MESSAGE: usize = 131_072;
+const MAX_MESSAGE: usize = 1 << 20;
+/// Linux allows no longer path.
+const MAX_PATH: usize = 4096;
 const MAX_VISUALS: usize = 128;
 const PIXELS: usize = 64 * 64 * 4;
 
@@ -21,10 +23,24 @@ pub struct Visual {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Geometry {
-    Box { size: [f64; 3] },
-    Cylinder { radius: f64, length: f64 },
-    Sphere { radius: f64 },
-    Ellipsoid { radii: [f64; 3] },
+    Box {
+        size: [f64; 3],
+    },
+    Cylinder {
+        radius: f64,
+        length: f64,
+    },
+    Sphere {
+        radius: f64,
+    },
+    Ellipsoid {
+        radii: [f64; 3],
+    },
+    /// A glTF, STL or OBJ file, which the renderer reads once.
+    Mesh {
+        path: String,
+        scale: [f64; 3],
+    },
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -257,6 +273,9 @@ fn valid_shape_snapshot(
                     }
                     Geometry::Sphere { radius } => radius.is_finite(),
                     Geometry::Ellipsoid { radii } => radii.iter().all(|x| x.is_finite()),
+                    Geometry::Mesh { path, scale } => {
+                        path.len() <= MAX_PATH && scale.iter().all(|x| x.is_finite())
+                    }
                 }
         })
 }
