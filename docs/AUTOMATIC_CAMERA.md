@@ -46,7 +46,8 @@ Cameras render box, cylinder, sphere, ellipsoid and mesh visuals. A mesh is a lo
 STL or OBJ file of at most 16 MiB, with 131,072 vertices and 262,144 triangles, or
 eight times as many in a glTF, and has the diffuse color of the
 visual's `<material>`, which a visual must have; colors, materials and textures of the
-file are not used. Submeshes are refused. The renderer of each camera reads a file when it
+file are not used. A triangle shows only from its front, as a closed shape needs. Submeshes
+are refused. The renderer of each camera reads a file when it
 first sees it, and later changes of the file do not show. A file that cannot be read ends
 the run with its name.
 

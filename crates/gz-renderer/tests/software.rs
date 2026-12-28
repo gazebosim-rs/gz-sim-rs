@@ -1969,3 +1969,50 @@ fn surfaces_before_the_near_plane_read_minus_infinity_and_those_behind_the_camer
         assert!((at(row, 10).0 - 3.0).abs() < 1e-4, "{:?}", at(row, 10));
     }
 }
+
+#[test]
+fn meshes_that_cannot_be_drawn_are_refused() {
+    use gz_renderer::{MeshVisual, PrimitiveSnapshot, PrimitiveVisual};
+    let mut renderer = Renderer::new().unwrap();
+    let corners = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    for (vertices, triangles) in [
+        (&corners[..], &[][..]),
+        (&corners[..], &[[0, 1, 3]][..]),
+        (
+            &[[0.0; 3], [1e39, 0.0, 0.0], [0.0, 1.0, 0.0]][..],
+            &[[0, 1, 2]][..],
+        ),
+    ] {
+        assert!(matches!(
+            renderer.add_mesh(vertices, triangles),
+            Err(RenderError::InvalidMesh)
+        ));
+    }
+    let mut other = Renderer::new().unwrap();
+    let mesh = other.add_mesh(&corners, &[[0, 1, 2]]).unwrap();
+    let pose = WorldPose {
+        translation: DVec3::ZERO,
+        rotation: DQuat::IDENTITY,
+    };
+    let snapshot = PrimitiveSnapshot {
+        epoch: 1,
+        time: Duration::ZERO,
+        origin: DVec3::ZERO,
+        visuals: vec![PrimitiveVisual::Mesh(MeshVisual {
+            id: 1,
+            pose,
+            mesh,
+            color: [1.0; 3],
+        })],
+    };
+    let calibration =
+        gz_render_frame::camera::Calibration::from_horizontal_fov(64, 64, 1.0, 1.0, 10.0).unwrap();
+    // This renderer has no mesh.
+    assert!(matches!(
+        renderer.set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, pose),
+        Err(RenderError::InvalidMesh)
+    ));
+    other
+        .set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, pose)
+        .unwrap();
+}
