@@ -144,8 +144,8 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
 /// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up. Collada
 /// preserves instances too and, as in Gazebo, its up axis.
 /// All formats apply the positive finite SDF scale once before the rigid pose.
-/// Materials of a Collada file or OBJ, attributes of an STL, and triangles of these that have two
-/// equal corners on an edge of another, are left out.
+/// Materials of a Collada file or OBJ, attributes of an STL, and triangles of these without area
+/// that lie on edges of others, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
     load_file(&local_path(mesh)?, mesh.scale, Detail::Shape)
@@ -181,8 +181,8 @@ fn is_collada(path: &Path) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Detail {
     All,
-    /// Materials and attributes are left out, and so are the triangles with two equal
-    /// corners that [`stl::on_surface`] admits, as exporters round thin ones.
+    /// Materials and attributes are left out, and so are the triangles without area that
+    /// [`stl::on_surface`] admits, as exporters round thin ones.
     Shape,
     /// Materials, attributes and triangles without area are left out.
     Visible,
@@ -199,13 +199,12 @@ impl Detail {
     }
 
     fn leaves_out(self, points: [[f32; 3]; 3], on_surface: &mut Vec<[[f32; 3]; 3]>) -> bool {
-        let [a, b, c] = points;
-        let equal = a == b || b == c || c == a;
-        if equal && self == Self::Shape {
+        let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
+        let flat = (b - a).cross(c - a) == DVec3::ZERO;
+        if flat && self == Self::Shape {
             on_surface.push(points);
         }
-        let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
-        equal && self != Self::All || self == Self::Visible && (b - a).cross(c - a) == DVec3::ZERO
+        flat && self != Self::All
     }
 }
 

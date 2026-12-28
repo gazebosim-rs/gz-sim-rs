@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use gz_assets::mesh::{Material, MeshError, load, load_painted, load_visible};
+use gz_assets::mesh::{Material, MeshError, Painted, load, load_painted, load_visible};
 use sdformat::{Mesh, MeshOptimization, Source};
 use std::{fs, path::Path};
 
@@ -152,6 +152,41 @@ fn an_image_shows_each_material_of_the_scene() {
     );
 }
 
+/// Two nodes with one geometry give it different materials.
+#[test]
+fn each_instance_has_its_own_materials() {
+    let node = NODE.replace("SHIFT", "");
+    let other = NODE
+        .replace("SHIFT", "<translate>0 0 5000</translate>")
+        .replace("'n'", "'o'")
+        .replace("#m", "#m2");
+    let text = document("phong", &(node + &other))
+        .replace(
+            "</library_effects>",
+            "<effect id='e2'><profile_COMMON><technique sid='common'><lambert><diffuse><color>1 0 0 1</color>\
+             </diffuse></lambert></technique></profile_COMMON></effect></library_effects>",
+        )
+        .replace(
+            "</library_materials>",
+            "<material id='m2'><instance_effect url='#e2'/></material></library_materials>",
+        );
+    let parts = load_painted(&File::new(&text).path()).expect("parts");
+    let seen: Vec<_> = parts
+        .iter()
+        .map(|Painted { material, mesh, .. }| {
+            let mut heights: Vec<_> = mesh.vertices.iter().map(|[_, _, z]| z.round()).collect();
+            heights.dedup();
+            (material.diffuse, mesh.triangles.len(), heights)
+        })
+        .collect();
+    let expected = [
+        ([1.; 3], 2, vec![1., 6.]),
+        ([0.2, 0.4, 0.6], 2, vec![0.]),
+        ([1., 0., 0.], 2, vec![5.]),
+    ];
+    assert_eq!(seen, expected);
+}
+
 #[test]
 fn what_an_image_cannot_show_is_refused_but_collides() {
     let refuse = |text: &str, from: &str, to: &str, why: &str| {
@@ -168,6 +203,8 @@ fn what_an_image_cannot_show_is_refused_but_collides() {
         "<transparent opaque='A_ONE'><color>1 1 1 0.5</color></transparent></phong>",
         "transparency",
     );
+    let cutout =
+        "<transparent opaque='A_ONE'><texture texture='i' texcoord='UV'/></transparent></phong>";
     let library = "<library_images><image id='i'><init_from>steel.png</init_from></image></library_images><library_effects>";
     let text = scene("").replace("<library_effects>", library);
     refuse(
@@ -176,6 +213,8 @@ fn what_an_image_cannot_show_is_refused_but_collides() {
         "<texture texture='i' texcoord='UV'/>",
         "no coordinates",
     );
+    refuse(&text, "</phong>", cutout, "transparency");
+    refuse(&text, "0.2 0.4 0.6 1", "nan 0.4 0.6 1", "not finite");
 }
 
 /// It shows alone, without the diffuse color, and up in the file is up in the image.

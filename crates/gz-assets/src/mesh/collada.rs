@@ -150,6 +150,10 @@ fn material(source: &gz_collada::Material) -> Result<Material, MeshError> {
         gz_collada::Shading::Lambert => [0.0; 4],
         gz_collada::Shading::Constant => return refuse("constant shading is unsupported"),
     };
+    let colors = [source.diffuse, source.specular, source.emission];
+    if !colors.as_flattened().iter().all(|value| value.is_finite()) {
+        return refuse("a color is not finite");
+    }
     let color = |[r, g, b, _]: [f32; 4]| [r, g, b].map(|value| value.clamp(0.0, 1.0));
     Ok(Material {
         // As in Gazebo, the texture has it alone.

@@ -57,14 +57,20 @@ skinned meshes is refused.
 A visual must have a `<material>`, whose diffuse color the mesh has. Only an OBJ or
 Collada mesh may go without: as in Gazebo, it then has the materials of its file. An OBJ
 has them in the `.mtl` files that it names, which must be in or below its directory.
-Diffuse, specular and emissive colors show, and the roughness (`Pr`) of an OBJ.
-Textures, transparency, metal (`Pm`), constant shading and faces of an OBJ without a
-material are refused. Faces of a Collada file without one glow white, as in Gazebo. A
-file may have 4,096 materials, and each that a face has counts as a visual. Colors,
-materials and textures of other files are not used.
+Diffuse, specular and emissive colors show, the roughness (`Pr`) of an OBJ, and a
+diffuse texture. Other textures, transparency, metal (`Pm`), constant shading and faces
+of an OBJ without a material are refused. Faces of a Collada file without one glow
+white, as in Gazebo. A file may have 4,096 materials, and each that a face has counts as
+a visual. Colors, materials and textures of other files are not used.
 
-The web viewer refuses a mesh visual that has a `<material>`, and an OBJ that names
-materials, so a world with either kind cannot have both a camera and the viewer.
+A texture is a PNG or JPEG of at most 16 MiB and 8,192 pixels a side, and those of a
+file may have 64 Mi pixels together. Its file must be in the directory above that of the
+mesh or below that; one not found from the mesh is sought in `../materials/textures`. It
+repeats beyond its edges, and its alpha does not show. It multiplies the diffuse color
+of an OBJ and replaces that of a Collada file.
+
+The web viewer refuses a mesh visual that has a `<material>`, an OBJ that names materials,
+and every `.dae`, so a world with any of these cannot have both a camera and the viewer.
 
 The renderer of each camera reads a file when it first sees it, and again when it starts
 again, as after a reset. A file that cannot be read ends the run with its name.
