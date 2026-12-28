@@ -11,6 +11,7 @@ use gz_sim_proto::{
 };
 use std::{
     collections::BTreeMap,
+    num::NonZeroUsize,
     sync::mpsc::{Receiver, channel},
     thread::sleep,
     time::{Duration, Instant},
@@ -56,6 +57,7 @@ fn route(relay: Relay, gz_key: &str, ros_topic: &str, ros_domain: u32) -> Route 
         gz_key: gz_key.into(),
         ros_topic: ros_topic.into(),
         ros_domain,
+        depth: NonZeroUsize::new(10).unwrap(),
     }
 }
 
@@ -548,7 +550,10 @@ fn nodes_and_topics_are_announced_per_domain_until_the_bridge_is_dropped() {
     let routes = [
         route(Relay::LaserScan, "@/gz@/one", "/robot/scan", 1),
         route(Relay::CmdVel, "@/gz@/two", "/cmd_vel", 1),
-        route(Relay::LaserScan, "@/gz@/three", "/robot/scan", 2),
+        Route {
+            depth: NonZeroUsize::MIN,
+            ..route(Relay::LaserScan, "@/gz@/three", "/robot/scan", 2)
+        },
     ];
     // The second, with the same names, must not be taken for the first.
     let bridges = [(); 2].map(|()| Bridge::new(&session, &session, "bridge", &routes).unwrap());
@@ -580,7 +585,7 @@ fn nodes_and_topics_are_announced_per_domain_until_the_bridge_is_dropped() {
         ),
         (
             &two,
-            format!("@ros2_lv/2/{zid}/MP/%/%/bridge/%robot%scan/{scan}/{qos}"),
+            format!("@ros2_lv/2/{zid}/MP/%/%/bridge/%robot%scan/{scan}/::,1:,:,:,,"),
         ),
     ];
     assert_eq!(ids.len(), 5, "{ids:?}");
