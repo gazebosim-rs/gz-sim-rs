@@ -543,8 +543,12 @@ fn an_obj_has_the_texture_of_its_material() {
     fs::write(deep.join("shape.obj"), obj).expect("OBJ");
     let error = load_painted(&deep.join("shape.obj")).expect_err("no model");
     assert!(error.0.contains("outside its model"), "{error}");
-    fs::write(model.path().join("model.config"), "").expect("model");
-    load_painted(&deep.join("shape.obj")).expect("in the model");
+    for file in ["model.config", "package.xml"] {
+        let file = model.path().join(file);
+        fs::write(&file, "").expect("model");
+        load_painted(&deep.join("shape.obj")).expect("in the model");
+        fs::remove_file(file).expect("model");
+    }
 
     let outside = tempfile::NamedTempFile::new().expect("file");
     let outside = format!("map_Kd {}", outside.path().display());
