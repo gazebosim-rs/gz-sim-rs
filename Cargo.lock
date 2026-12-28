@@ -2526,6 +2526,7 @@ dependencies = [
  "base64",
  "glam 0.33.12",
  "gltf",
+ "gz-collada",
  "gz-fuel-tools",
  "sdformat",
  "serde_json",
@@ -2555,6 +2556,14 @@ dependencies = [
  "thiserror 2.0.18",
  "uuid",
  "zenoh",
+]
+
+[[package]]
+name = "gz-collada"
+version = "0.1.0"
+source = "git+https://github.com/gazebosim-rs/gzweb-rs?rev=c40418cd85e21db2bd0271919c90eda0c1184ece#c40418cd85e21db2bd0271919c90eda0c1184ece"
+dependencies = [
+ "roxmltree",
 ]
 
 [[package]]

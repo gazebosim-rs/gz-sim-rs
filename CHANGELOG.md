@@ -27,6 +27,8 @@ Added:
   mean and deviation, which adds nothing. Robot descriptions often have both.
 - Cameras show an OBJ mesh visual without a `<material>` in the materials of its file, as
   Gazebo does. It used to end the run.
+- Collada (`.dae`) meshes load for collisions and in cameras, there also in the materials of
+  their files.
 
 Changed:
 

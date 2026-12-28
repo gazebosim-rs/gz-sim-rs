@@ -67,63 +67,100 @@ fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> 
     let mut cursor = Cursor::new(input);
     let reader = stl_io::create_stl_reader(&mut cursor)
         .map_err(|error| invalid(format!("invalid STL: {error}")))?;
-    let mut indexed = BTreeMap::new();
-    let mut left_out = Vec::new();
-    let mut mesh = TriangleMesh {
-        vertices: Vec::new(),
-        triangles: Vec::new(),
-    };
+    let mut surface = Surface::new("STL", detail, (MAX_VERTICES, MAX_TRIANGLES));
     for face in reader {
-        if mesh.triangles.len() == MAX_TRIANGLES {
-            return Err(invalid("STL exceeds 262144 triangles"));
-        }
         let face = face.map_err(|error| invalid(format!("invalid STL: {error}")))?;
         if face.normal.0.iter().any(|v| !v.is_finite()) {
             return Err(invalid("STL normal must be finite"));
         }
-        if face
-            .vertices
-            .iter()
-            .flat_map(|v| v.0)
-            .any(|v| !v.is_finite())
-        {
-            return Err(invalid("STL vertex must be finite"));
-        }
         let points = face
             .vertices
             .map(|point| point.0.map(|v| if v == 0.0 { 0.0 } else { v }));
-        if detail.leaves_out(points, &mut left_out) {
-            continue;
+        surface.add(points)?;
+    }
+    surface.finish()
+}
+
+/// Triangles of a file, whose equal corners share a vertex.
+pub(super) struct Surface {
+    kind: &'static str,
+    detail: Detail,
+    /// The most vertices and triangles.
+    limits: (usize, usize),
+    indexed: BTreeMap<[u32; 3], u32>,
+    left_out: Vec<[[f32; 3]; 3]>,
+    mesh: TriangleMesh,
+}
+
+impl Surface {
+    pub(super) fn new(kind: &'static str, detail: Detail, limits: (usize, usize)) -> Self {
+        Self {
+            kind,
+            detail,
+            limits,
+            indexed: BTreeMap::new(),
+            left_out: Vec::new(),
+            mesh: TriangleMesh {
+                vertices: Vec::new(),
+                triangles: Vec::new(),
+            },
         }
-        let mut indices = [0; 3];
-        for (index, point) in indices.iter_mut().zip(points) {
-            let key = point.map(f32::to_bits);
-            *index = if let Some(&id) = indexed.get(&key) {
-                id
-            } else {
-                if mesh.vertices.len() == MAX_VERTICES {
-                    return Err(invalid("STL exceeds 131072 unique vertices"));
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.mesh.triangles.is_empty()
+    }
+
+    /// Whether it was kept, by the detail. Zeros must be positive.
+    pub(super) fn add(&mut self, points: [[f32; 3]; 3]) -> Result<bool, MeshError> {
+        let (kind, (max_vertices, max_triangles)) = (self.kind, self.limits);
+        if points.as_flattened().iter().any(|value| !value.is_finite()) {
+            return Err(invalid(format!("{kind} position must be finite")));
+        }
+        if self.mesh.triangles.len() == max_triangles {
+            return Err(invalid(format!("{kind} exceeds {max_triangles} triangles")));
+        }
+        if self.detail.leaves_out(points, &mut self.left_out) {
+            return Ok(false);
+        }
+        let mut face = [0; 3];
+        for (index, point) in face.iter_mut().zip(points) {
+            let next = self.mesh.vertices.len();
+            *index = *self
+                .indexed
+                .entry(point.map(f32::to_bits))
+                .or_insert(next as u32);
+            if *index as usize == next {
+                if next == max_vertices {
+                    return Err(invalid(format!(
+                        "{kind} exceeds {max_vertices} unique vertices"
+                    )));
                 }
-                let id = u32::try_from(mesh.vertices.len())
-                    .map_err(|_| invalid("STL vertex index overflow"))?;
-                indexed.insert(key, id);
-                mesh.vertices.push(point.map(f64::from));
-                id
-            };
+                self.mesh.vertices.push(point.map(f64::from));
+            }
         }
-        normal(&mesh.vertices, indices, "STL")?;
-        mesh.triangles.push(indices);
+        normal(&self.mesh.vertices, face, kind)?;
+        self.mesh.triangles.push(face);
+        Ok(true)
     }
-    if mesh.triangles.is_empty() {
-        return Err(invalid("STL has no triangles"));
+
+    pub(super) fn finish(self) -> Result<TriangleMesh, MeshError> {
+        if self.is_empty() {
+            return Err(invalid(format!("{} has no triangles", self.kind)));
+        }
+        on_surface(
+            &self.left_out,
+            &self.indexed,
+            &self.mesh.triangles,
+            self.kind,
+        )?;
+        Ok(self.mesh)
     }
-    on_surface(&left_out, &indexed, &mesh.triangles, "STL")?;
-    Ok(mesh)
 }
 
 /// What is left of triangles that are left out must be an edge or a corner of others, else a
 /// thin part or one far from the origin could vanish.
-pub(super) fn on_surface(
+fn on_surface(
     left_out: &[[[f32; 3]; 3]],
     indexed: &BTreeMap<[u32; 3], u32>,
     triangles: &[[u32; 3]],
