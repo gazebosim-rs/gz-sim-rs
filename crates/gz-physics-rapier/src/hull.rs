@@ -22,8 +22,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 const TOLERANCE: f64 = 1e-4;
 /// Attempts at a hull, each without the flaws of the one before.
 const MAX_PASSES: u64 = 32;
-/// Points times faces, which checking hulls visits: about a second.
+/// Points times faces, which checking a hull visits: about a second.
 const MAX_CHECKS: usize = 1 << 30;
+/// The same over all attempts.
+const MAX_TOTAL_CHECKS: usize = 4 * MAX_CHECKS;
 
 /// Build the convex hull of points in meters, which may repeat or lie inside it.
 pub(super) fn collider(points: &[[f64; 3]]) -> Result<ColliderBuilder, PhysicsError> {
@@ -48,9 +50,13 @@ pub(super) fn collider(points: &[[f64; 3]]) -> Result<ColliderBuilder, PhysicsEr
         corners = chosen.iter().map(|&corner| corners[corner]).collect();
         let shape = corners.iter().map(|&corner| points[corner]).collect();
         let hull = ConvexPolyhedron::from_convex_mesh(shape, &triangles).ok_or_else(inexact)?;
-        checks = checks.saturating_add(points.len().saturating_mul(hull.faces().len()));
-        if checks > MAX_CHECKS {
+        let pass = points.len().saturating_mul(hull.faces().len());
+        if pass > MAX_CHECKS {
             return Err(invalid("mesh is too detailed for a convex hull"));
+        }
+        checks = checks.saturating_add(pass);
+        if checks > MAX_TOTAL_CHECKS {
+            break;
         }
         let (spare, mut missing) = flaws(&hull, &points);
         if spare.is_empty() && missing.is_empty() {
@@ -157,7 +163,7 @@ fn joggled_hull(points: &[Vector], mut seed: u64) -> Option<(Vec<usize>, Vec<[u3
 }
 
 /// The corners of a hull of unit spread where three faces meet, whose normals differ by more
-/// than the rounding of a file. Points along an edge or in a face add slivers of triangles,
+/// than the joggle and the solver leave. Points along an edge or in a face add slivers of triangles,
 /// whose normals point anywhere.
 fn sharp(points: &[Vector], corners: &[usize], faces: &[[u32; 3]]) -> Vec<usize> {
     let mut normals = vec![Vec::new(); corners.len()];
@@ -179,7 +185,7 @@ fn sharp(points: &[Vector], corners: &[usize], faces: &[[u32; 3]]) -> Vec<usize>
             .max_by(|a, b| sine(first, a).total_cmp(&sine(first, b)))?;
         let edge = first.cross(*second);
         let mut normals = normals.iter();
-        Some(normals.any(|normal| edge.dot(*normal).abs() > 1e-6))
+        Some(normals.any(|normal| edge.dot(*normal).abs() > 1e-8))
     };
     let corners = corners.iter().zip(&normals);
     corners
