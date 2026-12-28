@@ -1644,7 +1644,8 @@ impl Server {
 
     /// Construct after an external application has prepared the output of every
     /// loaded camera, RGB, depth or RGBD. IDs form a set; the caller owns the outputs
-    /// and must preserve their lifetime outside tick.
+    /// and must preserve their lifetime outside tick. It refuses created models that they
+    /// cannot show with [`Self::add_create_check`].
     pub fn with_external_cameras(
         simulation: Simulation,
         world_name: &str,
@@ -2099,17 +2100,21 @@ impl Server {
         Ok(self.simulation.validate_steps(0)?)
     }
 
-    /// Clone one startup-prepared standalone model between completed frames, unless a check of
-    /// [`Self::add_create_check`] finds an error.
+    /// Clone one startup-prepared standalone model between completed frames.
     /// This never exposes general mutable Simulation access or adds IO streams.
+    /// It runs no check of [`Self::add_create_check`]: in a world with cameras, the caller must
+    /// keep to the number of visuals that these can show.
     pub fn spawn_model_template(
         &mut self,
         template: &gz_sim_scene::ModelTemplate,
         pose: gz_sim_scene::WorldPose,
     ) -> Result<u64, Error> {
         self.admit_spawn()?;
-        let id = gz_sim_scene::spawn_model_template(&mut self.simulation, template, pose)?;
-        self.check_created(id)
+        Ok(gz_sim_scene::spawn_model_template(
+            &mut self.simulation,
+            template,
+            pose,
+        )?)
     }
 
     fn admit_spawn(&self) -> Result<(), Error> {

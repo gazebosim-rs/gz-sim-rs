@@ -362,7 +362,7 @@ impl CameraServer {
             pair_ids: None,
             pair_sensor_kinds: None,
             pair_kind: PairKind::Mixed,
-            server,
+            server: created::checked(server, camera_options.origin),
             prepared_epoch: epoch,
             shared_server_session: shared,
         })

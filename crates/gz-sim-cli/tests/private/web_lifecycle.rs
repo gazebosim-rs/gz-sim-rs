@@ -59,7 +59,7 @@ impl Fixture {
         ] {
             config.insert_json5(path, value).unwrap();
         }
-        let server = Server::with_zenoh_config(
+        let mut server = Server::with_zenoh_config(
             sim,
             "default",
             gz_sim_server::ServerOptions {
@@ -83,6 +83,8 @@ impl Fixture {
             enabled.then_some(&sdf),
         )
         .unwrap();
+        // As an application has it.
+        server.add_create_check(bridge.check("default"));
         Self {
             server,
             bridge,

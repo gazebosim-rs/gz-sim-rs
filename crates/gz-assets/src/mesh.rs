@@ -161,7 +161,12 @@ pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
 /// What an image of a mesh in one color shows, for a path from [`local_path`], unscaled. Unlike
 /// [`load`], it leaves out every triangle without area.
 pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
-    load_file(path, [1.0; 3], Detail::Visible)
+    let mesh = load_file(path, [1.0; 3], Detail::Visible)?;
+    let mut values = mesh.vertices.as_flattened().iter();
+    match values.all(|value| (*value as f32).is_finite()) {
+        true => Ok(mesh),
+        false => Err(invalid("a mesh must remain finite as f32 to show")),
+    }
 }
 
 /// What an image of a Collada or OBJ mesh in the materials of its file shows, for a path from
