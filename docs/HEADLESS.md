@@ -273,6 +273,12 @@ The CLI's local loader supports `--resource-path`, `--max-xml-bytes` and
 are supported as include resources. No filesystem or network wait is added to a
 simulation step. SDK install paths and online Fuel/download behavior remain open.
 
+## Fuel worlds
+
+`gz-sim-rs https://fuel.gazebosim.org/1.0/OWNER/worlds/NAME` runs a Fuel world: the
+first `.sdf` file, by name, in its cached directory. Without `--fuel-download`, a
+world that is not cached is an error. Other URLs are refused.
+
 ## Cache-only Fuel model includes
 
 The headless CLI supports cached HTTP(S) model includes through the independent
