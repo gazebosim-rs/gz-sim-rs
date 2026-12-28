@@ -23,6 +23,8 @@ Added:
   the program of its cameras from `gz_render_worker::run`.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- An RGBD camera may have a `<depth_camera><clip>`, and a camera Gaussian noise without
+  mean and deviation, which adds nothing. Robot descriptions often have both.
 
 Changed:
 

@@ -39,6 +39,8 @@ image.
 Depth is `+inf` where nothing is seen or beyond the far plane, and `-inf` where a surface
 is before the near plane, where the color is the background's. Like Gazebo's, the
 camera renders from 0.9 of the near distance: what is nearer still is not seen.
+The `<depth_camera><clip>` of an RGBD camera clips the depth image further, and the color
+image not at all. Other cameras ignore it, as upstream.
 
 ## Plane and mesh visuals
 
