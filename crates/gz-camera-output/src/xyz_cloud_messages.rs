@@ -145,7 +145,9 @@ pub fn xyz_rgb_cloud_packet_at_size(
     intrinsics: IntrinsicValues,
     [width, height]: [u32; 2],
 ) -> Result<PointCloudPacked, CameraMessageError> {
-    if rgba.len() != (width * height * 4) as usize {
+    if !gz_sensors::supports_image_size(width, height)
+        || rgba.len() != (width * height * 4) as usize
+    {
         return Err(CameraMessageError::InvalidFrame);
     }
     let mut packet = xyz_cloud_packet_at_size(

@@ -8,6 +8,10 @@ worker, drive and joint helpers, and `gz-sim-control`. Existing CPU and M70
 package generations keep their original inventories and behavior. This source
 document is not a package or performance qualification result.
 
+Images now take any supported size; see
+[image sizes](CAMERA_CALIBRATION.md#image-sizes). This page records the original
+64×64 work.
+
 The new route admits one co-located, equally calibrated 64×64 RGB/depth pair.
 The bundled scene uses 10Hz sensing and 1ms Rapier f64 simulation steps. Images
 and the optional colored cloud derive from the same completed capture. No

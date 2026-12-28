@@ -1325,11 +1325,11 @@ fn rgbd_peer(request: Request) -> (Client, Stamp) {
 }
 
 #[test]
-fn paired_submission_owns_a_distinct_mode_and_refuses_invalid_size_before_enqueue() {
+fn paired_submission_owns_a_distinct_mode_and_refuses_an_invalid_camera_before_enqueue() {
     let (client, rx) = client();
     let mut invalid = rgbd_snapshot(0);
     if let Request::CalibratedRgbdShapeSnapshot { camera, .. } = &mut invalid {
-        camera.width = 4097;
+        camera.skew = 0.5;
     }
     assert!(matches!(
         client.try_send(invalid),

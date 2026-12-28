@@ -160,8 +160,10 @@ pub(super) fn resolve_cloud(
         .world()
         .iter_entities()
         .find_map(|entity| entity.get::<CameraSensor>()?.0.camera())
-        .map_or(0, |camera| camera.image_width * camera.image_height);
-    let minimum = pixels as usize
+        .map_or(0, |camera| {
+            camera.image_width as usize * camera.image_height as usize
+        });
+    let minimum = pixels
         * match settings.format {
             CloudFormat::Xyz => 12,
             CloudFormat::XyzRgb => 15,
