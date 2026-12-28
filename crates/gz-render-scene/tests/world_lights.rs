@@ -166,34 +166,127 @@ fn a_camera_sees_the_lights_the_scene_and_the_materials_of_its_world() {
 }
 
 #[test]
-fn a_camera_refuses_lights_it_cannot_show() {
-    let shadows = "<cast_shadows>true</cast_shadows>";
+fn a_camera_refuses_lights_it_cannot_show_by_name() {
+    let refused = |elements: &str| match camera_lighting(elements) {
+        Err(SnapshotError::UnsupportedLight(name, reason)) => (name, reason),
+        other => panic!("{other:?}"),
+    };
+    let name = |name: &str| name.to_owned();
     for kind in ["point", "spot"] {
-        assert!(camera_lighting(&light(kind, "")).unwrap().is_some());
+        let cone = "<spot><inner_angle>0.3</inner_angle><outer_angle>0.8</outer_angle><falloff>1</falloff></spot>";
+        let cone = if kind == "spot" { cone } else { "" };
         assert_eq!(
-            camera_lighting(&light(kind, shadows)),
-            Err(SnapshotError::UnsupportedLighting)
+            refused(&light(
+                kind,
+                &format!("<cast_shadows>true</cast_shadows>{cone}")
+            )),
+            (name(kind), "only a directional light can cast shadows")
         );
     }
-    let lamps = |count| -> String {
-        (0..count)
-            .map(|index| {
-                light("point", "").replace("name='point'", &format!("name='lamp_{index}'"))
-            })
-            .collect()
+    let several = |kind: &str, count, elements: &str| -> String {
+        let named = |index| {
+            let from = format!("name='{kind}'");
+            light(kind, elements).replace(&from, &format!("name='lamp_{index}'"))
+        };
+        (0..count).map(named).collect()
     };
-    let lighting = camera_lighting(&lamps(16)).unwrap().unwrap();
+    let lighting = camera_lighting(&several("point", 16, "")).unwrap().unwrap();
     assert_eq!(lighting.lights.len(), 16);
     assert_eq!(
-        camera_lighting(&lamps(17)),
-        Err(SnapshotError::UnsupportedLighting)
+        refused(&several("point", 17, "")),
+        (name("lamp_16"), "the world has more than 16")
     );
+    let shadows = "<cast_shadows>true</cast_shadows>";
+    assert!(camera_lighting(&several("directional", 10, shadows)).is_ok());
+    assert_eq!(
+        refused(&several("directional", 11, shadows)),
+        (name("lamp_10"), "more than 10 cast shadows")
+    );
+    assert_eq!(
+        refused(&light("directional", "<intensity>-1</intensity>")),
+        (
+            name("directional"),
+            "its color or intensity is negative or not finite"
+        )
+    );
+}
 
-    let visual = "<model name='shapes'><static>true</static><link name='link'><collision name='shape'><geometry><box><size>1 1 1</size></box></geometry></collision><visual name='bright'><geometry><box><size>1 1 1</size></box></geometry><material><emissive>0 0.2 0 1</emissive></material></visual></link></model>";
-    assert!(matches!(
-        camera_lighting(visual),
-        Err(SnapshotError::UnsupportedMaterial(_))
-    ));
+#[test]
+fn lights_that_show_nothing_in_gazebo_are_left_out() {
+    let cone = |inner, outer| {
+        format!(
+            "<spot><inner_angle>{inner}</inner_angle><outer_angle>{outer}</outer_angle><falloff>1</falloff></spot>"
+        )
+    };
+    let range = "<attenuation><range>0</range><linear>0</linear><constant>1</constant><quadratic>0</quadratic></attenuation>";
+    for (kind, elements, shown) in [
+        ("spot", String::new(), 0),
+        ("spot", cone(0.8, 0.3), 0),
+        ("spot", cone(0.3, 3.2), 0),
+        ("spot", cone(0.3, 0.3), 1),
+        ("spot", cone(0.3, 3.1), 1),
+        ("spot", cone(0.3, 0.8) + range, 0),
+        ("point", range.to_owned(), 0),
+        ("point", String::new(), 1),
+    ] {
+        let lighting = camera_lighting(&light(kind, &elements)).unwrap().unwrap();
+        assert_eq!(lighting.lights.len(), shown, "{kind} {elements}");
+    }
+}
+
+/// A box of a static model, with `elements` in its visual and `material`.
+fn shape(elements: &str, material: &str) -> String {
+    format!(
+        "<model name='shapes'><static>true</static><link name='link'><collision name='shape'><geometry><box><size>1 1 1</size></box></geometry></collision><visual name='bright'>{elements}<geometry><box><size>1 1 1</size></box></geometry><material>{material}</material></visual></link></model>"
+    )
+}
+
+#[test]
+fn a_camera_refuses_materials_it_cannot_show() {
+    let sun = light("directional", "");
+    let emissive = shape("", "<emissive>0 0.2 0 1</emissive>");
+    assert!(camera_lighting(&(sun.clone() + &emissive)).is_ok());
+    for refused in [
+        emissive,
+        sun + &shape("", "<double_sided>true</double_sided>"),
+    ] {
+        assert!(matches!(
+            camera_lighting(&refused),
+            Err(SnapshotError::UnsupportedMaterial(_))
+        ));
+    }
+}
+
+#[test]
+fn a_visual_hidden_from_a_camera_still_casts_shadows() {
+    let seen = |sun: &str, elements: &str| {
+        let hidden = shape(
+            &format!("{elements}<visibility_flags>2</visibility_flags>"),
+            "",
+        );
+        let (mut sim, id) = camera_scene(&(light("directional", sun) + &hidden));
+        let entity = gz_sim_core::entity_by_id(sim.world(), id).unwrap();
+        let mut sensor = sim.world_mut().get_mut::<CameraSensor>(entity).unwrap();
+        let sdformat::SensorConfig::Camera(camera) =
+            &mut std::sync::Arc::make_mut(&mut sensor.0).config
+        else {
+            panic!("a camera")
+        };
+        camera.visibility_mask = 1;
+        match extract_camera(&sim, id, 1, [0.; 3]).unwrap() {
+            Request::CalibratedShapeSnapshot {
+                visuals, lighting, ..
+            } => (visuals.len(), lighting.unwrap().surfaces),
+            other => panic!("{other:?}"),
+        }
+    };
+    let casting = "<cast_shadows>true</cast_shadows>";
+    let (visuals, surfaces) = seen(casting, "");
+    assert_eq!(visuals, 1);
+    assert!(!surfaces[0].visible && surfaces[0].casts_shadows);
+    assert_eq!(seen("", ""), (0, Vec::new()));
+    let none = "<cast_shadows>false</cast_shadows>";
+    assert_eq!(seen(casting, none), (0, Vec::new()));
 }
 
 #[test]
