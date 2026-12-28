@@ -266,6 +266,11 @@ pub struct CollisionDensity(pub f64);
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WorldLight(pub Box<sdformat::Light>);
 
+/// The shape a collision declares, shared with the reset blueprint. Editing it
+/// does not reconfigure the installed backend.
+#[derive(Component, Debug, Clone)]
+pub struct CollisionGeometry(pub Arc<Geometry>);
+
 /// Parsed visual geometry, shared with the reset blueprint; not a collision shape.
 /// Editing this metadata does not reconfigure physics or load rendering assets.
 #[derive(Component, Debug, Clone)]
@@ -276,7 +281,7 @@ pub struct VisualGeometry(pub Arc<Geometry>);
 #[derive(Component, Debug, Clone)]
 pub struct CameraSensor(pub Arc<sdformat::Sensor>);
 
-/// Recognized bare world Sensors intent. Metadata alone installs no callbacks,
+/// Recognized bare Sensors intent, of the world or a model. Metadata alone installs no callbacks,
 /// rendering resources or workers; an explicit camera application consumes it.
 #[derive(Component, Clone, Copy, Debug)]
 #[component(immutable)]
@@ -834,6 +839,7 @@ fn load_world_with_automatic_owner(
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
+    world_systems::lift_sensors(&mut sdf.worlds[world_index]);
     let world = &sdf.worlds[world_index];
     if named_imu_streams {
         local_replay::validate(world)?;
@@ -1920,7 +1926,7 @@ fn build_model(
             .expect("loader assigned the link identity")
             .get();
         context.links.insert(name.clone(), link_id);
-        for (child_name, child_pose, kind, visual, density, part) in link
+        for (child_name, child_pose, kind, visual, density, collision) in link
             .collisions
             .iter()
             .enumerate()
@@ -1931,7 +1937,7 @@ fn build_model(
                     EntityKind::Collision,
                     None,
                     child.density,
-                    Some(part as u32),
+                    Some((part as u32, &child.geometry)),
                 )
             })
             .chain(link.visuals.iter().map(|child| {
@@ -1956,8 +1962,13 @@ fn build_model(
                 world,
             )?;
             sim.world_mut().entity_mut(entity).insert(AttachedPose);
+            if let Some((_, geometry)) = collision {
+                sim.world_mut()
+                    .entity_mut(entity)
+                    .insert(CollisionGeometry(Arc::new(geometry.clone())));
+            }
             if context.contact_compounds
-                && let Some(part) = part
+                && let Some((part, _)) = collision
             {
                 sim.world_mut()
                     .entity_mut(entity)
