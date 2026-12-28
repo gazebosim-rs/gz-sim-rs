@@ -3,6 +3,7 @@
 //! How `rmw_zenoh` names topics, announces nodes and labels messages. See
 //! docs/design.md in <https://github.com/ros2/rmw_zenoh>.
 use std::{
+    num::NonZeroUsize,
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -72,9 +73,6 @@ impl Type {
     }
 }
 
-/// Reliable and volatile, keeping the last ten: every other field is default.
-const QOS: &str = "::,10:,:,:,,";
-
 /// This process as one node of a ROS domain.
 pub(crate) struct Node {
     /// `<domain>/<session>/<node id>`
@@ -136,7 +134,7 @@ pub(crate) struct Endpoint<'a> {
 }
 
 impl Endpoint<'_> {
-    pub fn token(&self, publishes: bool) -> String {
+    pub fn token(&self, publishes: bool, depth: NonZeroUsize) -> String {
         let Self {
             node,
             id,
@@ -146,7 +144,8 @@ impl Endpoint<'_> {
         } = self;
         let kind = if publishes { "MP" } else { "MS" };
         let (prefix, name) = (&node.prefix, &node.name);
-        format!("{prefix}/{id}/{kind}/%/%/{name}/{topic}/{path}/{QOS}")
+        // Reliable and volatile, keeping the last `depth`: the rest is default.
+        format!("{prefix}/{id}/{kind}/%/%/{name}/{topic}/{path}/::,{depth}:,:,:,,")
     }
 }
 
