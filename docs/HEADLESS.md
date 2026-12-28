@@ -47,7 +47,9 @@ that with `Server::set_resources`; without it, only models that name no files ar
 created.
 
 The pose services put a model anywhere that `set_model_state` can: a model of one link
-at its origin, with a visual and without joints or sensors, that nothing carries.
+at its origin, with a visual and without joints, that nothing carries. The sensors of the
+link move with it. A set velocity is no acceleration to an IMU; an `OdometryPublisher`
+does take the jump for motion.
 
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source

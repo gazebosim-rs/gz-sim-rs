@@ -142,7 +142,10 @@ mod weld;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
 pub use weld::{WeldError, links_welded, release_weld, touching_links, weld_links};
-pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
+pub use world_edit::{
+    ModelState, WorldEditError, admit_model_removal, model_state, model_visual_pose,
+    set_model_state,
+};
 mod state_log;
 pub use state_log::{StateDifference, first_state_difference, state_hash, write_state};
 mod world_create;

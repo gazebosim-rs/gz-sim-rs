@@ -51,7 +51,16 @@ struct Binding {
 // link, and its collisions and visuals, at least one of each. Sensors, nested models and joint endpoints
 // are excluded even when an actuator is currently inactive. No callbacks are run.
 fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
-    let target = one_link(world, id)?;
+    with_editable_visual(world, one_link(world, id)?)
+}
+
+/// As [`binding`], of a link that may carry sensors: they move with it, but are
+/// neither copied nor removed.
+fn movable(world: &World, id: u64) -> Result<Binding, WorldEditError> {
+    with_editable_visual(world, one_link_with(world, id, true)?)
+}
+
+fn with_editable_visual(world: &World, target: Binding) -> Result<Binding, WorldEditError> {
     let local = world.get::<LocalPose>(target.link).expect("one link").0;
     let visuals = target
         .attached
@@ -81,6 +90,10 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
 
 /// As [`binding`], of a link that may be off the model's origin, with any visuals or none.
 fn one_link(world: &World, id: u64) -> Result<Binding, WorldEditError> {
+    one_link_with(world, id, false)
+}
+
+fn one_link_with(world: &World, id: u64, sensors: bool) -> Result<Binding, WorldEditError> {
     let unsupported = || WorldEditError::UnsupportedModel;
     let model = entity_by_id(world, id).ok_or_else(unsupported)?;
     let parent = world
@@ -116,6 +129,7 @@ fn one_link(world: &World, id: u64) -> Result<Binding, WorldEditError> {
         match world.get::<EntityKind>(entity) {
             Some(EntityKind::Collision) => collision = true,
             Some(EntityKind::Visual) if world.entity(entity).contains::<VisualGeometry>() => {}
+            Some(EntityKind::Sensor) if sensors => {}
             _ => return Err(unsupported()),
         }
         if world.get::<ChildOf>(entity).map(ChildOf::parent) != Some(link)
@@ -268,9 +282,15 @@ pub fn model_visual_pose(
     ))
 }
 
+/// Whether a model can be taken out of a running world: one that
+/// [`set_model_state`] admits, without sensors.
+pub fn admit_model_removal(sim: &Simulation, model_id: u64) -> Result<(), WorldEditError> {
+    binding(sim.world(), model_id).map(drop)
+}
+
 /// Reads fresh native state without stepping or refreshing collider caches.
 pub fn model_state(sim: &Simulation, model_id: u64) -> Result<ModelState, WorldEditError> {
-    let target = binding(sim.world(), model_id)?;
+    let target = movable(sim.world(), model_id)?;
     let backend = sim.world().resource::<PhysicsBackend>();
     let state = backend
         .state(target.body)
@@ -309,7 +329,8 @@ pub(super) fn representable(pose: WorldPose) -> bool {
 }
 
 /// Replaces one admitted model's state outside schedule execution. Every ordinary
-/// refusal precedes native/ECS mutation. Unrelated bodies, clock, IDs and initial
+/// refusal precedes native/ECS mutation. Sensors on the link move with it, and an
+/// IMU does not read the change of velocity as an acceleration. Unrelated bodies, clock, IDs and initial
 /// reset records are retained. This explicit world edit is not an actuator.
 pub fn set_model_state(
     sim: &mut Simulation,
@@ -324,7 +345,7 @@ pub(super) fn set_model_state_in(
     model_id: u64,
     state: ModelState,
 ) -> Result<ModelState, WorldEditError> {
-    let target = binding(world, model_id)?;
+    let target = movable(world, model_id)?;
     let pose = WorldPose {
         translation: state.translation,
         rotation: state.rotation,
@@ -394,6 +415,7 @@ pub(super) fn set_model_state_in(
         linear: state.linear_velocity,
         angular: state.angular_velocity,
     };
+    super::inputs::replace_imu_velocity(world, target.link, state.linear_velocity);
     for (entity, pose) in attached {
         *world
             .get_mut::<WorldPose>(entity)

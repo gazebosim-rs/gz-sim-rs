@@ -2216,7 +2216,7 @@ impl Server {
     /// sensor/controller endpoints can be introduced or retired through this API.
     pub fn remove_editable_model(&mut self, id: u64) -> Result<Vec<u64>, Error> {
         self.admit_world_edit()?;
-        gz_sim_scene::model_state(&self.simulation, id)?;
+        gz_sim_scene::admit_model_removal(&self.simulation, id)?;
         let removed = gz_sim_scene::remove_model(&mut self.simulation, id)?;
         if !self.ground_truth_odometries.is_empty() {
             self.retire_ground_truth_odometry();
