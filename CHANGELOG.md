@@ -134,6 +134,8 @@ Added:
 - Joints with heavy `<damping>` get more solver passes, up to 128, by their damping, step
   and inertia. Arms of them moved far too fast. Six joints with 100 N·m·s/rad on links of
   0.005 kg·m² take about five times as long to step as with 0.1.
+- The `Sensors` system may be declared on a model, as robots described in URDF do, and
+  on several. It serves the world, as upstream.
 
 Changed:
 
