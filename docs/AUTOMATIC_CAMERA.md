@@ -89,6 +89,10 @@ materials. Shadows need a Vulkan driver with depth clip control; a camera of a w
 them stops without it. Far from the camera they are coarse. A depth camera sees no lights,
 so it takes any.
 
+An application that embeds the simulator can ship its own renderer program: one whose
+`main` is `gz_render_worker::run()`, built from the same revision, with its absolute path
+in `CameraServerOptions::worker_path`.
+
 ## Preparation and ownership
 
 Construct from a loaded `Simulation`, `ServerOptions`, explicit world Zenoh

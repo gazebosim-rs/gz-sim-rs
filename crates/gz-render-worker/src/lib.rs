@@ -3,7 +3,8 @@
 //! The process that renders the images of one camera.
 //!
 //! `gz-render-worker` is this library's [`run`] as a program. An application that embeds
-//! the simulator can build its own from it, and name that in `CameraServerOptions`.
+//! the simulator can build its own from it, and name that in the `CameraServerOptions` of
+//! `gz-camera-output`. Build both from one revision.
 mod exit_deadline;
 
 use exit_deadline::ExitDeadline;
@@ -467,7 +468,8 @@ fn apply_update(
 }
 /// Renders for the simulator that started this process, as the whole of its `main`. The
 /// first argument is the simulator's process ID, and the protocol uses standard input and
-/// output, so the program must not write to its output. Ends with the simulator.
+/// output, so the program must not write to its output. Ends with the simulator, which
+/// kills a program that does not exit soon after this returns.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let parent: i32 = std::env::args()
         .nth(1)
