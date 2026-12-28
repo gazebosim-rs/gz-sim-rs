@@ -74,6 +74,10 @@ pub enum CameraOutputError {
     SessionClosed,
     #[error("camera topics must be distinct")]
     DuplicateTopics,
+    #[error(
+        "{0} would be published twice: give each camera its own <topic> and <camera_info_topic>"
+    )]
+    SharedTopic(String),
     #[error("camera publication key must be an exact native-qualified partition/topic")]
     InvalidPublicationKey,
     #[error("camera topic is already reserved in this writer scope")]
@@ -770,6 +774,13 @@ impl CameraOutput {
             .camera()
             .expect("bound supported camera");
         [camera.image_width, camera.image_height]
+    }
+
+    /// Ask the worker to exit without waiting for it; [`Self::retire`] waits.
+    pub(crate) fn begin_retire(&mut self) {
+        if let Some(client) = &mut self.client {
+            client.request_shutdown();
+        }
     }
 
     /// Retire the worker outside a latency-sensitive step. A hard kernel stall

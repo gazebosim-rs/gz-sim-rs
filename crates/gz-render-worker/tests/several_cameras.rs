@@ -224,8 +224,6 @@ fn two_cameras_cannot_share_a_topic() {
     let source = world(&CAMERAS).replace("/rig_2/image", "/rig_0/info");
     assert!(matches!(
         application(&source, &endpoint),
-        Err(CameraServerError::Camera(
-            CameraOutputError::DuplicateTopics
-        ))
+        Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
     ));
 }

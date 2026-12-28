@@ -473,7 +473,7 @@ fn partial_shared_pair_install_retires_first_publisher_without_closing_world_io(
     let mut simulation = load(&pair_xml());
     simulation.set_paused(true);
     let options = options();
-    let mut prepared = prepare_pair(&simulation, &options, &settings).unwrap();
+    let mut prepared = prepare_pair_kind(&simulation, &options, &settings, PairKind::Rgb).unwrap();
     let ids = [prepared[0].binding.id, prepared[1].binding.id];
     let first_key = prepared[0].config.image_key.clone();
     // Both owners passed complete application preflight. Corrupt only the
@@ -503,7 +503,13 @@ fn partial_shared_pair_install_retires_first_publisher_without_closing_world_io(
         "the successfully installed first owner's discovery must retire on later failure"
     );
 
-    let prepared = prepare_pair(server.simulation(), server.options(), &settings).unwrap();
+    let prepared = prepare_pair_kind(
+        server.simulation(),
+        server.options(),
+        &settings,
+        PairKind::Rgb,
+    )
+    .unwrap();
     let pair =
         install_pair_with_session(server.simulation(), prepared, shared.clone(), false).unwrap();
     assert_eq!(

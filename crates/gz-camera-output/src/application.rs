@@ -167,6 +167,10 @@ impl Drop for PairOutput {
 impl Drop for CameraPair {
     fn drop(&mut self) {
         // Drop/retire every output before the one family-owned Session closes.
+        // The workers exit together: one after another would take the sum of their times.
+        for owner in self.outputs.values_mut() {
+            owner.output.begin_retire();
+        }
         self.outputs.clear();
         if self.owns_session {
             let _ = self.session.close().wait();
@@ -200,7 +204,7 @@ pub struct CameraServer {
 impl CameraServer {
     /// Prepare the selected camera family on the world's existing Zenoh session.
     ///
-    /// This is the installed application's path for up to `MAX_CAMERAS`
+    /// This is the installed application's path for up to 16
     /// cameras of any kind.
     /// It validates the complete family before opening world IO, then shares
     /// that actual peer instead of guessing a dialable listener or opening an
@@ -350,7 +354,7 @@ impl CameraServer {
         camera_options: &CameraServerOptions,
     ) -> Result<Self, CameraServerError> {
         options.validate()?;
-        let prepared = prepare_pair(&simulation, &options, camera_options)?;
+        let prepared = prepare_pair_kind(&simulation, &options, camera_options, PairKind::Rgb)?;
         let ids = [prepared[0].binding.id, prepared[1].binding.id];
         let epoch = simulation.epoch();
         let pair = install_pair(&simulation, prepared, camera_options)?;
@@ -389,7 +393,7 @@ impl CameraServer {
         camera_options: &CameraServerOptions,
     ) -> Result<Self, CameraServerError> {
         options.validate()?;
-        let prepared = prepare_depth_pair(&simulation, &options, camera_options)?;
+        let prepared = prepare_pair_kind(&simulation, &options, camera_options, PairKind::Depth)?;
         let ids = [prepared[0].binding.id, prepared[1].binding.id];
         let epoch = simulation.epoch();
         let pair = install_pair(&simulation, prepared, camera_options)?;
@@ -428,7 +432,7 @@ impl CameraServer {
         camera_options: &CameraServerOptions,
     ) -> Result<Self, CameraServerError> {
         options.validate()?;
-        let prepared = prepare_mixed_pair(&simulation, &options, camera_options)?;
+        let prepared = prepare_pair_kind(&simulation, &options, camera_options, PairKind::Mixed)?;
         let ids = [prepared[0].binding.id, prepared[1].binding.id];
         let kinds = [prepared[0].kind, prepared[1].kind];
         let epoch = simulation.epoch();
@@ -468,7 +472,7 @@ impl CameraServer {
         camera_options: &CameraServerOptions,
     ) -> Result<Self, CameraServerError> {
         options.validate()?;
-        let prepared = prepare_mixed_pair(&simulation, &options, camera_options)?;
+        let prepared = prepare_pair_kind(&simulation, &options, camera_options, PairKind::Mixed)?;
         let ids = [prepared[0].binding.id, prepared[1].binding.id];
         let kinds = [prepared[0].kind, prepared[1].kind];
         let epoch = simulation.epoch();
@@ -538,10 +542,19 @@ impl CameraServer {
         let Some(pair) = self.pair.as_mut() else {
             return Ok(Vec::new());
         };
-        let mut rows = Vec::with_capacity(pair.outputs.len());
-        for (&sensor_id, owner) in &mut pair.outputs {
+        // Cameras that lost their subscribers retire together.
+        let mut pumps = Vec::with_capacity(pair.outputs.len());
+        for owner in pair.outputs.values_mut() {
+            let pumped = owner.output.pump(sim);
+            if matches!(pumped, Ok(Progress::RetireRequired)) {
+                owner.output.begin_retire();
+            }
+            pumps.push(pumped);
+        }
+        let mut rows = Vec::with_capacity(pumps.len());
+        for ((&sensor_id, owner), pumped) in pair.outputs.iter_mut().zip(pumps) {
             let result = (|| -> Result<CameraFrameProgress, CameraServerError> {
-                let pumped = owner.output.pump(sim)?;
+                let pumped = pumped?;
                 if pumped == Progress::RetireRequired {
                     owner.output.retire();
                 }
@@ -1206,30 +1219,6 @@ fn prepare_selected_camera(
     })
 }
 
-fn prepare_pair(
-    sim: &Simulation,
-    options: &ServerOptions,
-    settings: &CameraServerOptions,
-) -> Result<Vec<PreparedCamera>, CameraServerError> {
-    prepare_pair_kind(sim, options, settings, PairKind::Rgb)
-}
-
-fn prepare_depth_pair(
-    sim: &Simulation,
-    options: &ServerOptions,
-    settings: &CameraServerOptions,
-) -> Result<Vec<PreparedCamera>, CameraServerError> {
-    prepare_pair_kind(sim, options, settings, PairKind::Depth)
-}
-
-fn prepare_mixed_pair(
-    sim: &Simulation,
-    options: &ServerOptions,
-    settings: &CameraServerOptions,
-) -> Result<Vec<PreparedCamera>, CameraServerError> {
-    prepare_pair_kind(sim, options, settings, PairKind::Mixed)
-}
-
 fn prepare_pair_kind(
     sim: &Simulation,
     options: &ServerOptions,
@@ -1319,10 +1308,10 @@ fn prepare_pair_kind(
                 &message,
             )?;
         }
-        if !keys.insert(prepared.config.image_key.clone())
-            || !keys.insert(prepared.config.info_key.clone())
-        {
-            return Err(CameraOutputError::DuplicateTopics.into());
+        for key in [&prepared.config.image_key, &prepared.config.info_key] {
+            if !keys.insert(key.clone()) {
+                return Err(CameraOutputError::SharedTopic(key.clone()).into());
+            }
         }
         result.push(prepared);
     }

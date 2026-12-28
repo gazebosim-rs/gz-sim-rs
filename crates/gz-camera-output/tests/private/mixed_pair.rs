@@ -49,7 +49,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
     let source = mixed_xml();
     let settings = settings();
     let options = options();
-    let prepared = prepare_mixed_pair(&load(&source), &options, &settings).unwrap();
+    let prepared = prepare_pair_kind(&load(&source), &options, &settings, PairKind::Mixed).unwrap();
     assert_eq!(prepared.len(), 2);
     assert!(prepared[0].binding.id < prepared[1].binding.id);
     assert_eq!(
@@ -66,7 +66,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
     );
     for homogeneous in [pair_xml(), depth_pair_xml()] {
         assert!(matches!(
-            prepare_mixed_pair(&load(&homogeneous), &options, &settings),
+            prepare_pair_kind(&load(&homogeneous), &options, &settings, PairKind::Mixed),
             Err(CameraServerError::Camera(
                 CameraOutputError::MixedCameraKinds
             ))
@@ -86,7 +86,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
         ),
     ] {
         assert!(matches!(
-            prepare_mixed_pair(&load(&rejected), &options, &settings),
+            prepare_pair_kind(&load(&rejected), &options, &settings, PairKind::Mixed),
             Err(CameraServerError::Camera(
                 CameraOutputError::MixedCameraCount
             ))
@@ -101,16 +101,16 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
         let mut remapped = super::options();
         remapped.add_topic_remap(from, to).unwrap();
         assert!(matches!(
-            prepare_mixed_pair(&load(&source), &remapped, &settings),
-            Err(CameraServerError::Camera(
-                CameraOutputError::DuplicateTopics
-            ))
+            prepare_pair_kind(&load(&source), &remapped, &settings, PairKind::Mixed),
+            Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
         ));
     }
     let second = source.find("<model name=\"robot_b\"").unwrap();
     let invalid_topic = source[..second].to_owned()
         + &source[second..].replacen("/m71/depth/image", "invalid**", 1);
-    assert!(prepare_mixed_pair(&load(&invalid_topic), &options, &settings).is_err());
+    assert!(
+        prepare_pair_kind(&load(&invalid_topic), &options, &settings, PairKind::Mixed).is_err()
+    );
     for fault in 0..5 {
         let mut sim = load(&source);
         let mut cameras = sim
@@ -148,7 +148,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
             }
             _ => unreachable!(),
         }
-        assert!(prepare_mixed_pair(&sim, &options, &settings).is_err());
+        assert!(prepare_pair_kind(&sim, &options, &settings, PairKind::Mixed).is_err());
         assert_eq!((sim.elapsed(), sim.epoch()), (Duration::ZERO, 0));
     }
 }
@@ -205,7 +205,6 @@ fn explicit_mixed_admission_precedes_io_and_old_constructors_still_refuse_it() {
         CameraServer::new,
         CameraServer::new_pair,
         CameraServer::new_depth_pair,
-        CameraServer::new_with_server_session,
     ] {
         assert!(matches!(
             constructor(
@@ -728,7 +727,8 @@ fn partial_mixed_install_retires_first_publisher_without_closing_world_io() {
     let mut simulation = load(&mixed_xml());
     simulation.set_paused(true);
     let options = options();
-    let mut prepared = prepare_mixed_pair(&simulation, &options, &settings).unwrap();
+    let mut prepared =
+        prepare_pair_kind(&simulation, &options, &settings, PairKind::Mixed).unwrap();
     let ids = [prepared[0].binding.id, prepared[1].binding.id];
     let first_key = prepared[0].config.image_key.clone();
     // Complete public preflight succeeded; only the second private installation
@@ -750,7 +750,13 @@ fn partial_mixed_install_retires_first_publisher_without_closing_world_io() {
     ));
     assert!(!shared.is_closed());
     assert_eq!(camera_tokens(&shared, &first_key), 0);
-    let prepared = prepare_mixed_pair(server.simulation(), server.options(), &settings).unwrap();
+    let prepared = prepare_pair_kind(
+        server.simulation(),
+        server.options(),
+        &settings,
+        PairKind::Mixed,
+    )
+    .unwrap();
     let pair =
         install_pair_with_session(server.simulation(), prepared, shared.clone(), false).unwrap();
     assert_eq!(camera_tokens(&shared, &first_key), 1);

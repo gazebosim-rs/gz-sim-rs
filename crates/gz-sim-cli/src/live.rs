@@ -192,7 +192,7 @@ impl Runtime {
                 // retry tick or request the same acquisition in this iteration.
                 let captures =
                     if matches!(mode, CameraOutputMode::Rgbd | CameraOutputMode::XyzRgb(_)) {
-                        vec![application.capture_synchronized_rgbd()]
+                        vec![(None, application.capture_synchronized_rgbd())]
                     } else {
                         application
                             .capture_all()
@@ -200,25 +200,32 @@ impl Runtime {
                                 super::with_fault(application.server().simulation(), error)
                             })?
                             .into_iter()
-                            .map(|capture| capture.result)
+                            .map(|capture| (Some(capture.sensor_id), capture.result))
                             .collect()
                     };
                 let mut busy = false;
                 let mut failure = None;
                 // All owners were visited before these results are interpreted.
-                for capture in captures {
+                for (camera, capture) in captures {
                     match capture {
                         Ok(_) => {}
                         Err(gz_camera_output::CameraServerError::Camera(
                             gz_camera_output::CameraOutputError::Busy,
                         )) => busy = true,
                         Err(error) => {
-                            failure.get_or_insert(error);
+                            failure.get_or_insert((camera, error));
                         }
                     }
                 }
-                if let Some(error) = failure {
-                    return Err(super::with_fault(application.server().simulation(), error));
+                if let Some((camera, error)) = failure {
+                    let sim = application.server().simulation();
+                    let name = camera
+                        .and_then(|id| gz_sim_core::entity_by_id(sim.world(), id))
+                        .and_then(|entity| sim.world().get::<gz_sim_scene::Name>(entity));
+                    return Err(match name {
+                        Some(name) => super::with_fault(sim, format!("camera {}: {error}", name.0)),
+                        None => super::with_fault(sim, error),
+                    });
                 }
                 if busy && !*backpressured {
                     eprintln!(

@@ -110,7 +110,7 @@ fn visibility_zero_masks_cannot_hide_invalid_world_data_before_external_io() {
             }
             _ => unreachable!(),
         }
-        assert!(prepare_mixed_pair(&sim, &options(), &settings).is_err());
+        assert!(prepare_pair_kind(&sim, &options(), &settings, PairKind::Mixed).is_err());
         assert_eq!(
             (sim.elapsed(), sim.epoch(), sim.scheduled_system_counts()),
             before

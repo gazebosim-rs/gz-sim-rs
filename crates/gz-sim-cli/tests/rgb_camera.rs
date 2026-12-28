@@ -724,7 +724,7 @@ fn actual_image_interest_bounds_silent_worker_backpressure_and_propagates_spawn_
             assert!(
                 stderr
                     .lines()
-                    .any(|line| line.starts_with("renderer client: Io(")
+                    .any(|line| line.contains("camera: renderer client: Io(")
                         && line.contains("NotFound")),
                 "{stderr}"
             );
@@ -830,14 +830,21 @@ fn cli_two_camera_path_preserves_single_and_headless_refusal() {
             .replace("/m63/b/", "/m63/c/")
             + "</world>"),
     );
-    let refused = command(&third, Some(&worker), &args);
-    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
-    assert!(refused.stdout.is_empty());
-    assert!(!worker.exists());
     let depth = source.replacen("type=\"camera\"", "type=\"depth_camera\"", 1);
-    let refused = command(&depth, Some(&worker), &args);
+    for more in [&third, &depth] {
+        let output = command(more, Some(&worker), &args);
+        assert!(output.status.success(), "{output:?}");
+        assert!(!worker.exists());
+    }
+    let shared = source.replace("/m63/b/", "/m63/a/");
+    assert_ne!(shared, source);
+    let refused = command(&shared, Some(&worker), &args);
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(refused.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("/m63/a/"),
+        "{refused:?}"
+    );
     assert!(!worker.exists());
 }
 
@@ -1590,8 +1597,9 @@ fn mixed_camera_opt_in_preserves_default_refusal_and_lazy_workers() {
         Some(&worker),
         &["--server", "--run", "--iterations", "3"],
     );
-    assert_eq!(default.status.code(), Some(1), "{default:?}");
-    assert!(default.stdout.is_empty());
+    assert!(default.status.success(), "{default:?}");
+    assert_eq!(default.stdout, output.stdout);
+    assert!(!worker.exists());
     let missing = command(source, None, &args);
     assert_eq!(missing.status.code(), Some(2), "{missing:?}");
     assert!(String::from_utf8_lossy(&missing.stderr).contains("--camera-worker"));
