@@ -163,6 +163,8 @@ pub enum Error {
     Weld(#[from] gz_sim_scene::WeldError),
     #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
+    #[error(transparent)]
+    Base(#[from] gz_sim_scene::BaseError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -2070,7 +2072,8 @@ impl Server {
         &self.simulation
     }
 
-    fn admit_world_edit(&self) -> Result<(), Error> {
+    /// Refuse a command that a closed world, or a reset to come, would lose.
+    fn admit_command(&self) -> Result<(), Error> {
         if self.is_shutdown {
             return Err(Error::WorldClosed);
         }
@@ -2080,6 +2083,11 @@ impl Server {
         if self.pending_reset || self.prepared_reset.is_some() {
             return Err(Error::IoPreparationRequired);
         }
+        Ok(())
+    }
+
+    fn admit_world_edit(&self) -> Result<(), Error> {
+        self.admit_command()?;
         self.simulation.validate_steps(0)?;
         if self
             .simulation
@@ -2224,6 +2232,26 @@ impl Server {
         gz_sim_scene::set_imu_active(&mut self.simulation, id, active)?;
         Ok(())
     }
+    /// Move a base without wheels, as [`gz_sim_scene::command_base`].
+    pub fn command_base(
+        &mut self,
+        model: u64,
+        command: gz_sim_scene::BaseCommand,
+    ) -> Result<(), Error> {
+        self.admit_command()?;
+        Ok(gz_sim_scene::command_base(
+            &mut self.simulation,
+            model,
+            command,
+        )?)
+    }
+
+    /// Leave a base to physics, as [`gz_sim_scene::release_base`].
+    pub fn release_base(&mut self, model: u64) -> Result<(), Error> {
+        self.admit_command()?;
+        Ok(gz_sim_scene::release_base(&mut self.simulation, model)?)
+    }
+
     /// Start or stop recharging a model's battery, as
     /// [`gz_sim_scene::set_battery_recharging`].
     pub fn set_battery_recharging(&mut self, model: u64, recharging: bool) -> Result<(), Error> {
