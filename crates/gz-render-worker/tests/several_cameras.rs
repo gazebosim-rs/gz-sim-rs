@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Several cameras of both kinds and of different sizes, each with its renderer.
 use gz_camera_output::{CameraOutputError, CameraServer, CameraServerError, CameraServerOptions};
+use gz_render_scene::SnapshotError;
 use gz_sim_core::EntityId;
 use gz_sim_proto::{
     msgs::{CameraInfo, Image, PixelFormatType, WorldControl, WorldReset},
@@ -108,10 +109,11 @@ fn observer() -> (zenoh::Session, String) {
     (session, endpoint)
 }
 
-const CAMERAS: [(&str, [u32; 2]); 3] = [
+const CAMERAS: [(&str, [u32; 2]); 4] = [
     ("camera", [101, 67]),
     ("depth_camera", [320, 200]),
     ("camera", [64, 64]),
+    ("rgbd_camera", [64, 64]),
 ];
 
 #[test]
@@ -180,7 +182,7 @@ fn every_camera_publishes_its_own_view_also_after_a_reset() {
                 "epoch {epoch} camera {index}"
             );
             let center = (size[1] / 2 * size[0] + size[0] / 2) as usize;
-            if kind == "camera" {
+            if kind != "depth_camera" {
                 assert_eq!(image.pixel_format_type, PixelFormatType::RgbInt8 as i32);
                 let pixel = &image.data[center * 3..][..3];
                 let brightest = (0..3).max_by_key(|&channel| pixel[channel]).unwrap();
@@ -228,6 +230,30 @@ fn two_cameras_cannot_share_a_topic() {
         application(&source, &endpoint),
         Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
     ));
+    // The depth image that the RGBD camera adds counts too.
+    let source = world(&CAMERAS).replace("/rig_2/image", "/rig_3/depth_image");
+    assert!(matches!(
+        application(&source, &endpoint),
+        Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
+    ));
+}
+
+#[test]
+fn an_rgbd_topic_that_cannot_be_a_parent_is_refused() {
+    let (_session, endpoint) = observer();
+    let source = |topic: &str| world(&[("rgbd_camera", [64, 64])]).replace("/rig_0<", topic);
+    for topic in ["/rig_0/<", "/<", "~<"] {
+        assert!(
+            matches!(
+                application(&source(topic), &endpoint),
+                Err(CameraServerError::Topic(
+                    gz_sim_server::SetupError::InvalidName
+                ))
+            ),
+            "{topic}"
+        );
+    }
+    assert!(application(&source("rig 0<"), &endpoint).is_ok());
 }
 
 #[test]
@@ -308,6 +334,8 @@ fn a_skewed_rgbd_camera_is_refused() {
     assert_ne!(source, world(&cameras));
     assert!(matches!(
         application(&source, &endpoint),
-        Err(CameraServerError::Camera(CameraOutputError::Snapshot(_)))
+        Err(CameraServerError::Camera(CameraOutputError::Snapshot(
+            SnapshotError::InvalidCamera(_)
+        )))
     ));
 }

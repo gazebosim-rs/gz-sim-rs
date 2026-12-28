@@ -32,7 +32,10 @@ An `rgbd_camera` renders color and depth at once. Its `<topic>`, or by default i
 scoped name, is the parent of its topics, as in Gazebo: `image`, `depth_image` and
 `camera_info`. Both images have the same stamp, frame and calibration, and an image
 without a subscriber is not sent. Its `points` topic is not served; a node such as
-`depth_image_proc` can derive the cloud. Skewed intrinsics are refused.
+`depth_image_proc` can derive the cloud. Skewed intrinsics without a `<projection>` are
+refused. The color image is not antialiased, since its pixels are those of the depth
+image, and every visual must be beyond the camera's near plane, as for a `depth_camera`:
+one behind the camera ends the run.
 
 ## Preparation and ownership
 

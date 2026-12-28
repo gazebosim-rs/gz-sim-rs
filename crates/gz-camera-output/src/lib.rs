@@ -198,7 +198,7 @@ impl CameraWriterScope {
         self.reserve_keys(session, &keys)
     }
 
-    // The optional cloud is a third key on the depth owner, not another camera.
+    // An RGBD camera's depth image or the optional cloud is a third key, not another camera.
     fn reserve_keys(
         &self,
         session: &Session,
