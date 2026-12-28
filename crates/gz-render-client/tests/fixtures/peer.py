@@ -5,7 +5,7 @@ import json
 import struct
 import sys
 
-VERSION = 10
+VERSION = 11
 
 
 def send(value):
