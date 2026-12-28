@@ -21,6 +21,8 @@ Added:
   topics are not served yet.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- `gz-sim-rs --seed N` chooses the sensor and odometry noise. The default, 0,
+  is the noise of earlier releases. See [IMU_NOISE.md](docs/IMU_NOISE.md).
 
 Changed:
 
