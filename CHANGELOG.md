@@ -19,13 +19,12 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `CollisionGeometry` holds the shape each collision declares, on collision
+  entities, runtime clones included; reset restores it.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
-- On the multifidelity engine, a model takes up to 32 `JointPositionController`
-  systems in upstream's default force mode, on its revolute and prismatic joints,
-  and a world up to 64 in eight models. Only a model with a single hinge could
-  have one before. A model with force controllers cannot take the prescribed tier,
-  where they faulted the simulation.
+- The `Sensors` system may be declared on a model, as robots described in URDF do, and
+  on several. It serves the world, as upstream.
 - The multifidelity engine applies the `<friction>` of a revolute or prismatic
   joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
   joint of a kind other than revolute and fixed. It used to be refused.
@@ -34,24 +33,6 @@ Added:
   `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
   Such a robot cannot be parked while friction holds a load.
   `set_robot_joint_friction` sets friction on the engine.
-- The multifidelity engine enforces the `<velocity>` limit of a revolute or prismatic
-  joint in such a model, also under a force controller. It used to be refused. A
-  driven joint may travel a few percent below its limit, and one with a limit of zero
-  is locked. Loaded chains of joints exceed their limits, by up to 75% for six hinges
-  with a heavy tip at 1 ms, and more with a longer step. More
-  `<additional_pgs_iterations>` reduces that. A `DiffDrive` limits its own wheels by its commands alone. Limits roughly
-  double the time a small robot takes to step. `set_robot_joint_speed_limit` sets one on the engine.
-- A revolute or prismatic joint in such a model may have a finite `<effort>` without a
-  controller. All efforts on it in a step, such as those of `ApplyJointForce`,
-  controllers and `queue_joint_effort`, apply no more than that together.
-  `set_robot_joint_effort_limit` sets one on the engine.
-- All of these also hold for a model whose moving joints are all hinges, such as an arm,
-  and such a model may have fixed joints. It is then solved as one
-  robot. The limits of a joint that a `DiffDrive` or a controller drives do not make a
-  model one, except a `<velocity>` under a force controller, which used to be refused.
-- Joints with heavy `<damping>` get more solver passes, up to 128, by their damping, step
-  and inertia. Arms of them moved far too fast. Six joints with 100 N·m·s/rad on links of
-  0.005 kg·m² take about five times as long to step as with 0.1.
 
 Changed:
 
@@ -161,6 +142,8 @@ Added:
 - `LocalResources::with_downloading_fuel` and the CLI's `--fuel-download`
   download a Fuel model include the cache misses, with its dependencies,
   instead of failing. Cache-only lookup stays the default.
+- `gz-sim-rs URL` and `LocalResources::read_world` load the world a Fuel URL names
+  (FW7), from the cache or, with `--fuel-download`, from the server.
 - A collision `<surface>` that only sets `<torsional><coefficient>0` loads
   on every engine as an omitted surface. No engine models torsional
   friction, so it states what they already do. Fuel's warehouse models and
