@@ -18,7 +18,7 @@ The private protocol is version 3. `CalibratedDepthSnapshot` selects calibrated
 metric depth; `DepthFrame` carries exactly 64×64 little-endian IEEE f32 words in
 `metres_le`. Values are optical-forward axial metres, ordered from the upper-left
 pixel. Positive infinity preserves background/far pixels through Serde framing.
-Negative infinity marks a surface before the near plane. NaNs, zero, finite
+Negative infinity marks a surface shortly before the near plane. NaNs, zero, finite
 negative values, wrong lengths and invalid IDs or stamps are refused.
 The existing message-size, visual-count, queue and one-capture limits remain.
 Older protocol versions fail explicitly; the version-1 refusal and a separate
@@ -33,8 +33,9 @@ submission fence and cancellation lifecycle; no second worker or blocking
 operation enters critical simulation stepping.
 
 The established renderer uses the actual stored single-sample Bevy depth
-attachment and inverse projection. A surface before the camera near plane reads
-negative infinity, and one behind the camera is not seen. The admitted rendering
+attachment and inverse projection. A surface between 0.9 of the near distance and
+the near plane reads negative infinity, and one that is nearer or behind the camera is not
+seen. The admitted rendering
 domain remains calibrated 64×64 opaque boxes with no world lights; meshes,
 physical-GPU parity, RGB-D registration, camera arrays and depth noise are
 outside this slice.

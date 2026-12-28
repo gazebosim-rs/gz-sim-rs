@@ -212,7 +212,7 @@ calibrated metric-depth path. The cache remains one unit box, one fixed
 Box depth API and RGB APIs retain their behavior. This is Source preparation;
 verification and M68 qualification remain pending.
 
-The complete dimension/f32/ID/color/pose/ calibration/count/busy preflight
+The complete dimension/f32/ID/color/pose/calibration/count/busy preflight
 precedes scene mutation or capture cancellation. The successful primitive
 install then restores single-sample depth COPY_SRC mode. RGB transitions restore
 the old RGB camera mode, and both kinds share the same bounded capture slot

@@ -1908,11 +1908,11 @@ fn surfaces_before_the_near_plane_read_minus_infinity_and_those_behind_the_camer
         translation: DVec3::ZERO,
         rotation: DQuat::IDENTITY,
     };
-    let cube = |id, x, y, size| {
+    let cube = |id, [x, y, z]: [f64; 3], size| {
         PrimitiveVisual::Box(BoxVisual {
             id,
             pose: WorldPose {
-                translation: DVec3::new(x, y, 0.0),
+                translation: DVec3::new(x, y, z),
                 rotation: DQuat::IDENTITY,
             },
             size,
@@ -1925,11 +1925,14 @@ fn surfaces_before_the_near_plane_read_minus_infinity_and_those_behind_the_camer
         origin: DVec3::ZERO,
         visuals: vec![
             // A wall whose left half hides behind a box 0.95 m away.
-            cube(1, 4.0, 0.0, DVec3::new(2.0, 20.0, 2.0)),
-            cube(2, 1.2, 1.0, DVec3::new(0.5, 2.0, 0.2)),
-            cube(3, -3.0, 0.0, DVec3::ONE),
+            cube(1, [4.0, 0.0, 0.0], DVec3::new(2.0, 20.0, 2.0)),
+            cube(2, [1.2, 1.0, 0.0], DVec3::new(0.5, 2.0, 0.2)),
+            cube(3, [-3.0, 0.0, 0.0], DVec3::ONE),
             // The camera is inside this one.
-            cube(4, 0.0, 0.0, DVec3::splat(0.2)),
+            cube(4, [0.0; 3], DVec3::splat(0.2)),
+            // Below, 0.85 m away, and above, exactly on the near plane.
+            cube(5, [0.86, 1.0, -0.2], DVec3::new(0.02, 2.0, 0.1)),
+            cube(6, [1.01, 1.0, 0.25], DVec3::new(0.02, 2.0, 0.1)),
         ],
     };
     renderer
@@ -1960,6 +1963,9 @@ fn surfaces_before_the_near_plane_read_minus_infinity_and_those_behind_the_camer
     assert!((wall - 3.0).abs() < 1e-4, "{wall}");
     assert_eq!(red, [255, 0, 0, 255]);
     assert_eq!(at(32, 10), (f32::NEG_INFINITY, background));
-    // Above the near box, the same column shows the wall.
-    assert!((at(22, 10).0 - 3.0).abs() < 1e-4, "{:?}", at(22, 10));
+    assert_eq!(at(17, 10), (f32::NEG_INFINITY, background));
+    // Between the near boxes, and through the nearest one, shows the wall.
+    for row in [22, 45] {
+        assert!((at(row, 10).0 - 3.0).abs() < 1e-4, "{:?}", at(row, 10));
+    }
 }

@@ -4,8 +4,8 @@
 use super::*;
 use bevy::render::render_resource::{BufferDescriptor, Texture};
 
-/// Coincident color and optical-forward axial metres from one render. A pixel that
-/// sees a surface before the near plane has the background's color.
+/// Coincident color and optical-forward axial metres from one render. A pixel of
+/// negative infinity has the background's color.
 #[derive(Debug)]
 pub struct RgbdFrame {
     pub epoch: u64,
@@ -21,7 +21,6 @@ struct PlaneResult {
 }
 pub(super) struct RgbdPending {
     stamp: (u64, Duration),
-    size: [u32; 2],
     valid: bool,
     decoder: depth::Decoder,
     background: [u8; 4],
@@ -54,7 +53,7 @@ impl RgbdPending {
         let [rgba, depth] = self.completed;
         let mut rgba = rgba.flatten().ok_or(RenderError::ReadbackFailed)?;
         let depth = depth.flatten().ok_or(RenderError::ReadbackFailed)?;
-        let [width, height] = self.size;
+        let [width, height] = self.decoder.dimensions;
         if rgba.len() != (width * height * 4) as usize {
             return Err(RenderError::ReadbackFailed);
         }
@@ -97,6 +96,7 @@ pub(super) fn request(
             return Err(RenderError::NotReady);
         }
     }
+    let decoder = depth::Decoder::new(calibration)?;
     let buffers = std::array::from_fn::<_, 2, _>(|_| {
         device.create_buffer(&BufferDescriptor {
             label: Some("rgbd_cut_readback"),
@@ -166,9 +166,8 @@ pub(super) fn request(
     }
     Ok(RgbdPending {
         stamp,
-        size: [width, height],
         valid: true,
-        decoder: depth::Decoder::new(calibration)?,
+        decoder,
         background,
         planes,
         completed: [None, None],
@@ -182,7 +181,6 @@ mod tests {
     fn pending() -> RgbdPending {
         RgbdPending {
             stamp: (7, Duration::from_millis(11)),
-            size: [WIDTH, HEIGHT],
             valid: true,
             decoder: depth::Decoder::new(
                 Calibration::from_horizontal_fov(WIDTH, HEIGHT, 1.0, 0.1, 10.0).unwrap(),
