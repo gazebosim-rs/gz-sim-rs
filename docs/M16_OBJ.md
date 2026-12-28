@@ -12,12 +12,12 @@ M12's installed distribution and accepted viewer are unchanged.
 
 The maintained `tobj` 4.0.5 parser is MIT, edition 2021, with no declared MSRV.
 Its exact crate checksum is
-`6eb8e04167c1c0c76b5de63226fd733485ad63ef71e40de31e16272f47b099e2`.
-Default features are disabled. It parses finite **f32** coordinates, matching
-existing STL/glTF input precision; decoded geometry is promoted to the f64
-collision solver. Decimal f64 source precision is not preserved. A face that
-collapses after f32 rounding is refused. Positive finite SDF scale applies once,
-and nonfinite or degenerate scaled geometry is refused too.
+`6eb8e04167c1c0c76b5de63226fd733485ad63ef71e40de31e16272f47b099e2`. Default
+features are disabled. It parses finite **f32** coordinates, matching existing
+STL/glTF input precision; decoded geometry is promoted to the f64 collision
+solver. Decimal f64 source precision is not preserved. A face that collapses
+after f32 rounding is refused, but for the exception below. Positive finite SDF scale applies
+once, and nonfinite or degenerate scaled geometry is refused too.
 
 `tobj` eagerly builds vectors. Before invoking it, the admission envelope caps
 UTF-8 input at 16 MiB, individual lines at 2048 bytes, position/UV/normal
@@ -43,10 +43,17 @@ when contributions cancel. It converts Z-up to existing glTF Y-up; the accepted
 viewer reverses that basis and applies the visual's SDF scale once.
 
 Unknown commands, free-form geometry, point/line faces, quads/ngons, homogeneous
-vertex coordinates, vertex colors, line continuations, NUL/binary text,
-`mtllib`/`usemtl`, textures and external resources are refused explicitly rather
-than ignored. Filename/path, symlink, mesh options, recentering and scale admission
-remain the same as existing local STL. There is no network or MTL loader.
+vertex coordinates, vertex colors, line continuations, NUL/binary text, textures and
+external resources are refused explicitly rather than ignored. Filename/path, symlink,
+mesh options, recentering and scale admission remain the same as existing local STL.
+There is no network or MTL loader.
+
+A collision needs only the shape, so `mesh::load` leaves out two things that a visual is
+refused for. One is the lines `mtllib` and `usemtl`, whose files are not looked up; the
+limits hold for these lines too, so a name with a backslash is still refused. The other is
+triangles of which two corners are one point after f32 rounding, if what is left of
+them is an edge of another triangle. A mesh with one elsewhere is refused, since a thin part,
+or a small one far from the origin, could vanish. STL has the second exception too.
 
 ## Existing integration boundaries
 

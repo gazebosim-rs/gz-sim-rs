@@ -5,6 +5,9 @@ use super::*;
 use gz_sensors::NoiseStream;
 use std::collections::BTreeSet;
 
+/// Models a world may load with an odometry publisher, one for each robot.
+pub const MAX_ODOMETRY_PUBLISHERS: usize = MAX_DIFF_DRIVES;
+
 /// Native pose-derived odometry mode; omitted XML dimensions select `Two`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GroundTruthOdometryDimensions {
@@ -422,19 +425,19 @@ impl Plan {
         placement: (bool, bool),
     ) -> Result<(), LoadError> {
         require(
-            engine == Some("rapier")
+            matches!(engine, Some("rapier" | "multifidelity"))
                 && placement.0
                 && model.models.is_empty()
                 && model.raw_namespace.is_none(),
             &model.scoped_name,
-            "ground-truth odometry requires a top-level flat Rapier model",
+            "ground-truth odometry requires a top-level flat model on a dynamic engine",
         )?;
         require(
             sim.world()
                 .iter_entities()
                 .filter(|e| e.contains::<Publisher>())
                 .count()
-                < 8,
+                < MAX_ODOMETRY_PUBLISHERS,
             &model.scoped_name,
             "multiple ground-truth odometry models",
         )

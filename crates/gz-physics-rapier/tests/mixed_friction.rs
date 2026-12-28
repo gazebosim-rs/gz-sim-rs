@@ -1,7 +1,10 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Links whose collision parts each have their own friction.
-use gz_physics::{BodyId, BodySpec, CollisionSpec, DynamicBackend, Inertia, PhysicsError, Shape};
+use gz_physics::{
+    BodyId, BodySpec, CollisionPart, CollisionSpec, DynamicBackend, Inertia, PartGeometry,
+    PhysicsError, Shape,
+};
 use gz_physics_rapier::{IsotropicFriction, NativeFrictionModel, RapierBackend};
 use std::time::Duration;
 
@@ -10,15 +13,16 @@ const INERTIA: f64 = 0.1;
 
 /// A point of contact. The solver overstates how much a patch resists turning, and so
 /// does a long wheelbase.
-fn castor(x: f64, y: f64) -> CollisionSpec {
+fn castor(x: f64, y: f64) -> CollisionPart {
     CollisionSpec {
         shape: Shape::Sphere { radius: 0.05 },
         position: [x, y, 0.],
         orientation: [0., 0., 0., 1.],
     }
+    .into()
 }
 
-fn foot(position: [f64; 3]) -> CollisionSpec {
+fn foot(position: [f64; 3]) -> CollisionPart {
     CollisionSpec {
         shape: Shape::Box {
             half_extents: [0.3, 0.05, 0.05],
@@ -26,10 +30,11 @@ fn foot(position: [f64; 3]) -> CollisionSpec {
         position,
         orientation: [0., 0., 0., 1.],
     }
+    .into()
 }
 
 fn slide(
-    parts: &[CollisionSpec],
+    parts: &[CollisionPart],
     friction: &[Option<f64>],
     model: NativeFrictionModel,
     ground_first: bool,
@@ -92,13 +97,17 @@ fn run(world: &mut RapierBackend, link: BodyId) -> ([f64; 3], [f64; 3]) {
 fn castors_side_by_side_brake_with_their_own_friction() -> Result<(), PhysicsError> {
     let places = [(0.02, 0.2), (-0.02, 0.2), (0.02, -0.2), (-0.02, -0.2)];
     let castors = places.map(|(x, y)| castor(x, y));
-    let pads = places.map(|(x, y)| CollisionSpec {
-        shape: Shape::Box {
-            half_extents: [0.01; 3],
-        },
-        position: [x, y, -0.04],
-        ..castor(x, y)
-    });
+    let pads = |geometry: PartGeometry| {
+        places.map(|(x, y)| CollisionPart {
+            geometry: geometry.clone(),
+            position: [x, y, -0.04],
+            ..castor(x, y)
+        })
+    };
+    let half_extents = [0.01; 3];
+    let corner = |i: usize| [0, 1, 2].map(|axis| if i >> axis & 1 == 0 { -0.01 } else { 0.01 });
+    let hulls = pads(PartGeometry::ConvexHull((0..8).map(corner).collect()));
+    let pads = pads(PartGeometry::Primitive(Shape::Box { half_extents }));
     let (grouped, per_point) = (NativeFrictionModel::Grouped, NativeFrictionModel::PerPoint);
     for (parts, model, ground_first, friction) in [
         (&castors, grouped, true, [Some(0.), Some(0.4)]),
@@ -107,6 +116,7 @@ fn castors_side_by_side_brake_with_their_own_friction() -> Result<(), PhysicsErr
         (&castors, grouped, true, [None, Some(0.1)]),
         (&pads, per_point, true, [Some(0.3), Some(0.4)]),
         (&pads, per_point, false, [Some(0.3), Some(0.4)]),
+        (&hulls, per_point, true, [Some(0.3), Some(0.4)]),
     ] {
         // A part without friction of its own has the engine's 0.5.
         let [left, right] = friction.map(|mu| mu.unwrap_or(0.5));

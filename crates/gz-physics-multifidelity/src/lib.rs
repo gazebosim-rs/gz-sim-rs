@@ -1831,11 +1831,40 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Create one link with offset collisions, of which some may be convex hulls. The
+    /// shape of `body` has no effect.
+    pub fn spawn_link_of_parts(
+        &mut self,
+        parts: &[gz_physics::CollisionPart],
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        motion: MaterialLinkMotion,
+        friction: Option<IsotropicFriction>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_link_of_parts(parts, body, rotation, inertia, motion, friction)
+            .map_err(engine_error)
+    }
+
+    /// [`DynamicBackend::spawn_mesh_link`] with a friction coefficient.
+    pub fn spawn_material_mesh_link(
+        &mut self,
+        spec: MeshBodySpec<'_>,
+        rotation: RotationSpec,
+        inertia: Option<Inertia>,
+        friction: Option<IsotropicFriction>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_material_mesh_link(spec, rotation, inertia, friction)
+            .map_err(engine_error)
+    }
+
     /// Create a link whose collision parts each have their own friction.
     /// A part without one gets the engine's default.
     pub fn spawn_mixed_friction_link(
         &mut self,
-        parts: &[gz_physics::CollisionSpec],
+        parts: &[gz_physics::CollisionPart],
         body: BodySpec,
         rotation: RotationSpec,
         inertia: Inertia,

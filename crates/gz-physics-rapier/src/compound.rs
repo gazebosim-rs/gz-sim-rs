@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Retain the exact SDF part transforms on one native rigid link.
 use super::*;
-use gz_physics::CollisionSpec;
+use gz_physics::{CollisionPart, CollisionSpec, PartGeometry};
 
 pub(super) fn collider_for_link(
-    parts: &[CollisionSpec],
+    parts: &[CollisionPart],
     spec: BodySpec,
     orientation: Rotation,
     center_of_mass: Vector,
@@ -15,7 +15,11 @@ pub(super) fn collider_for_link(
     let mut low = Vector::splat(f64::INFINITY);
     let mut high = Vector::splat(f64::NEG_INFINITY);
     for part in parts {
-        let shape = collider(part.shape)?.build();
+        let shape = match &part.geometry {
+            PartGeometry::Primitive(shape) => collider(*shape)?,
+            PartGeometry::ConvexHull(points) => hull::collider(points)?,
+        }
+        .build();
         let local = Pose::from_parts(Vector::from(part.position), rotation(part.orientation)?)
             * *shape.position();
         let aabb = shape.shape().compute_aabb(&(body_pose * local));
@@ -59,6 +63,21 @@ impl RapierBackend {
         motion: MaterialLinkMotion,
         friction: Option<IsotropicFriction>,
     ) -> Result<BodyId, PhysicsError> {
+        let parts: Vec<_> = parts.iter().copied().map(CollisionPart::from).collect();
+        self.spawn_link_of_parts(&parts, body, rotation, inertia, motion, friction)
+    }
+
+    /// Create one link with offset collisions, of which some may be convex hulls. The
+    /// shape of `body` has no effect.
+    pub fn spawn_link_of_parts(
+        &mut self,
+        parts: &[CollisionPart],
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        motion: MaterialLinkMotion,
+        friction: Option<IsotropicFriction>,
+    ) -> Result<BodyId, PhysicsError> {
         if parts.is_empty() {
             return Err(PhysicsError::InvalidValue);
         }
@@ -75,7 +94,7 @@ impl RapierBackend {
         )
     }
 
-    /// Create a link as [`Self::spawn_compound_link`] does, whose parts each have their
+    /// Create a link as [`Self::spawn_link_of_parts`] does, whose parts each have their
     /// own friction. A part without one gets the engine's default.
     ///
     /// The default friction model solves each contact patch as one, which overstates how
@@ -83,7 +102,7 @@ impl RapierBackend {
     /// [`crate::NativeFrictionModel::PerPoint`] does not have this error.
     pub fn spawn_mixed_friction_link(
         &mut self,
-        parts: &[CollisionSpec],
+        parts: &[CollisionPart],
         body: BodySpec,
         rotation: RotationSpec,
         inertia: Inertia,
@@ -279,14 +298,28 @@ mod tests {
             position: [x, 0., 0.],
             orientation: [0., 0., 0., 1.],
         });
-        assert!(collider_for_link(&parts, spec, Rotation::IDENTITY, Vector::ZERO).is_err());
+        assert!(
+            collider_for_link(
+                &parts.map(CollisionPart::from),
+                spec,
+                Rotation::IDENTITY,
+                Vector::ZERO
+            )
+            .is_err()
+        );
         let part = CollisionSpec {
             shape: Shape::Sphere { radius: 0.1 },
             position: [0.25, 0., 0.],
             orientation: [0., 0., 0., 1.],
         };
         assert!(
-            collider_for_link(&[part], spec, Rotation::IDENTITY, Vector::splat(1e155)).is_err()
+            collider_for_link(
+                &[CollisionPart::from(part)],
+                spec,
+                Rotation::IDENTITY,
+                Vector::splat(1e155)
+            )
+            .is_err()
         );
     }
 }
