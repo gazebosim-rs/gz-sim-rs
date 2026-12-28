@@ -22,15 +22,14 @@ explicitly. See METRIC_DEPTH_WORKER.md for the adopted worker boundary.
 
 Depth images use canonical `gz.msgs.Image` with `R_FLOAT32` (13), dimensions 64×64,
 stride 256 and 16384 bytes of little-endian f32 axial metres. Positive infinity
-represents background or far clipping. Zero, negative and NaN words are rejected.
+represents background or far clipping, and negative infinity a surface before the near
+plane. Zero, finite negative and NaN words are rejected.
 CameraInfo, frame and sequence use the existing messages. Acquisition timestamps
 come from committed simulation state; canonical Image has no invented epoch field.
 Reset invalidates old local-epoch buffers before sequence zero restarts.
 
-The renderer conservatively refuses any box with a corner at or before the near
-plane, including boxes behind the camera. This explicit limited domain is retained;
-no native near-plane or negative-infinity parity is claimed. Calibrated centre and
-off-axis pixel checks use the existing small f32 depth bound of 1e-4 metres.
+Calibrated centre and off-axis pixel checks use the existing small f32 depth bound
+of 1e-4 metres.
 
 Use the existing opt-in `rgb-camera` build feature and `--camera-worker` CLI flag
 for this owner; the feature name is retained for compatibility. Build the CPU CLI

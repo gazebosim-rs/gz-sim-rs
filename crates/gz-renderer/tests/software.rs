@@ -683,15 +683,15 @@ fn software_metric_depth_uses_actual_geometry_and_preserves_readback_lifecycle()
     assert_eq!(first.metres[63], f32::INFINITY);
     assert_eq!(first.metres[25 * 64 + 29], f32::INFINITY);
 
-    // Invalid near geometry must leave a real, requested frame deliverable.
+    // An invalid scene must leave a real, requested frame deliverable.
     request_metric_depth(&mut renderer);
     assert!(renderer.readback_in_flight());
-    let mut near = scene.clone();
-    near.epoch += 1;
-    near.visuals[0].pose.translation = origin;
+    let mut invalid = scene.clone();
+    invalid.epoch += 1;
+    invalid.visuals[0].id = 0;
     assert!(matches!(
-        renderer.set_calibrated_depth_snapshot(&near, calibration, camera),
-        Err(RenderError::DepthNearClip)
+        renderer.set_calibrated_depth_snapshot(&invalid, calibration, camera),
+        Err(RenderError::InvalidIds)
     ));
     assert!(matches!(
         renderer.request_readback(),
@@ -1895,4 +1895,70 @@ fn software_primitive_depth_matches_finite_meshes_and_preserves_modes_and_old_fr
             .iter()
             .all(|v| *v == f32::INFINITY)
     );
+}
+
+#[test]
+fn surfaces_before_the_near_plane_read_minus_infinity_and_those_behind_the_camera_nothing() {
+    use gz_render_frame::camera::Calibration;
+    use gz_renderer::{PrimitiveSnapshot, PrimitiveVisual};
+    let mut renderer = Renderer::new().unwrap();
+    let calibration = Calibration::from_horizontal_fov(64, 64, 1.0, 1.0, 10.0).unwrap();
+    let camera = WorldPose {
+        translation: DVec3::ZERO,
+        rotation: DQuat::IDENTITY,
+    };
+    let cube = |id, x, y, size| {
+        PrimitiveVisual::Box(BoxVisual {
+            id,
+            pose: WorldPose {
+                translation: DVec3::new(x, y, 0.0),
+                rotation: DQuat::IDENTITY,
+            },
+            size,
+            color: [1.0, 0.0, 0.0],
+        })
+    };
+    let snapshot = PrimitiveSnapshot {
+        epoch: 1,
+        time: Duration::ZERO,
+        origin: DVec3::ZERO,
+        visuals: vec![
+            // A wall whose left half hides behind a box 0.95 m away.
+            cube(1, 4.0, 0.0, DVec3::new(2.0, 20.0, 2.0)),
+            cube(2, 1.2, 1.0, DVec3::new(0.5, 2.0, 0.2)),
+            cube(3, -3.0, 0.0, DVec3::ONE),
+            // The camera is inside this one.
+            cube(4, 0.0, 0.0, DVec3::splat(0.2)),
+        ],
+    };
+    renderer
+        .set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, camera)
+        .unwrap();
+    let frame = 'frame: {
+        for _ in 0..500 {
+            match renderer.request_rgbd_readback() {
+                Ok(()) | Err(RenderError::NotReady | RenderError::Busy) => {}
+                Err(error) => panic!("request failed: {error}"),
+            }
+            renderer.update().unwrap();
+            if let Some(frame) = renderer.take_rgbd_frame().unwrap() {
+                break 'frame frame;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("readback did not complete");
+    };
+    let at = |row: usize, column: usize| {
+        let pixel = row * 64 + column;
+        let color: [u8; 4] = frame.rgba[pixel * 4..][..4].try_into().unwrap();
+        (frame.metres[pixel], color)
+    };
+    let (sky, background) = at(0, 32);
+    assert_eq!(sky, f32::INFINITY);
+    let (wall, red) = at(32, 50);
+    assert!((wall - 3.0).abs() < 1e-4, "{wall}");
+    assert_eq!(red, [255, 0, 0, 255]);
+    assert_eq!(at(32, 10), (f32::NEG_INFINITY, background));
+    // Above the near box, the same column shows the wall.
+    assert!((at(22, 10).0 - 3.0).abs() < 1e-4, "{:?}", at(22, 10));
 }

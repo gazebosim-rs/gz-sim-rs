@@ -392,7 +392,8 @@ impl Reply {
             .as_chunks()
             .0
             .iter()
-            .all(|word| f32::from_le_bytes(*word) > 0.0)
+            .map(|word| f32::from_le_bytes(*word))
+            .all(|metres| metres > 0.0 || metres == f32::NEG_INFINITY)
     }
     /// Everything but the depths, which a reader does not have yet.
     fn valid(&self) -> bool {

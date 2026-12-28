@@ -127,7 +127,7 @@ pub fn depth_image_packet_at_size(
         || metres_le.len() != (width * height * 4) as usize
         || metres_le.chunks_exact(4).any(|word| {
             let value = f32::from_le_bytes(word.try_into().expect("four-byte chunk"));
-            value.is_nan() || value <= 0.0
+            !(value > 0.0 || value == f32::NEG_INFINITY)
         })
     {
         return Err(CameraMessageError::InvalidDepthFrame);

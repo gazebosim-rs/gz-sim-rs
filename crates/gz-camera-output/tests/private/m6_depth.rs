@@ -565,59 +565,6 @@ fn far_clipping_is_positive_infinity_and_near_intersections_are_explicitly_refus
         rig.app.shutdown();
         assert!(!rig.app.has_camera_output());
     }
-    {
-        // The front face now crosses the near plane. This is an admitted SDF
-        // scene but is explicitly outside this renderer's metric-depth domain.
-        let near_xml = XML.replace(target_pose, "<pose>3 -1 1 0 0 1.5707963267948966</pose>");
-        let mut rig = Rig::with_xml(&near_xml);
-        let images = rig
-            .observer
-            .declare_subscriber(rig.image.clone())
-            .wait()
-            .unwrap();
-        let infos = rig
-            .observer
-            .declare_subscriber(rig.info.clone())
-            .wait()
-            .unwrap();
-        rig.matching();
-        let acquired = rig.app.update(&rig.settings).unwrap();
-        assert_eq!(acquired.requested, Some(Progress::Pending));
-        assert_eq!(acquired.info.sim_time, Duration::from_millis(1));
-        info(
-            infos.recv_timeout(Duration::from_secs(5)).unwrap().unwrap(),
-            acquired.info.sim_time,
-        );
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            match rig.app.pump() {
-                Ok(Some(Progress::Pending | Progress::Backpressure)) => thread::yield_now(),
-                Err(CameraServerError::Camera(CameraOutputError::Worker {
-                    kind,
-                    request_id,
-                    message,
-                })) => {
-                    assert_eq!(kind, gz_render_protocol::FailureKind::InvalidSnapshot);
-                    assert_eq!(request_id, Some(1));
-                    assert_eq!(
-                        message,
-                        "metric depth requires every box strictly beyond the calibrated near plane"
-                    );
-                    break;
-                }
-                other => panic!("near intersection was not explicitly refused: {other:?}"),
-            }
-            assert!(Instant::now() < deadline, "near rejection timed out");
-        }
-        assert_eq!(
-            rig.app.server().simulation().elapsed(),
-            acquired.info.sim_time
-        );
-        assert!(images.try_recv().unwrap().is_none());
-        assert!(infos.try_recv().unwrap().is_none());
-        rig.app.shutdown();
-        assert!(!rig.app.has_camera_output());
-    }
 }
 
 struct CliChild {

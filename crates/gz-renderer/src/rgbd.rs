@@ -3,9 +3,9 @@
 //! One queue-ordered copy of both attachments from a completed render cut.
 use super::*;
 use bevy::render::render_resource::{BufferDescriptor, Texture};
-use glam::DMat4;
 
-/// Coincident color and optical-forward axial metres from one render.
+/// Coincident color and optical-forward axial metres from one render. A pixel that
+/// sees a surface before the near plane has the background's color.
 #[derive(Debug)]
 pub struct RgbdFrame {
     pub epoch: u64,
@@ -23,7 +23,8 @@ pub(super) struct RgbdPending {
     stamp: (u64, Duration),
     size: [u32; 2],
     valid: bool,
-    inverse_projection: DMat4,
+    decoder: depth::Decoder,
+    background: [u8; 4],
     planes: [Arc<PlaneResult>; 2],
     completed: [Option<Option<Vec<u8>>>; 2],
 }
@@ -51,13 +52,18 @@ impl RgbdPending {
             return Ok(None);
         }
         let [rgba, depth] = self.completed;
-        let rgba = rgba.flatten().ok_or(RenderError::ReadbackFailed)?;
+        let mut rgba = rgba.flatten().ok_or(RenderError::ReadbackFailed)?;
         let depth = depth.flatten().ok_or(RenderError::ReadbackFailed)?;
         let [width, height] = self.size;
         if rgba.len() != (width * height * 4) as usize {
             return Err(RenderError::ReadbackFailed);
         }
-        let metres = depth::decode_at_size(&depth, self.inverse_projection, self.size)?;
+        let metres = self.decoder.decode(&depth)?;
+        for (pixel, metres) in rgba.chunks_exact_mut(4).zip(&metres) {
+            if *metres == f32::NEG_INFINITY {
+                pixel.copy_from_slice(&self.background);
+            }
+        }
         Ok(Some(RgbdFrame {
             epoch: self.stamp.0,
             time: self.stamp.1,
@@ -74,6 +80,7 @@ pub(super) fn request(
     depth: &Texture,
     stamp: (u64, Duration),
     calibration: Calibration,
+    background: [u8; 4],
 ) -> Result<RgbdPending, RenderError> {
     let config = calibration.config();
     let (width, height) = (config.width, config.height);
@@ -161,7 +168,8 @@ pub(super) fn request(
         stamp,
         size: [width, height],
         valid: true,
-        inverse_projection: calibration.render_projection().as_dmat4().inverse(),
+        decoder: depth::Decoder::new(calibration)?,
+        background,
         planes,
         completed: [None, None],
     })
@@ -176,7 +184,11 @@ mod tests {
             stamp: (7, Duration::from_millis(11)),
             size: [WIDTH, HEIGHT],
             valid: true,
-            inverse_projection: DMat4::IDENTITY,
+            decoder: depth::Decoder::new(
+                Calibration::from_horizontal_fov(WIDTH, HEIGHT, 1.0, 0.1, 10.0).unwrap(),
+            )
+            .unwrap(),
+            background: [1, 2, 3, 255],
             planes: std::array::from_fn(|_| Arc::new(PlaneResult::default())),
             completed: [None, None],
         }
@@ -252,7 +264,7 @@ mod tests {
             complete(
                 &cut.planes[1],
                 Some(if case == 3 {
-                    1.0f32.to_le_bytes().repeat((WIDTH * HEIGHT) as usize)
+                    1.1f32.to_le_bytes().repeat((WIDTH * HEIGHT) as usize)
                 } else {
                     vec![0; (WIDTH * HEIGHT * 4) as usize]
                 }),
