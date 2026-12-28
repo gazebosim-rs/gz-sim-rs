@@ -54,7 +54,8 @@ A visual must have a `<material>`, whose diffuse color the mesh has. Only an OBJ
 without: as in Gazebo, it then has the materials of its file, from the `.mtl` files that it
 names, which must be in or below its directory. Their diffuse, specular and emissive colors
 and their roughness (`Pr`) show. Textures, transparency, metal (`Pm`) and faces without a
-material are refused, and each material counts as a visual. Colors, materials and textures
+material are refused. A file may have 4,096 materials, and each that a face has counts as a
+visual. Colors, materials and textures
 of other files are not used.
 
 The web viewer refuses a mesh visual that has a `<material>`, and an OBJ that names

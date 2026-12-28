@@ -5,7 +5,13 @@ use super::{
     Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid, io_error,
     read, stl,
 };
-use std::{cell::RefCell, collections::BTreeMap, io::Cursor, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Cursor,
+    path::{Path, PathBuf},
+};
+
+const MAX_MATERIALS: usize = 4096;
 
 /// How a surface of an OBJ file looks. Its textures are not supported.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -16,54 +22,166 @@ pub struct Material {
     pub roughness: f32,
 }
 
-impl Material {
-    /// As Gazebo reads it: what the file leaves out is zero, and the shininess changes nothing.
-    fn read(from: &tobj::Material) -> Result<Self, MeshError> {
-        let refuse = |what| Err(invalid(format!("OBJ material {}: {what}", from.name)));
-        let number = |name| match from.unknown_param.get(name) {
-            Some(text) => text.parse().ok(),
-            None => Some(0.0_f32),
+/// A material as its lines give it. What they leave out is zero.
+#[derive(Default)]
+struct Draft {
+    name: String,
+    colors: [[f32; 3]; 3],
+    roughness: f32,
+    dissolve: Option<bool>,
+    transmission: bool,
+    metal: bool,
+    texture: bool,
+    /// The first property that has no number.
+    unreadable: Option<String>,
+}
+
+impl Draft {
+    /// The numbers after the property `name`. Whatever follows them is no error.
+    fn numbers<const N: usize>(&mut self, name: &str, values: &[&str]) -> [f32; N] {
+        let numbers: Option<Vec<f32>> = values
+            .get(..N)
+            .and_then(|values| values.iter().map(|value| value.parse().ok()).collect())
+            .filter(|numbers: &Vec<f32>| numbers.iter().all(|number| number.is_finite()));
+        let Some(numbers) = numbers else {
+            self.unreadable.get_or_insert_with(|| name.to_owned());
+            return [0.0; N];
         };
-        let texture = [
-            &from.ambient_texture,
-            &from.diffuse_texture,
-            &from.specular_texture,
-            &from.normal_texture,
-            &from.shininess_texture,
-            &from.dissolve_texture,
-        ]
-        .into_iter()
-        .any(Option::is_some)
-            || from.unknown_param.keys().any(|name| {
+        std::array::from_fn(|index| numbers[index])
+    }
+
+    fn property(&mut self, name: &str, values: &[&str]) {
+        match name {
+            "Kd" => self.colors[0] = self.numbers(name, values),
+            "Ks" => self.colors[1] = self.numbers(name, values),
+            "Ke" => self.colors[2] = self.numbers(name, values),
+            "Pr" => [self.roughness] = self.numbers(name, values),
+            "Pm" => self.metal = self.numbers(name, values) != [0.0],
+            // It wins over `Tr`, wherever it is.
+            "d" => self.dissolve = Some(self.numbers(name, values) != [1.0]),
+            "Tr" => self.transmission = self.numbers(name, values) != [0.0],
+            _ => {
                 let name = name.to_ascii_lowercase();
-                name.starts_with("map_")
-                    || ["bump", "norm", "refl", "disp", "decal"].contains(&name.as_str())
-            });
-        if texture {
+                self.texture |= !values.is_empty()
+                    && (name.starts_with("map_")
+                        || ["bump", "norm", "refl", "disp", "decal"].contains(&name.as_str()));
+            }
+        }
+    }
+
+    fn material(&self) -> Result<Material, MeshError> {
+        let refuse = |what: &str| Err(invalid(format!("OBJ material {}: {what}", self.name)));
+        if let Some(name) = &self.unreadable {
+            return refuse(&format!("{name} lacks a number"));
+        }
+        if self.texture {
             return refuse("textures are unsupported");
         }
-        if from.dissolve.unwrap_or(1.0) != 1.0 || number("Tr") != Some(0.0) {
+        if self.dissolve.unwrap_or(self.transmission) {
             return refuse("transparency is unsupported");
         }
-        if number("Pm") != Some(0.0) {
+        if self.metal {
             return refuse("metal is unsupported");
         }
-        let Some(roughness) = number("Pr").filter(|value| (0.0..=1.0).contains(value)) else {
+        if !(0.0..=1.0).contains(&self.roughness) {
             return refuse("the roughness is not between 0 and 1");
-        };
-        let colors = [from.diffuse, from.specular, from.emissive].map(Option::unwrap_or_default);
-        if !colors.as_flattened().iter().all(|value| value.is_finite()) {
-            return refuse("a color is not finite");
         }
-        let [diffuse, specular, emissive] =
-            colors.map(|color| color.map(|value| value.clamp(0.0, 1.0)));
-        Ok(Self {
+        let [diffuse, specular, emissive] = self
+            .colors
+            .map(|color| color.map(|value| value.clamp(0.0, 1.0)));
+        Ok(Material {
             diffuse,
             specular,
             emissive,
-            roughness,
+            roughness: self.roughness,
         })
     }
+}
+
+/// The materials of the files that an OBJ names, read as Gazebo reads them.
+struct Palette<'a> {
+    root: &'a Path,
+    files: BTreeSet<PathBuf>,
+    bytes: usize,
+    drafts: Vec<Draft>,
+    /// Of several materials of one name, the first.
+    names: BTreeMap<String, usize>,
+    /// Why the first line without any file that exists failed, which matters once a face lacks a material.
+    missing: Option<MeshError>,
+    /// The number of faces before each `usemtl`, and its material.
+    uses: Vec<(usize, Option<usize>)>,
+}
+
+impl Palette<'_> {
+    fn line(&mut self, command: &str, rest: &str, faces: usize) -> Result<(), MeshError> {
+        if command == "usemtl" {
+            self.uses.push((faces, self.names.get(rest).copied()));
+            return Ok(());
+        }
+        // Alternatives, of which the first that exists counts.
+        let mut missing = None;
+        for name in rest.split_whitespace() {
+            let path = self.root.join(name);
+            match path.canonicalize() {
+                Ok(path) => return self.library(path),
+                Err(error) => missing = missing.or(Some(io_error(&path, error))),
+            }
+        }
+        self.missing = self.missing.take().or(missing);
+        Ok(())
+    }
+
+    fn library(&mut self, path: PathBuf) -> Result<(), MeshError> {
+        if !path.starts_with(self.root) {
+            return Err(invalid("OBJ material file is outside its directory"));
+        }
+        if self.files.contains(&path) {
+            return Ok(());
+        }
+        let bytes = read(&path)?;
+        self.files.insert(path);
+        self.bytes += bytes.len();
+        if self.bytes > FILE_BYTES {
+            return Err(invalid("OBJ material files exceed 16 MiB"));
+        }
+        let first = self.drafts.len();
+        for line in String::from_utf8_lossy(&bytes).lines() {
+            let (command, rest) = command(line);
+            if command == "newmtl" {
+                if self.drafts.len() == MAX_MATERIALS {
+                    return Err(invalid("OBJ has more than 4096 materials"));
+                }
+                self.names
+                    .entry(rest.to_owned())
+                    .or_insert(self.drafts.len());
+                self.drafts.push(Draft {
+                    name: rest.to_owned(),
+                    ..Draft::default()
+                });
+            } else if let Some(draft) = self.drafts[first..].last_mut() {
+                let values: Vec<_> = rest.split_whitespace().take(3).collect();
+                draft.property(command, &values);
+            }
+        }
+        Ok(())
+    }
+
+    /// The index of the material of a face.
+    fn of(&mut self, face: usize) -> Result<usize, MeshError> {
+        let used = self.uses.partition_point(|&(faces, _)| faces <= face);
+        let material = used.checked_sub(1).and_then(|index| self.uses[index].1);
+        material.ok_or_else(|| {
+            let unknown = || invalid("OBJ has a face without a known material");
+            self.missing.take().unwrap_or_else(unknown)
+        })
+    }
+}
+
+/// The first word of a line, and the rest, which may have spaces and `#` in names.
+fn command(line: &str) -> (&str, &str) {
+    let line = line.trim();
+    let (command, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    (command, rest.trim_start())
 }
 
 fn reference(value: &str, count: usize) -> Result<(), MeshError> {
@@ -101,15 +219,12 @@ fn corner(value: &str, counts: [usize; 3]) -> Result<(), MeshError> {
     }
 }
 
-/// What to do with the names of materials and their files.
-#[derive(Clone, Copy)]
-enum Names {
-    Refuse,
-    LeaveOut,
-    Keep,
-}
-
-fn envelope(bytes: &[u8], names: Names) -> Result<Vec<u8>, MeshError> {
+/// The lines for the parser. `material` has those that name materials and their files, with the
+/// number of faces before them.
+fn envelope(
+    bytes: &[u8],
+    mut material: impl FnMut(&str, &str, usize) -> Result<(), MeshError>,
+) -> Result<Vec<u8>, MeshError> {
     if bytes.is_empty() || bytes.len() > FILE_BYTES || bytes.contains(&0) {
         return Err(invalid(
             "OBJ input is empty, contains NUL or exceeds 16 MiB",
@@ -122,6 +237,11 @@ fn envelope(bytes: &[u8], names: Names) -> Result<Vec<u8>, MeshError> {
     for line in text.lines() {
         if line.len() > 2048 || line.contains('\\') {
             return Err(invalid("OBJ line is excessive or uses continuation syntax"));
+        }
+        let (name, rest) = command(line);
+        if matches!(name, "mtllib" | "usemtl") {
+            material(name, rest, faces)?;
+            continue;
         }
         let line = line
             .split('#')
@@ -184,13 +304,7 @@ fn envelope(bytes: &[u8], names: Names) -> Result<Vec<u8>, MeshError> {
                     return Err(invalid("OBJ smoothing metadata is invalid"));
                 }
             }
-            "mtllib" | "usemtl" if matches!(names, Names::LeaveOut) => continue,
-            "mtllib" | "usemtl" if matches!(names, Names::Keep) => {}
-            _ => {
-                return Err(invalid(
-                    "OBJ directive/material/external resource is unsupported",
-                ));
-            }
+            _ => return Err(unsupported()),
         }
         admitted.extend(line.as_bytes());
         admitted.push(b'\n');
@@ -199,6 +313,10 @@ fn envelope(bytes: &[u8], names: Names) -> Result<Vec<u8>, MeshError> {
         return Err(invalid("OBJ has no triangle faces"));
     }
     Ok(admitted)
+}
+
+fn unsupported() -> MeshError {
+    invalid("OBJ directive/material/external resource is unsupported")
 }
 
 /// Decode local triangle-only OBJ to unscaled Z-up geometry. f32 parsing matches
@@ -210,13 +328,11 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
 
 /// Materials are refused only for [`Detail::All`].
 fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> {
-    let names = match detail {
-        Detail::All => Names::Refuse,
-        _ => Names::LeaveOut,
-    };
-    let forbidden = |_: &Path| Err(tobj::LoadError::MaterialParseError);
-    let Parsed { mesh, .. } = parse(&envelope(bytes, names)?, detail, forbidden)?;
-    Ok(mesh)
+    let admitted = envelope(bytes, |_, _, _| match detail {
+        Detail::All => Err(unsupported()),
+        _ => Ok(()),
+    })?;
+    Ok(parse(&admitted, detail)?.0)
 }
 
 /// The triangles of each material that has some, in Z-up axes and without those that have no
@@ -225,60 +341,29 @@ pub(super) fn painted(
     bytes: &[u8],
     root: &Path,
 ) -> Result<Vec<(Material, TriangleMesh)>, MeshError> {
-    let failure = RefCell::new(None);
-    let library = |name: &Path| {
-        let path = root.join(name);
-        let read = path
-            .canonicalize()
-            .map_err(|error| io_error(&path, error))
-            .and_then(|path| {
-                if path.starts_with(root) {
-                    read(&path)
-                } else {
-                    Err(invalid("OBJ material file is outside its directory"))
-                }
-            });
-        // The parser would panic at a color of fewer numbers.
-        let read = read.and_then(|bytes| {
-            let short = String::from_utf8_lossy(&bytes).lines().any(|line| {
-                let mut words = line.split_whitespace();
-                matches!(words.next(), Some("Ka" | "Kd" | "Ks" | "Ke")) && words.count() < 3
-            });
-            if short {
-                return Err(invalid(
-                    "OBJ material has a color of fewer than three numbers",
-                ));
-            }
-            Ok(bytes)
-        });
-        match read {
-            Ok(bytes) => tobj::load_mtl_buf(&mut bytes.as_slice()),
-            Err(error) => {
-                failure.borrow_mut().get_or_insert(error);
-                Err(tobj::LoadError::OpenFileFailed)
-            }
-        }
+    let mut palette = Palette {
+        root,
+        files: BTreeSet::new(),
+        bytes: 0,
+        drafts: Vec::new(),
+        names: BTreeMap::new(),
+        missing: None,
+        uses: Vec::new(),
     };
-    let parsed = parse(&envelope(bytes, Names::Keep)?, Detail::Visible, library);
-    if let Some(error) = failure.take() {
-        return Err(error);
-    }
-    let Parsed {
-        mesh,
-        materials,
-        painted,
-    } = parsed?;
+    let admitted = envelope(bytes, |command, rest, faces| {
+        palette.line(command, rest, faces)
+    })?;
+    let (mesh, faces) = parse(&admitted, Detail::Visible)?;
     let mut parts = BTreeMap::new();
-    for (face, material) in mesh.triangles.iter().zip(painted) {
-        let index = material.ok_or_else(|| invalid("OBJ has a face without a known material"))?;
-        let (part, moved) = parts.entry(index).or_insert_with(|| {
+    for (triangle, face) in mesh.triangles.iter().zip(faces) {
+        let (part, moved) = parts.entry(palette.of(face)?).or_insert_with(|| {
             let part = TriangleMesh {
                 vertices: Vec::new(),
                 triangles: Vec::new(),
             };
             (part, BTreeMap::new())
         });
-        part.triangles.push(face.map(|corner| {
+        part.triangles.push(triangle.map(|corner| {
             *moved.entry(corner).or_insert_with(|| {
                 part.vertices.push(mesh.vertices[corner as usize]);
                 part.vertices.len() as u32 - 1
@@ -287,35 +372,28 @@ pub(super) fn painted(
     }
     parts
         .into_iter()
-        .map(|(index, (part, _))| Ok((Material::read(&materials[index])?, part)))
+        .map(|(index, (part, _))| Ok((palette.drafts[index].material()?, part)))
         .collect()
 }
 
-struct Parsed {
-    mesh: TriangleMesh,
-    materials: Vec<tobj::Material>,
-    /// The index of the material of each triangle.
-    painted: Vec<Option<usize>>,
-}
-
-fn parse(
-    admitted: &[u8],
-    detail: Detail,
-    library: impl Fn(&Path) -> tobj::MTLLoadResult,
-) -> Result<Parsed, MeshError> {
+/// The mesh, and which face of the file each of its triangles is.
+fn parse(admitted: &[u8], detail: Detail) -> Result<(TriangleMesh, Vec<usize>), MeshError> {
     let options = tobj::LoadOptions {
         single_index: false,
         triangulate: false,
         ..Default::default()
     };
-    let (models, materials) = tobj::load_obj_buf(&mut Cursor::new(admitted), &options, library)
-        .map_err(|error| invalid(format!("invalid OBJ: {error}")))?;
+    let (models, materials) = tobj::load_obj_buf(&mut Cursor::new(admitted), &options, |_| {
+        Err(tobj::LoadError::MaterialParseError)
+    })
+    .map_err(|error| invalid(format!("invalid OBJ: {error}")))?;
     let materials =
         materials.map_err(|error| invalid(format!("invalid OBJ materials: {error}")))?;
-    if materials.is_empty() && models.len() > 128 {
+    if !materials.is_empty() || models.len() > 128 {
         return Err(invalid("OBJ model count is unsupported"));
     }
-    let mut painted = Vec::new();
+    let mut faces = Vec::new();
+    let mut read = 0;
     let mut mesh = TriangleMesh {
         vertices: Vec::new(),
         triangles: Vec::new(),
@@ -332,6 +410,8 @@ fn parse(
             return Err(invalid("OBJ contains unsupported mesh data"));
         }
         for triangle in parsed.indices.chunks_exact(3) {
+            let number = read;
+            read += 1;
             if mesh.triangles.len() == MAX_TRIANGLES {
                 return Err(invalid("OBJ aggregate triangle limit"));
             }
@@ -371,18 +451,14 @@ fn parse(
             }
             stl::normal(&mesh.vertices, face, "OBJ")?;
             mesh.triangles.push(face);
-            painted.push(parsed.material_id);
+            faces.push(number);
         }
     }
     if mesh.triangles.is_empty() {
         return Err(invalid("OBJ has no decoded triangles"));
     }
     stl::on_surface(&left_out, &indexed, &mesh.triangles, "OBJ")?;
-    Ok(Parsed {
-        mesh,
-        materials,
-        painted,
-    })
+    Ok((mesh, faces))
 }
 
 pub(super) fn scaled(
