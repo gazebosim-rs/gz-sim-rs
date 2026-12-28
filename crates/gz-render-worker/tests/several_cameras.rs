@@ -3,7 +3,7 @@
 //! Several cameras of both kinds and of different sizes, each with its renderer.
 use gz_camera_output::{CameraOutputError, CameraServer, CameraServerError, CameraServerOptions};
 use gz_render_scene::SnapshotError;
-use gz_sim_core::EntityId;
+use gz_sim_core::{EntityId, Simulation};
 use gz_sim_proto::{
     msgs::{CameraInfo, Image, PixelFormatType, WorldControl, WorldReset},
     prost::Message,
@@ -74,6 +74,10 @@ fn application(
     source: &str,
     endpoint: &str,
 ) -> Result<(CameraServer, CameraServerOptions), CameraServerError> {
+    serve(load(source), endpoint)
+}
+
+fn load(source: &str) -> Simulation {
     let mut sim = load_world_with_sdf_step(
         source,
         "file:///several.sdf",
@@ -83,6 +87,13 @@ fn application(
     )
     .unwrap();
     sim.set_paused(false);
+    sim
+}
+
+fn serve(
+    sim: Simulation,
+    endpoint: &str,
+) -> Result<(CameraServer, CameraServerOptions), CameraServerError> {
     let settings = CameraServerOptions {
         worker_path: env!("CARGO_BIN_EXE_gz-render-worker").into(),
         origin: [0.0; 3],
@@ -347,7 +358,6 @@ fn rgbd_view(visuals: &str) -> Result<[Vec<u8>; 2], CameraServerError> {
 
 /// The same, with `elements` in the world.
 fn rgbd_view_in(visuals: &str, elements: &str) -> Result<[Vec<u8>; 2], CameraServerError> {
-    let (session, endpoint) = observer();
     let mut source = world(&[("rgbd_camera", [320, 200])]);
     // Into the link of the wall.
     let wall = source.find("<visual").unwrap();
@@ -356,8 +366,15 @@ fn rgbd_view_in(visuals: &str, elements: &str) -> Result<[Vec<u8>; 2], CameraSer
         r#"<frame name="tilted"><pose relative_to="body">-1 -0.3 0.1 0.4 0.3 0.2</pose></frame>"#;
     let link = source[..wall].rfind("<link").unwrap();
     source.insert_str(link, tilted);
-    let source = source.replace("</world>", &format!("{elements}</world>"));
-    let (mut app, settings) = application(&source, &endpoint)?;
+    rgbd_images(load(
+        &source.replace("</world>", &format!("{elements}</world>")),
+    ))
+}
+
+/// The first color and depth image of the only camera in `sim`.
+fn rgbd_images(sim: Simulation) -> Result<[Vec<u8>; 2], CameraServerError> {
+    let (session, endpoint) = observer();
+    let (mut app, settings) = serve(sim, &endpoint)?;
     let images = ["image", "depth_image"].map(|name| {
         let topic = format!("/rig_0/{name}");
         let key = app.server().options().topic_key(&topic).unwrap();
@@ -396,6 +413,53 @@ fn visual(pose: &str, geometry: &str) -> String {
 fn depths(bytes: &[u8]) -> Vec<f32> {
     let words = bytes.as_chunks().0.iter();
     words.map(|word| f32::from_le_bytes(*word)).collect()
+}
+
+#[test]
+fn an_rgbd_camera_clips_its_depth_image_alone() {
+    // A box 1.4 m away, before the wall at 2 m.
+    let shape = "<visual name='near'><pose relative_to='body'>-1.05 0 0 0 0 0</pose><geometry><box><size>0.1 0.4 0.4</size></box></geometry><material><diffuse>0 1 0 1</diffuse></material></visual>";
+    let view = |clip: [Option<f64>; 2]| {
+        let source = world(&[("rgbd_camera", [320, 200])]);
+        let wall = source.find("<visual").unwrap();
+        let mut sim = load(&(source[..wall].to_owned() + shape + &source[wall..]));
+        let world = sim.world_mut();
+        let mut sensors = world.query::<&mut CameraSensor>();
+        let mut sensor = sensors.single_mut(world).unwrap();
+        let sdformat::SensorConfig::Camera(camera) =
+            &mut std::sync::Arc::make_mut(&mut sensor.0).config
+        else {
+            panic!("a camera")
+        };
+        let [near, far] = clip;
+        camera.has_depth_near_clip = near.is_some();
+        camera.depth_near_clip = near.unwrap_or(5.0);
+        camera.has_depth_far_clip = far.is_some();
+        camera.depth_far_clip = far.unwrap_or(0.5);
+        let [color, depth] = rgbd_images(sim).unwrap();
+        (color, depths(&depth))
+    };
+    let (color, whole) = view([None, None]);
+    let boxed = whole.iter().filter(|depth| **depth < 1.5).count();
+    assert!(boxed > 500 && boxed < whole.len() / 2, "{boxed}");
+    assert!(whole.iter().all(|depth| depth.is_finite()));
+    for clip in [
+        [Some(1.5), None],
+        [None, Some(1.5)],
+        [Some(0.5), Some(1.5)],
+        [Some(0.5), Some(6.0)],
+    ] {
+        let (clipped_color, clipped) = view(clip);
+        assert!(clipped_color == color, "{clip:?}");
+        for (depth, clipped) in whole.iter().zip(clipped) {
+            let expected = match f64::from(*depth) {
+                depth if clip[1].is_some_and(|far| depth > far) => f32::INFINITY,
+                depth if clip[0].is_some_and(|near| depth < near) => f32::NEG_INFINITY,
+                _ => *depth,
+            };
+            assert_eq!(clipped, expected, "{clip:?}");
+        }
+    }
 }
 
 #[test]

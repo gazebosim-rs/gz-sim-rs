@@ -136,6 +136,8 @@ Added:
   0.005 kg·m² take about five times as long to step as with 0.1.
 - The `Sensors` system may be declared on a model, as robots described in URDF do, and
   on several. It serves the world, as upstream.
+- An RGBD camera may have a `<depth_camera><clip>`, and a camera Gaussian noise without
+  mean and deviation, which adds nothing. Robot descriptions often have both.
 
 Changed:
 

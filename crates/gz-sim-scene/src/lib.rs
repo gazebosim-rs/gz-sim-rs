@@ -349,12 +349,10 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
         && camera.anti_aliasing == 4
         && !camera.triggered
         && !camera.save_frames
-        && camera.image_noise == sdformat::Noise::default()
+        && has_no_noise(&camera.image_noise)
         && camera.distortion == sdformat::CameraDistortion::default()
         && camera.pose == sdformat::Pose::default()
         && supports_camera_visibility_bits(camera.visibility_mask)
-        && !camera.has_depth_near_clip
-        && !camera.has_depth_far_clip
         && !camera.has_segmentation_type
         && !camera.has_bounding_box_type
         && (!camera.lens.has_intrinsics || {
@@ -379,6 +377,14 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
         && camera.far_clip.is_finite()
         && camera.near_clip > 0.0
         && camera.far_clip > camera.near_clip
+}
+
+/// Images take only the mean and deviation of Gaussian noise, as upstream.
+fn has_no_noise(noise: &sdformat::Noise) -> bool {
+    match noise.kind {
+        sdformat::NoiseKind::Gaussian => noise.mean == 0.0 && noise.stddev == 0.0,
+        _ => *noise == sdformat::Noise::default(),
+    }
 }
 
 /// Construction metadata. Editing it does not reconfigure an installed backend.
