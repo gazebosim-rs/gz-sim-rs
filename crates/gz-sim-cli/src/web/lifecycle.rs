@@ -730,6 +730,7 @@ impl Lifecycle {
             }
             Operation::GetState(id) => {
                 catalog.encode()?;
+                admit_model_removal(sim, *id).map_err(|_| invalid())?;
                 Ok((*id, Some(model_state(sim, *id).map_err(|_| invalid())?)))
             }
             Operation::SetState(id, state) => {
