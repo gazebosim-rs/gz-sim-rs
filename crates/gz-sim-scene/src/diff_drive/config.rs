@@ -166,19 +166,19 @@ pub(super) fn parse_for_engine(
     let right = fields
         .get("right_joint")
         .ok_or_else(|| error(model, "DiffDrive wheel pair"))?;
-    let caster = model
-        .joints
-        .iter()
-        .find(|joint| joint.kind == JointKind::Ball);
-    let caster_count = usize::from(local && caster.is_some());
     require(
         !left.is_empty()
             && !right.is_empty()
             && left != right
             && !left.contains("::")
             && !right.contains("::")
-            && model.links.len() == 3 + caster_count
-            && model.joints.len() == 2 + caster_count
+            // With the one parent per link that joint admission asks for, one free tree.
+            && model.links.len() == model.joints.len() + 1
+            && model
+                .joints
+                .iter()
+                .all(|joint| model.links.iter().any(|link| link.name == joint.parent))
+            && (local || model.links.len() == 3)
             && model
                 .links
                 .iter()
@@ -206,7 +206,6 @@ pub(super) fn parse_for_engine(
         "DiffDrive wheel pair",
     )?;
     let mut positions = [[0.0; 3]; 2];
-    let mut children = BTreeSet::new();
     let mut wheel_speed = [0.0; 2];
     let mut wheel_force = [0.0; 2];
     for (index, name) in [left, right].into_iter().enumerate() {
@@ -224,7 +223,6 @@ pub(super) fn parse_for_engine(
             joint.kind == JointKind::Revolute
                 && joint.parent == parent_name
                 && joint.child != parent_name
-                && children.insert(&joint.child)
                 && joint.axis2.is_none()
                 && joint.pose.transform == Transform::default()
                 && (joint.pose.relative_to.is_empty() || joint.pose.relative_to == joint.child)
@@ -260,16 +258,6 @@ pub(super) fn parse_for_engine(
         positions[index] = child.pose.transform.translation;
         wheel_speed[index] = axis.velocity.min(f64::MAX);
         wheel_force[index] = axis.effort.min(f64::MAX);
-    }
-    if let Some(caster) = caster {
-        require(
-            caster.parent == parent_name
-                && caster.child != parent_name
-                && !children.contains(&caster.child)
-                && model.links.iter().any(|link| link.name == caster.child),
-            &model.scoped_name,
-            "DiffDrive caster attachment",
-        )?;
     }
     // SDF wheel poses are often rounded to micrometres in the source model.
     let tolerance = if local { 1e-5 } else { 0. };
