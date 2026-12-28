@@ -69,7 +69,7 @@ a visual. Colors, materials and textures of other files are not used.
 A texture is a PNG or JPEG of at most 16 MiB and 8,192 pixels a side, and those of a
 file may have 64 Mi pixels together. The process of each camera holds its own copy, of
 5.3 bytes a pixel, and more while it loads. The file must be in the directory above that
-of the mesh, in the model directory, or below either; one not found from the mesh is
+of the mesh, in the directory of the model or ROS package, or below either; one not found from the mesh is
 sought in `../materials/textures`. A missing one is an error, where Gazebo shows the
 mesh without it. It repeats beyond its edges, and its alpha does not show. As in Gazebo,
 a greyscale image without alpha, and any image of 16 bits a channel, gives amounts of

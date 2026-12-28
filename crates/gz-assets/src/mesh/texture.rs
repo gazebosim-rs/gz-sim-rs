@@ -65,7 +65,7 @@ impl<'a> Images<'a> {
 
     /// As in Gazebo, beside the mesh or in the `materials/textures` beside its directory. Many
     /// models name the latter in full, so an image may be anywhere in that parent directory, or
-    /// in that of the model.
+    /// in that of the model or ROS package.
     fn load(&mut self, name: &str) -> Result<usize, MeshError> {
         let beside = self.root.join(name);
         let shared = self.root.join("../materials/textures").join(name);
@@ -73,7 +73,10 @@ impl<'a> Images<'a> {
             (Ok(path), _) | (Err(_), Ok(path)) => path,
             (Err(error), Err(_)) => return Err(io_error(&beside, error)),
         };
-        let model = |directory: &&Path| directory.join("model.config").is_file();
+        let model = |directory: &&Path| {
+            let files = ["model.config", "package.xml"];
+            files.iter().any(|file| directory.join(file).is_file())
+        };
         let allowed = [self.root.parent(), self.root.ancestors().find(model)];
         if !allowed
             .into_iter()
