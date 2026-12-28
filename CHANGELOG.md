@@ -48,6 +48,9 @@ Added:
 - Cameras show the diffuse texture of Collada and OBJ meshes, from a PNG or JPEG file.
 - Collisions of meshes leave out also triangles whose three corners are on one line, if an edge
   of another triangle or two of its own cover it.
+- A collision or visual mesh may have a `model://` or `package://` URI, found on the
+  resource paths as included models are. The meshes of an included Fuel model come from the cache.
+  Applications pass `WorldRuntimeOptions::mesh_resources`.
 
 Changed:
 
