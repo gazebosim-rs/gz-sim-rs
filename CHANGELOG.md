@@ -19,24 +19,20 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
-- `/world/<name>/set_physics` sets the real-time factor a world runs at (part of
-  FW8). It refuses another step size or gravity, which cannot change in a run.
-  An embedder paces by `Server::real_time_factor`.
-- `/world/<name>/create` and `/world/<name>/create_multiple` add models from SDF to a
-  running world, as upstream's `UserCommands` (part of FW8). The reply says whether they
-  were created, and why not. See [HEADLESS.md](docs/HEADLESS.md) for which models can be.
-  An embedder calls `Server::create_model`.
-- `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
-  while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
-  whether they were put there; upstream's says only that the request was queued.
-  Models with joints are refused; sensors on the link move with it.
-- Input logs (part of FW16 and FW20): `gz-sim-rs WORLD --server --record-inputs FILE`
-  writes each input that changes a world with the step it took effect on, and
-  `--replay-inputs FILE` applies them on those steps again. An embedder uses
-  `Server::record_inputs`, `take_recorded_inputs` and `schedule_input`. See
-  [INPUT_LOG.md](docs/INPUT_LOG.md).
+- `CollisionGeometry` holds the shape each collision declares, on collision
+  entities, runtime clones included; reset restores it.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- The `Sensors` system may be declared on a model, as robots described in URDF do, and
+  on several. It serves the world, as upstream.
+- The multifidelity engine applies the `<friction>` of a revolute or prismatic
+  joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
+  joint of a kind other than revolute and fixed. It used to be refused.
+  A joint that friction holds still sags slowly under a load with a lever arm, most
+  in a chain of such joints and at long steps; on a robot mounted to the world,
+  `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
+  Such a robot cannot be parked while friction holds a load.
+  `set_robot_joint_friction` sets friction on the engine.
 
 Changed:
 
@@ -146,6 +142,8 @@ Added:
 - `LocalResources::with_downloading_fuel` and the CLI's `--fuel-download`
   download a Fuel model include the cache misses, with its dependencies,
   instead of failing. Cache-only lookup stays the default.
+- `gz-sim-rs URL` and `LocalResources::read_world` load the world a Fuel URL names
+  (FW7), from the cache or, with `--fuel-download`, from the server.
 - A collision `<surface>` that only sets `<torsional><coefficient>0` loads
   on every engine as an omitted surface. No engine models torsional
   friction, so it states what they already do. Fuel's warehouse models and
