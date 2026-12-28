@@ -29,7 +29,7 @@ Added:
 - `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
   while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
   whether they were put there; upstream's says only that the request was queued.
-  Models with joints or sensors are refused.
+  Models with joints are refused; sensors on the link move with it.
 - Input logs (part of FW16 and FW20): `gz-sim-rs WORLD --server --record-inputs FILE`
   writes each input that changes a world with the step it took effect on, and
   `--replay-inputs FILE` applies them on those steps again. An embedder uses

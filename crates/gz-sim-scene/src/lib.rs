@@ -127,7 +127,10 @@ pub use lifecycle::{RemoveError, remove_model};
 mod payload_carry;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
-pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
+pub use world_edit::{
+    ModelState, WorldEditError, admit_model_removal, model_state, model_visual_pose,
+    set_model_state,
+};
 mod world_create;
 mod world_spawn;
 pub use world_create::{CreateError, ModelSource, create_model};

@@ -5,8 +5,8 @@ use super::{assets, snapshot};
 use bevy_ecs::prelude::{ChildOf, Children};
 use gz_sim_core::{EntityId, Simulation, next_entity_id};
 use gz_sim_scene::{
-    EntityKind, ModelState, ModelTemplate, Name, WorldPose, model_state, model_visual_pose,
-    prepare_model_template,
+    EntityKind, ModelState, ModelTemplate, Name, WorldPose, admit_model_removal, model_state,
+    model_visual_pose, prepare_model_template,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -429,7 +429,7 @@ impl Catalogs {
                 continue;
             }
             visuals.sort_unstable();
-            let admitted = self.can_edit_state && model_state(sim, id).is_ok();
+            let admitted = self.can_edit_state && admit_model_removal(sim, id).is_ok();
             models.push(Model {
                 model_id: id,
                 name: root.get::<Name>().ok_or_else(invalid)?.0.clone(),
