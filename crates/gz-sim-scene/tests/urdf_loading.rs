@@ -198,11 +198,11 @@ impl ResourceResolver for NoIo {
 #[test]
 fn malformed_extensions_topology_and_resource_references_fail_without_io() {
     let resolver = NoIo(AtomicUsize::new(0));
-    let mut cases = vec![
+    let cases = [
         BODY.replace("value=\"1\"", "value=\"NaN\""),
         BODY.replace("</robot>", "<include><uri>model://other</uri></include></robot>"),
         BODY.replace("</robot>", "<plugin name='custom' filename='custom'/></robot>"),
-        HINGE.replace("type=\"continuous\"", "type=\"fixed\""),
+        HINGE.replace("type=\"continuous\"", "type=\"hinge\""),
         HINGE.replace("link=\"child\"", "link=\"missing\""),
         "<!DOCTYPE robot [<!ENTITY file SYSTEM 'file:///must-not-read'>]><robot name='r'>&file;</robot>".into(),
     ];
@@ -211,10 +211,12 @@ fn malformed_extensions_topology_and_resource_references_fail_without_io() {
         "package://robot/shape.stl",
         "https://example.invalid/shape.stl",
     ] {
-        cases.push(BODY.replace(
-            "<sphere radius=\"0.2\"/>",
-            &format!("<mesh filename='{uri}'/>"),
-        ));
+        let mesh = format!("<mesh filename='{uri}'/>");
+        let xml = BODY.replace("<sphere radius=\"0.2\"/>", &mesh);
+        let options = options(PhysicsEngine::Rapier);
+        let refused = load_urdf_world(&xml, "invalid.urdf", "default", &resolver, options);
+        let why = refused.err().expect("a mesh of no local file").to_string();
+        assert!(why.contains("must be a local SDF file"), "{why}");
     }
     for xml in cases {
         assert!(
