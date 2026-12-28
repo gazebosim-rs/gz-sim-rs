@@ -109,18 +109,26 @@ struct Palette<'a> {
     /// Why the first line without any file that exists failed, which matters once a face lacks a material.
     missing: Option<MeshError>,
     /// The number of faces before each `usemtl`, and its material.
-    uses: Vec<(usize, Option<usize>)>,
+    uses: Vec<(usize, Result<usize, String>)>,
+    /// The number of names of files so far.
+    named: usize,
 }
 
 impl Palette<'_> {
     fn line(&mut self, command: &str, rest: &str, faces: usize) -> Result<(), MeshError> {
         if command == "usemtl" {
-            self.uses.push((faces, self.names.get(rest).copied()));
+            let known = self.names.get(rest).copied();
+            self.uses
+                .push((faces, known.ok_or_else(|| rest.to_owned())));
             return Ok(());
         }
         // Alternatives, of which the first that exists counts.
         let mut missing = None;
         for name in rest.split_whitespace() {
+            self.named += 1;
+            if self.named > MAX_MATERIALS {
+                return Err(invalid("OBJ names more than 4096 material files"));
+            }
             let path = self.root.join(name);
             match path.canonicalize() {
                 Ok(path) => return self.library(path),
@@ -147,7 +155,7 @@ impl Palette<'_> {
         let first = self.drafts.len();
         for line in String::from_utf8_lossy(&bytes).lines() {
             let (command, rest) = command(line);
-            if command == "newmtl" {
+            if command == "newmtl" && !rest.is_empty() {
                 if self.drafts.len() == MAX_MATERIALS {
                     return Err(invalid("OBJ has more than 4096 materials"));
                 }
@@ -167,13 +175,17 @@ impl Palette<'_> {
     }
 
     /// The index of the material of a face.
-    fn of(&mut self, face: usize) -> Result<usize, MeshError> {
-        let used = self.uses.partition_point(|&(faces, _)| faces <= face);
-        let material = used.checked_sub(1).and_then(|index| self.uses[index].1);
-        material.ok_or_else(|| {
-            let unknown = || invalid("OBJ has a face without a known material");
-            self.missing.take().unwrap_or_else(unknown)
-        })
+    fn of(&self, face: usize) -> Result<usize, MeshError> {
+        let used = self.uses.partition_point(|(faces, _)| *faces <= face);
+        let unknown = match used.checked_sub(1).map(|index| &self.uses[index].1) {
+            Some(Ok(material)) => return Ok(*material),
+            Some(Err(name)) => format!("OBJ has no material {name:?}"),
+            None => "OBJ has a face without a material".into(),
+        };
+        Err(invalid(match &self.missing {
+            Some(error) => format!("{unknown}: {error}"),
+            None => unknown,
+        }))
     }
 }
 
@@ -239,6 +251,10 @@ fn envelope(
             return Err(invalid("OBJ line is excessive or uses continuation syntax"));
         }
         let (name, rest) = command(line);
+        // With `#` in the word, the rest is a comment.
+        let (name, rest) = name
+            .split_once('#')
+            .map_or((name, rest), |(name, _)| (name, ""));
         if matches!(name, "mtllib" | "usemtl") {
             material(name, rest, faces)?;
             continue;
@@ -349,6 +365,7 @@ pub(super) fn painted(
         names: BTreeMap::new(),
         missing: None,
         uses: Vec::new(),
+        named: 0,
     };
     let admitted = envelope(bytes, |command, rest, faces| {
         palette.line(command, rest, faces)

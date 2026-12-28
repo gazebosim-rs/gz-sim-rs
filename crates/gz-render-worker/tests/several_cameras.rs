@@ -660,4 +660,22 @@ fn an_obj_mesh_without_a_material_has_those_of_its_file() {
     assert!(green[0] == 0 && green[1] == red[0], "{green:?}");
     // Half as bright, in sRGB.
     assert!(green[2].abs_diff(188) <= 1, "{green:?}");
+
+    // Each material counts as a visual.
+    let shape = |index| {
+        format!(
+            "<visual name='v{index}'><geometry><box><size>1 1 1</size></box></geometry><material><diffuse>1 1 1 1</diffuse></material></visual>"
+        )
+    };
+    let many: String = (0..4090).map(shape).collect();
+    let many = |more: usize| {
+        let more: String = (5000..5000 + more).map(shape).collect();
+        format!(
+            "<model name='many'><pose>0 0 -50 0 0 0</pose><static>true</static><link name='l'><collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>{many}{more}</link></model>"
+        )
+    };
+    // With the wall and the two of the file.
+    assert!(view("", "", &many(3)).is_ok());
+    let error = format!("{:?}", view("", "", &many(4)).unwrap_err());
+    assert!(error.contains("at most 4096"), "{error}");
 }

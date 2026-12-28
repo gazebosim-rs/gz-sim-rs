@@ -116,7 +116,7 @@ fn collisions_ignore_the_materials_that_an_obj_names() {
     let plain = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 3 4\n";
     let expected = load(plain).expect("plain");
     // There is no such file, and names may have spaces.
-    let named = "mtllib ../no such.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl Red steel\nf 1 2 3\nusemtl\nf 1 3 4\n";
+    let named = "mtllib ../no such.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl Red steel\nf 1 2 3\nusemtl\nusemtl#x\nf 1 3 4\n";
     let actual = load(named).expect("materials");
     assert_eq!(actual.vertices, expected.vertices);
     assert_eq!(actual.triangles, expected.triangles);
@@ -363,6 +363,8 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         "Kd 1 0 0 # red",
         "map_Kd\nillum 2.0\nNs",
         "# caf\u{e9}",
+        // No new material.
+        "newmtl\nKd 1 1 1",
     ] {
         assert!(one("a", lines).is_ok(), "{lines}");
     }
@@ -393,9 +395,9 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         assert!(error.0.contains(reason), "{lines}: {error}");
     }
     let error = one("other", "Kd 1 1 1").expect_err("no such material");
-    assert!(error.0.contains("without a known material"), "{error}");
+    assert!(error.0.contains("no material \"other\""), "{error}");
     let error = paint(TRIANGLE, "").expect_err("no material");
-    assert!(error.0.contains("without a known material"), "{error}");
+    assert!(error.0.contains("without a material"), "{error}");
 
     let library = |name: &str| {
         let obj = format!("mtllib {name}\n{corners}usemtl a\nf 1 2 3\n");
@@ -407,6 +409,9 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     let error = library(outside.path().to_str().expect("path"));
     assert!(error.contains("outside its directory"), "{error}");
 
+    let names = format!("mtllib {}\n", "none.mtl ".repeat(200)).repeat(21);
+    let error = paint(&format!("{names}{TRIANGLE}"), "").expect_err("too many files");
+    assert!(error.0.contains("4096 material files"), "{error}");
     let many = "newmtl a\n".repeat(4097);
     let error = one("a", &many).expect_err("too many materials");
     assert!(error.0.contains("4096 materials"), "{error}");
