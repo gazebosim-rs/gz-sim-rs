@@ -50,6 +50,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 gz_key: server.options().topic_key(&gz)?,
                 ros_topic: ros.into(),
                 ros_domain: robot,
+                depth: NonZeroUsize::new(10).unwrap(),
             });
         }
     }
