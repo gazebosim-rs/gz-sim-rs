@@ -365,6 +365,7 @@ fn pixel_formats_become_the_encodings_ros_names() {
         (PixelFormatType::BgrInt8, Some("bgr8")),
         (PixelFormatType::BgrInt16, Some("bgr16")),
         (PixelFormatType::RFloat32, Some("32FC1")),
+        (PixelFormatType::RgbFloat32, Some("32FC3")),
         (PixelFormatType::BayerRggb8, Some("bayer_rggb8")),
         (PixelFormatType::BayerBggr8, Some("bayer_bggr8")),
         (PixelFormatType::BayerGbrg8, Some("bayer_gbrg8")),
@@ -373,8 +374,11 @@ fn pixel_formats_become_the_encodings_ros_names() {
         (PixelFormatType::RgbInt32, None),
         (PixelFormatType::RFloat16, None),
     ] {
+        // Rows long enough for the largest pixel.
         let image = Image {
             pixel_format_type: format as i32,
+            step: 36,
+            data: vec![0; 72],
             ..image()
         };
         let sample = relayed(Relay::Image, "Image", &image);
@@ -389,10 +393,52 @@ fn pixel_formats_become_the_encodings_ros_names() {
 }
 
 #[test]
+fn distortion_models_keep_their_ros_names() {
+    let distorted = |model: DistortionModelType| Distortion {
+        model: model as i32,
+        k: Vec::new(),
+    };
+    for (distortion, name) in [
+        (None, "plumb_bob"),
+        (
+            Some(distorted(DistortionModelType::RationalPolynomial)),
+            "rational_polynomial",
+        ),
+        (
+            Some(distorted(DistortionModelType::Equidistant)),
+            "equidistant",
+        ),
+    ] {
+        let info = CameraInfo {
+            distortion,
+            ..camera_info()
+        };
+        let sample = relayed(Relay::CameraInfo, "CameraInfo", &info).unwrap();
+        let bytes = &sample.payload().to_bytes()[36..];
+        assert_eq!(&bytes[..name.len() + 1], format!("{name}\0").as_bytes());
+    }
+}
+
+#[test]
 fn images_and_camera_infos_with_parts_missing_are_rejected() {
     let images = [
         Image {
             data: vec![0; 17],
+            ..image()
+        },
+        Image {
+            data: vec![0; 19],
+            ..image()
+        },
+        Image {
+            step: 8,
+            data: vec![0; 16],
+            ..image()
+        },
+        // The product wraps to nothing in 32 bits.
+        Image {
+            step: 1 << 31,
+            data: Vec::new(),
             ..image()
         },
         Image {
@@ -410,6 +456,17 @@ fn images_and_camera_infos_with_parts_missing_are_rejected() {
         },
         CameraInfo {
             intrinsics: None,
+            ..camera_info()
+        },
+        CameraInfo {
+            intrinsics: Some(Intrinsics { k: vec![1.0; 8] }),
+            ..camera_info()
+        },
+        CameraInfo {
+            distortion: Some(Distortion {
+                model: 99,
+                k: Vec::new(),
+            }),
             ..camera_info()
         },
         CameraInfo {

@@ -99,24 +99,27 @@ pub(crate) fn imu(bytes: &[u8]) -> Option<Vec<u8>> {
 
 pub(crate) fn image(bytes: &[u8]) -> Option<Vec<u8>> {
     let image = Image::decode(bytes).ok()?;
-    let encoding = match image.pixel_format_type() {
-        PixelFormatType::LInt8 => "mono8",
-        PixelFormatType::LInt16 => "mono16",
-        PixelFormatType::RgbInt8 => "rgb8",
-        PixelFormatType::RgbaInt8 => "rgba8",
-        PixelFormatType::RgbInt16 => "rgb16",
-        PixelFormatType::BgrInt8 => "bgr8",
-        PixelFormatType::BgraInt8 => "bgra8",
-        PixelFormatType::BgrInt16 => "bgr16",
-        PixelFormatType::RFloat32 => "32FC1",
-        PixelFormatType::BayerRggb8 => "bayer_rggb8",
-        PixelFormatType::BayerBggr8 => "bayer_bggr8",
-        PixelFormatType::BayerGbrg8 => "bayer_gbrg8",
-        PixelFormatType::BayerGrbg8 => "bayer_grbg8",
+    let (encoding, pixel_bytes) = match image.pixel_format_type() {
+        PixelFormatType::LInt8 => ("mono8", 1),
+        PixelFormatType::LInt16 => ("mono16", 2),
+        PixelFormatType::RgbInt8 => ("rgb8", 3),
+        PixelFormatType::RgbaInt8 => ("rgba8", 4),
+        PixelFormatType::RgbInt16 => ("rgb16", 6),
+        PixelFormatType::BgrInt8 => ("bgr8", 3),
+        PixelFormatType::BgraInt8 => ("bgra8", 4),
+        PixelFormatType::BgrInt16 => ("bgr16", 6),
+        PixelFormatType::RFloat32 => ("32FC1", 4),
+        PixelFormatType::RgbFloat32 => ("32FC3", 12),
+        PixelFormatType::BayerRggb8 => ("bayer_rggb8", 1),
+        PixelFormatType::BayerBggr8 => ("bayer_bggr8", 1),
+        PixelFormatType::BayerGbrg8 => ("bayer_gbrg8", 1),
+        PixelFormatType::BayerGrbg8 => ("bayer_grbg8", 1),
         // ROS names no such encoding.
         _ => return None,
     };
-    if u64::from(image.step) * u64::from(image.height) != image.data.len() as u64 {
+    if u64::from(image.step) < u64::from(image.width) * pixel_bytes
+        || u64::from(image.step) * u64::from(image.height) != image.data.len() as u64
+    {
         return None;
     }
     let mut out = Writer::new();
@@ -138,11 +141,13 @@ pub(crate) fn camera_info(bytes: &[u8]) -> Option<Vec<u8>> {
     out.u32(info.height);
     out.u32(info.width);
     let distortion = info.distortion.unwrap_or_default();
-    out.string(match distortion.model() {
-        DistortionModelType::PlumbBob => "plumb_bob",
-        DistortionModelType::RationalPolynomial => "rational_polynomial",
-        DistortionModelType::Equidistant => "equidistant",
-    })?;
+    out.string(
+        match DistortionModelType::try_from(distortion.model).ok()? {
+            DistortionModelType::PlumbBob => "plumb_bob",
+            DistortionModelType::RationalPolynomial => "rational_polynomial",
+            DistortionModelType::Equidistant => "equidistant",
+        },
+    )?;
     out.length(distortion.k.len())?;
     out.f64s(distortion.k);
     out.f64s(<[f64; 9]>::try_from(info.intrinsics?.k).ok()?);
