@@ -373,14 +373,22 @@ fn rgbd_view_in(visuals: &str, elements: &str) -> Result<[Vec<u8>; 2], CameraSer
 
 /// The first color and depth image of the only camera in `sim`.
 fn rgbd_images(sim: Simulation) -> Result<[Vec<u8>; 2], CameraServerError> {
+    images(sim, ["image", "depth_image"])
+}
+
+/// The first image of the only camera in `sim` on each of these topics.
+fn images<const N: usize>(
+    sim: Simulation,
+    names: [&str; N],
+) -> Result<[Vec<u8>; N], CameraServerError> {
     let (session, endpoint) = observer();
     let (mut app, settings) = serve(sim, &endpoint)?;
-    let images = ["image", "depth_image"].map(|name| {
+    let images = names.map(|name| {
         let topic = format!("/rig_0/{name}");
         let key = app.server().options().topic_key(&topic).unwrap();
         session.declare_subscriber(key).wait().unwrap()
     });
-    let mut received = [None, None];
+    let mut received = [const { None }; N];
     let until = Instant::now() + Duration::from_secs(60);
     while received.contains(&None) {
         assert!(Instant::now() < until, "an image is missing");
@@ -419,8 +427,8 @@ fn depths(bytes: &[u8]) -> Vec<f32> {
 fn an_rgbd_camera_clips_its_depth_image_alone() {
     // A box 1.4 m away, before the wall at 2 m.
     let shape = "<visual name='near'><pose relative_to='body'>-1.05 0 0 0 0 0</pose><geometry><box><size>0.1 0.4 0.4</size></box></geometry><material><diffuse>0 1 0 1</diffuse></material></visual>";
-    let view = |clip: [Option<f64>; 2]| {
-        let source = world(&[("rgbd_camera", [320, 200])]);
+    let scene = |kind, clip: [Option<f64>; 2]| {
+        let source = world(&[(kind, [320, 200])]);
         let wall = source.find("<visual").unwrap();
         let mut sim = load(&(source[..wall].to_owned() + shape + &source[wall..]));
         let world = sim.world_mut();
@@ -436,7 +444,10 @@ fn an_rgbd_camera_clips_its_depth_image_alone() {
         camera.depth_near_clip = near.unwrap_or(5.0);
         camera.has_depth_far_clip = far.is_some();
         camera.depth_far_clip = far.unwrap_or(0.5);
-        let [color, depth] = rgbd_images(sim).unwrap();
+        sim
+    };
+    let view = |clip| {
+        let [color, depth] = rgbd_images(scene("rgbd_camera", clip)).unwrap();
         (color, depths(&depth))
     };
     let (color, whole) = view([None, None]);
@@ -448,6 +459,8 @@ fn an_rgbd_camera_clips_its_depth_image_alone() {
         [None, Some(1.5)],
         [Some(0.5), Some(1.5)],
         [Some(0.5), Some(6.0)],
+        // What is out of both is beyond the far one.
+        [Some(1.5), Some(0.5)],
     ] {
         let (clipped_color, clipped) = view(clip);
         assert!(clipped_color == color, "{clip:?}");
@@ -460,6 +473,9 @@ fn an_rgbd_camera_clips_its_depth_image_alone() {
             assert_eq!(clipped, expected, "{clip:?}");
         }
     }
+    // The clip is of RGBD cameras only, as upstream.
+    let [depth] = images(scene("depth_camera", [Some(1.5), Some(1.6)]), ["image"]).unwrap();
+    assert!(depths(&depth) == whole);
 }
 
 #[test]

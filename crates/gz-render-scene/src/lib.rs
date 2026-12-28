@@ -126,6 +126,7 @@ pub fn camera_calibrations(
 
 /// Extract an explicit calibrated request from one canonical camera sensor.
 /// This creates no renderer and does not schedule or publish a sensor sample.
+/// The request does not apply a `<depth_camera><clip>`: `gz-camera-output` does so to the image.
 pub fn extract_camera(
     sim: &Simulation,
     sensor_id: u64,
