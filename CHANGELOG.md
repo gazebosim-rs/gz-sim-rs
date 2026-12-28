@@ -23,6 +23,8 @@ Added:
   entities, runtime clones included; reset restores it.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- The `Sensors` system may be declared on a model, as robots described in URDF do, and
+  on several. It serves the world, as upstream.
 - The multifidelity engine applies the `<friction>` of a revolute or prismatic
   joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
   joint of a kind other than revolute and fixed. It used to be refused.
