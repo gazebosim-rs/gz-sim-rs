@@ -29,6 +29,7 @@
       "crates/gz-sim-scene/tests/upstream_joint_position.rs"
     ],
     "scene_suite_01": [
+      "crates/gz-sim-scene/tests/collision_geometry.rs",
       "crates/gz-sim-scene/tests/edge_slip_restart.rs",
       "crates/gz-sim-scene/tests/fidelity_zones.rs",
       "crates/gz-sim-scene/tests/finite_segment.rs",
