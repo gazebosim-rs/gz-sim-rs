@@ -19,12 +19,22 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
-- `DynamicBackend::ray_caster` prepares the current collision poses for many
-  rays, answered from several threads exactly as `cast_ray` answers them.
 - On the multifidelity engine, a model with a `DiffDrive` may have other links and
   joints of the kinds that engine loads, such as a lift or sprung castors. Only one
   ball caster was admitted. A fixed joint or damping still needs a joint in the model
   that is neither fixed nor revolute.
+- `CollisionGeometry` holds the shape each collision declares, on collision
+  entities, runtime clones included; reset restores it.
+- `DynamicBackend::ray_caster` prepares the current collision poses for many
+  rays, answered from several threads exactly as `cast_ray` answers them.
+- The multifidelity engine applies the `<friction>` of a revolute or prismatic
+  joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
+  joint of a kind other than revolute and fixed. It used to be refused.
+  A joint that friction holds still sags slowly under a load with a lever arm, most
+  in a chain of such joints and at long steps; on a robot mounted to the world,
+  `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
+  Such a robot cannot be parked while friction holds a load.
+  `set_robot_joint_friction` sets friction on the engine.
 
 Changed:
 
@@ -134,6 +144,8 @@ Added:
 - `LocalResources::with_downloading_fuel` and the CLI's `--fuel-download`
   download a Fuel model include the cache misses, with its dependencies,
   instead of failing. Cache-only lookup stays the default.
+- `gz-sim-rs URL` and `LocalResources::read_world` load the world a Fuel URL names
+  (FW7), from the cache or, with `--fuel-download`, from the server.
 - A collision `<surface>` that only sets `<torsional><coefficient>0` loads
   on every engine as an omitted surface. No engine models torsional
   friction, so it states what they already do. Fuel's warehouse models and
