@@ -53,7 +53,7 @@ fn unsupported_or_invalid_sdf_passive_fields_are_rejected() {
         ("<spring_stiffness>2.0", "<spring_stiffness>0"),
         (
             "<damping>0.8</damping>",
-            "<damping>0.8</damping><friction>1</friction>",
+            "<damping>0.8</damping><friction>-1</friction>",
         ),
     ] {
         assert!(load(&ARM.replace(a, b)).is_err(), "{b}");
