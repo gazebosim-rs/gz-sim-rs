@@ -113,8 +113,8 @@ interchangeable. Cached XML retains the same read and warning limits, source
 identities and errors. Loading completes before stepping, and reset uses the
 owned blueprint after the cache and resolver have been removed.
 
-Model-file URLs, top-level remote world/model URLs, collection expansion,
-network downloads, cancellation and decoded assets remain outside this slice.
+Model-file URLs, top-level remote model URLs, collection expansion,
+cancellation and decoded assets remain outside this slice.
 Cache safety restrictions inherited from the producer are not claims of complete
 native filesystem parity. Six installed SDK controls cover exact/tip/versionless
 selection, lowercase identities, missing versions and invalid identifiers:

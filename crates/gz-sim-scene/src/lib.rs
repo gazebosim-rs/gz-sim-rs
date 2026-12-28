@@ -266,6 +266,11 @@ pub struct CollisionDensity(pub f64);
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WorldLight(pub Box<sdformat::Light>);
 
+/// The shape a collision declares, shared with the reset blueprint. Editing it
+/// does not reconfigure the installed backend.
+#[derive(Component, Debug, Clone)]
+pub struct CollisionGeometry(pub Arc<Geometry>);
+
 /// Parsed visual geometry, shared with the reset blueprint; not a collision shape.
 /// Editing this metadata does not reconfigure physics or load rendering assets.
 #[derive(Component, Debug, Clone)]
@@ -1929,7 +1934,7 @@ fn build_model(
             .expect("loader assigned the link identity")
             .get();
         context.links.insert(name.clone(), link_id);
-        for (child_name, child_pose, kind, visual, density, part) in link
+        for (child_name, child_pose, kind, visual, density, collision) in link
             .collisions
             .iter()
             .enumerate()
@@ -1940,7 +1945,7 @@ fn build_model(
                     EntityKind::Collision,
                     None,
                     child.density,
-                    Some(part as u32),
+                    Some((part as u32, &child.geometry)),
                 )
             })
             .chain(link.visuals.iter().map(|child| {
@@ -1965,8 +1970,13 @@ fn build_model(
                 world,
             )?;
             sim.world_mut().entity_mut(entity).insert(AttachedPose);
+            if let Some((_, geometry)) = collision {
+                sim.world_mut()
+                    .entity_mut(entity)
+                    .insert(CollisionGeometry(Arc::new(geometry.clone())));
+            }
             if context.contact_compounds
-                && let Some(part) = part
+                && let Some((part, _)) = collision
             {
                 sim.world_mut()
                     .entity_mut(entity)
