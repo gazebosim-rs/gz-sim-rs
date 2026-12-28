@@ -206,17 +206,18 @@ fn malformed_extensions_topology_and_resource_references_fail_without_io() {
         HINGE.replace("link=\"child\"", "link=\"missing\""),
         "<!DOCTYPE robot [<!ENTITY file SYSTEM 'file:///must-not-read'>]><robot name='r'>&file;</robot>".into(),
     ];
-    for uri in [
-        "file:///must-not-read",
-        "package://robot/shape.stl",
-        "https://example.invalid/shape.stl",
+    let not_local = "must be a local SDF file";
+    for (uri, expected) in [
+        ("file:///must-not-read", not_local),
+        ("package://robot/shape.stl", "no resource path has"),
+        ("https://example.invalid/shape.stl", not_local),
     ] {
         let mesh = format!("<mesh filename='{uri}'/>");
         let xml = BODY.replace("<sphere radius=\"0.2\"/>", &mesh);
         let options = options(PhysicsEngine::Rapier);
         let refused = load_urdf_world(&xml, "invalid.urdf", "default", &resolver, options);
         let why = refused.err().expect("a mesh of no local file").to_string();
-        assert!(why.contains("must be a local SDF file"), "{why}");
+        assert!(why.contains(expected), "{why}");
     }
     for xml in cases {
         assert!(
