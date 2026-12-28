@@ -20,8 +20,9 @@ which cannot state it. A hull fills hollows: nothing enters a hollow or slot of 
 mesh. Give such a link several convex collisions instead. Decomposition is refused.
 Contact cost grows with the vertices of a hull, so prefer collision meshes whose hull
 has at most a few hundred.
-Hulls are exact, also of thin plates and rods, except that a mesh whose points times
-its hull's faces exceed 2³⁰ is refused. Two hulls with faces of the same outline, exactly
+A hull holds every point to about 1e-4 of its size, also of thin plates and rods. A mesh
+whose points times its hull's faces exceed 2³⁰ is refused, as can be a dense rim of
+points that are uneven by rounding. Two hulls with faces of the same outline, exactly
 stacked, shift before they rest: 5 mm for a box, and 38 mm for the top one of three
 24-sided prisms of radius 0.1 m. A hull's face of more than four corners carries what
 lies on it by four of them, so a much smaller box near its rim may sink or fall through.
