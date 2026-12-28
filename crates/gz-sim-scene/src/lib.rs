@@ -837,6 +837,7 @@ fn load_world_with_automatic_owner(
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
+    world_systems::lift_sensors(&mut sdf.worlds[world_index]);
     let world = &sdf.worlds[world_index];
     if named_imu_streams {
         local_replay::validate(world)?;

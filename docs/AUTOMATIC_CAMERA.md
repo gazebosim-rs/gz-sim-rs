@@ -8,8 +8,10 @@ single-camera output pump. A recognized, bare **world**
 supported loaded camera are required. The qualified camera domain remains RGB,
 64×64 with the existing calibration, visual and capture limits. Camera metadata
 without that world intent retains the manual API; it does not activate output.
-Duplicate Sensors records, model placement and Sensors payload are refused in
-this first application slice. These are scope limits, not native-invalid input.
+As upstream, a Sensors record on a model, where a robot described in URDF has it,
+serves the world. Several models may have one. Two records on the world, and any
+payload but `<render_engine>ogre2</render_engine>`, are refused in this first
+application slice. These are scope limits, not native-invalid input.
 
 The ordinary Server refuses configured camera execution with
 `CameraOutputRequired` before creating world IO. A configured empty world stays
