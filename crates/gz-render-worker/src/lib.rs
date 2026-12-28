@@ -495,7 +495,7 @@ impl Meshes {
         }
         if visuals.len() > MAX_VISUALS {
             return Err(format!(
-                "the visuals have {} materials together, and at most {MAX_VISUALS} are supported",
+                "the visuals and the further materials of meshes are {}, and at most {MAX_VISUALS} are supported",
                 visuals.len()
             ));
         }
