@@ -281,7 +281,7 @@ pub struct VisualGeometry(pub Arc<Geometry>);
 #[derive(Component, Debug, Clone)]
 pub struct CameraSensor(pub Arc<sdformat::Sensor>);
 
-/// Recognized bare world Sensors intent. Metadata alone installs no callbacks,
+/// Recognized bare Sensors intent, of the world or a model. Metadata alone installs no callbacks,
 /// rendering resources or workers; an explicit camera application consumes it.
 #[derive(Component, Clone, Copy, Debug)]
 #[component(immutable)]
@@ -842,6 +842,7 @@ fn load_world_with_automatic_owner(
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
+    world_systems::lift_sensors(&mut sdf.worlds[world_index]);
     let world = &sdf.worlds[world_index];
     if named_imu_streams {
         local_replay::validate(world)?;
