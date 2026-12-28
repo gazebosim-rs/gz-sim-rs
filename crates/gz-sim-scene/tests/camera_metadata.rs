@@ -556,7 +556,7 @@ fn camera_domain_rejects_unimplemented_features_and_invalid_geometry() {
     assert!(!supports_camera_sensor(&other_type));
     other_type.kind = "wide_angle_camera".into();
     assert!(!supports_camera_sensor(&other_type));
-    let edits: [fn(&mut Camera); 18] = [
+    let edits: [fn(&mut Camera); 20] = [
         |c| c.image_width = 4097,
         |c| c.image_height = 4097,
         |c| c.pixel_format = CameraPixelFormat::LInt8,
@@ -574,6 +574,11 @@ fn camera_domain_rejects_unimplemented_features_and_invalid_geometry() {
             c.image_noise.kind = NoiseKind::Gaussian;
             c.image_noise.mean = -0.1;
         },
+        |c| {
+            c.image_noise.kind = NoiseKind::Gaussian;
+            c.image_noise.mean = 0.1;
+        },
+        |c| c.image_noise.kind = NoiseKind::GaussianQuantized,
         |c| c.has_segmentation_type = true,
         |c| c.has_bounding_box_type = true,
         |c| {
