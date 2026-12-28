@@ -127,7 +127,7 @@ fn sensors_move_with_their_model_and_do_not_feel_the_edit() {
     sim.step_exact(2).unwrap();
     let a = id(&sim, "w::a");
     let b = id(&sim, "w::b");
-    // Beside each other, far from where both stood: b's face is 3 m from the scanner.
+    // Far from where both stood, a facing b, whose near face is 3 m from the scanner.
     let level = |x| ModelState {
         translation: [x, 5.0, 6.0],
         rotation: [0.0, 0.0, 0.0, 1.0],
@@ -135,16 +135,17 @@ fn sensors_move_with_their_model_and_do_not_feel_the_edit() {
         angular_velocity: [0.0; 3],
     };
     let moving = ModelState {
+        rotation: [0.0, 0.0, 1.0, 0.0],
         linear_velocity: [0.0, 2.0, 0.0],
         ..level(4.0)
     };
     set_model_state(&mut sim, a, moving).unwrap();
-    set_model_state(&mut sim, b, level(8.5)).unwrap();
+    set_model_state(&mut sim, b, level(-0.5)).unwrap();
     let sensor = |sim: &Simulation, name: &str| entity_by_id(sim.world(), id(sim, name)).unwrap();
     let scan = sensor(&sim, "w::a::body::scan");
     assert_eq!(
         sim.world().get::<WorldPose>(scan).unwrap().translation,
-        [5.0, 5.0, 6.0]
+        [3.0, 5.0, 6.0]
     );
     sim.step_exact(1).unwrap();
     let imu = sensor(&sim, "w::a::body::imu");
@@ -161,7 +162,7 @@ fn sensors_move_with_their_model_and_do_not_feel_the_edit() {
     );
     let sample = sim.world().get::<LidarSample>(scan).unwrap();
     assert!((sample.ranges[1] - 3.0).abs() < 1e-6, "{:?}", sample.ranges);
-    // Its endpoints could not be retired.
+    // An editor would leave its topics behind.
     assert!(admit_model_removal(&sim, a).is_err());
     assert!(admit_model_removal(&sim, b).is_ok());
 }
