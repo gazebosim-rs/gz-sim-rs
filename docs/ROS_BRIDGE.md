@@ -25,7 +25,8 @@ publishes Gazebo messages over Zenoh, embedded or in another process.
   and frame names the same on all of them, or its own topic names on one domain.
 - Frames come from the Gazebo message, with `::` as `/`: set `<frame_id>` and
   `<child_frame_id>` in the world.
-- Topics are reliable and volatile, keeping the last ten messages.
+- Topics are reliable and volatile. `Route::depth` sets the queue depth their QoS
+  states, to match the driver a simulated sensor stands in for.
 - A message that is not what its route carries is dropped and counted by
   `Bridge::rejected`.
 
