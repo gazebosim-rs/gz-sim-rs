@@ -10,9 +10,16 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 Added:
 
 - ROS 2 bridge (FW13): the `gz-ros-bridge` crate relays the clock, planar scans,
-  odometry, transforms, IMU, joint states and text to ROS 2 nodes that use
-  `rmw_zenoh`, and velocity, boolean and number commands back, with no ROS
-  installation. See [ROS_BRIDGE.md](docs/ROS_BRIDGE.md).
+  odometry, transforms and IMU to ROS 2 nodes that use `rmw_zenoh`, and velocity
+  commands back, with no ROS installation. See [ROS_BRIDGE.md](docs/ROS_BRIDGE.md).
+- Mobile bases without wheels (FW4): `command_base` holds a model of one link at a
+  planar velocity and yaw rate, within acceleration limits, on the multifidelity
+  engine. Physics keeps the vertical. The linear limit bounds the base's push, to
+  which a slope's pull can add downhill, so what it cannot move stops it. It costs
+  about 1.3 µs per base per step, against 9 µs for a `DiffDrive` robot
+  (`mobile_base_fleet COUNT`). `Server` exposes it.
+- `OdometryPublisher` loads on the multifidelity engine, and on up to
+  `MAX_ODOMETRY_PUBLISHERS` (256) models instead of eight.
 - Batteries (FW10): `LinearBatteryPlugin` loads with upstream's linear
   voltage model, power loads, recharge and `fix_issue_225`. A battery must state
   `<start_draining>`, since draining on the first joint command is not modelled,
@@ -20,11 +27,38 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- On the multifidelity engine, a model with a `DiffDrive` may have other links and
+  joints of the kinds that engine loads, such as a lift or sprung castors. Only one
+  ball caster was admitted. A fixed joint or damping still needs a joint in the model
+  that is neither fixed nor revolute.
+- `CollisionGeometry` holds the shape each collision declares, on collision
+  entities, runtime clones included; reset restores it.
+- The multi-fidelity engine takes mesh collisions: a static link's single mesh as its
+  triangle surface, and any mesh that states `optimization="convex_hull"` as its convex
+  hull, beside other collisions of a link too. `--convex-hulls` and
+  `WorldRuntimeOptions::convex_hulls` ask for the hulls of all meshes of moving links.
+  `spawn_link_of_parts` and `spawn_material_mesh_link` do both on the engine.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- The `Sensors` system may be declared on a model, as robots described in URDF do, and
+  on several. It serves the world, as upstream.
+- The multifidelity engine applies the `<friction>` of a revolute or prismatic
+  joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
+  joint of a kind other than revolute and fixed. It used to be refused.
+  A joint that friction holds still sags slowly under a load with a lever arm, most
+  in a chain of such joints and at long steps; on a robot mounted to the world,
+  `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
+  Such a robot cannot be parked while friction holds a load.
+  `set_robot_joint_friction` sets friction on the engine.
 
 Changed:
 
+- An STL collision mesh may have attribute words, such as colors, and triangles with two
+  equal corners on an edge of another triangle. Both are ignored; the web viewer still
+  refuses a visual that has them.
+- An OBJ collision mesh may name materials (`mtllib`, `usemtl`) and have triangles with
+  two equal corners on an edge of another, as exporters write them. Both are ignored;
+  the web viewer still refuses a visual that has them.
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same
@@ -131,6 +165,8 @@ Added:
 - `LocalResources::with_downloading_fuel` and the CLI's `--fuel-download`
   download a Fuel model include the cache misses, with its dependencies,
   instead of failing. Cache-only lookup stays the default.
+- `gz-sim-rs URL` and `LocalResources::read_world` load the world a Fuel URL names
+  (FW7), from the cache or, with `--fuel-download`, from the server.
 - A collision `<surface>` that only sets `<torsional><coefficient>0` loads
   on every engine as an omitted surface. No engine models torsional
   friction, so it states what they already do. Fuel's warehouse models and

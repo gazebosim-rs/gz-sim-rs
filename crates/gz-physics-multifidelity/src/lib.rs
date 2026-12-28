@@ -1831,6 +1831,35 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Create one link with offset collisions, of which some may be convex hulls. The
+    /// shape of `body` has no effect.
+    pub fn spawn_link_of_parts(
+        &mut self,
+        parts: &[gz_physics::CollisionPart],
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        motion: MaterialLinkMotion,
+        friction: Option<IsotropicFriction>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_link_of_parts(parts, body, rotation, inertia, motion, friction)
+            .map_err(engine_error)
+    }
+
+    /// [`DynamicBackend::spawn_mesh_link`] with a friction coefficient.
+    pub fn spawn_material_mesh_link(
+        &mut self,
+        spec: MeshBodySpec<'_>,
+        rotation: RotationSpec,
+        inertia: Option<Inertia>,
+        friction: Option<IsotropicFriction>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_material_mesh_link(spec, rotation, inertia, friction)
+            .map_err(engine_error)
+    }
+
     /// Use the local solver's 120 Hz fixed-body contact response.
     pub fn use_stiff_static_contacts(&mut self) {
         self.solver.use_stiff_static_contacts();
@@ -1960,6 +1989,18 @@ impl MultiFidelityBackend {
     ) -> Result<JointId, PhysicsError> {
         self.solver
             .add_universal_joint_with_springs(parent, child, anchor, joint, springs)
+            .map_err(engine_error)
+    }
+
+    /// Set the Coulomb friction of a revolute (N·m) or prismatic (N) robot joint,
+    /// before the first step.
+    pub fn set_robot_joint_friction(
+        &mut self,
+        id: JointId,
+        friction: f64,
+    ) -> Result<(), PhysicsError> {
+        self.solver
+            .set_robot_joint_friction(id, friction)
             .map_err(engine_error)
     }
 
