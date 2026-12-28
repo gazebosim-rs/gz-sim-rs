@@ -24,7 +24,7 @@ pub use plane::{plane_rotation, plane_visual_glb};
 mod stl;
 pub use capsule::capsule_visual_glb;
 pub use cylinder::cylinder_visual_glb;
-pub use obj::{decode as decode_obj, visual_glb as obj_visual_glb};
+pub use obj::{Material, decode as decode_obj, visual_glb as obj_visual_glb};
 pub use stl::{decode as decode_stl, visual_glb as stl_visual_glb};
 
 #[derive(Debug, thiserror::Error)]
@@ -148,6 +148,18 @@ pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
     load_file(path, [1.0; 3], Detail::Visible)
 }
 
+/// What an image of an OBJ mesh in the materials of its file shows, for a path from
+/// [`local_path`], unscaled: the triangles of each material.
+pub fn load_painted(path: &Path) -> Result<Vec<(Material, TriangleMesh)>, MeshError> {
+    let (root, bytes) = document(path)?;
+    obj::painted(&bytes, &root)
+}
+
+/// Whether [`load_painted`] reads the file.
+pub fn has_own_materials(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension == "obj")
+}
+
 /// How much of a file to refuse rather than leave out.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Detail {
@@ -180,7 +192,8 @@ impl Detail {
     }
 }
 
-fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMesh, MeshError> {
+/// The directory of a mesh file, and its content.
+fn document(path: &Path) -> Result<(PathBuf, Vec<u8>), MeshError> {
     let root = path
         .parent()
         .ok_or_else(|| invalid("mesh needs a parent directory"))?
@@ -192,11 +205,15 @@ fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMes
             "mesh document symlink escapes its resource directory",
         ));
     }
-    let bytes = read(&canonical)?;
+    Ok((root, read(&canonical)?))
+}
+
+fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMesh, MeshError> {
+    let (root, bytes) = document(path)?;
     if path.extension().and_then(|v| v.to_str()) == Some("stl") {
         return stl::scaled(&bytes, scale, detail);
     }
-    if path.extension().and_then(|v| v.to_str()) == Some("obj") {
+    if has_own_materials(path) {
         return obj::scaled(&bytes, scale, detail);
     }
     let gltf =
