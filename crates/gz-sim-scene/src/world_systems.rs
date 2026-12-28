@@ -150,21 +150,19 @@ const SENSORS: usize = 2;
 /// are declared; robots described in URDF cannot declare them there. All
 /// configurations admitted are the same, so one is enough. Others stay, to be refused.
 pub(super) fn lift_sensors(world: &mut sdformat::World) {
-    fn take(model: &mut sdformat::Model, lifted: &mut Option<sdformat::Plugin>) {
-        let sensors = model
-            .plugins
-            .extract_if(.., |p| is_system(p, SENSORS) && is_admitted(p, SENSORS));
-        *lifted = sensors.last().or(lifted.take());
+    fn take(model: &mut sdformat::Model, lifted: &mut Vec<sdformat::Plugin>) {
+        let sensors = |p: &mut _| is_system(p, SENSORS) && is_admitted(p, SENSORS);
+        lifted.extend(model.plugins.extract_if(.., sensors));
         for nested in &mut model.models {
             take(nested, lifted);
         }
     }
-    let mut lifted = None;
+    let mut lifted = Vec::new();
     for model in &mut world.models {
         take(model, &mut lifted);
     }
     if !world.plugins.iter().any(|p| is_system(p, SENSORS)) {
-        world.plugins.extend(lifted);
+        world.plugins.extend(lifted.pop());
     }
 }
 

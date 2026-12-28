@@ -315,7 +315,7 @@ pub struct VisualGeometry(pub Arc<Geometry>);
 #[derive(Component, Debug, Clone)]
 pub struct CameraSensor(pub Arc<sdformat::Sensor>);
 
-/// Recognized bare world Sensors intent. Metadata alone installs no callbacks,
+/// Recognized bare Sensors intent, of the world or a model. Metadata alone installs no callbacks,
 /// rendering resources or workers; an explicit camera application consumes it.
 #[derive(Component, Clone, Copy, Debug)]
 #[component(immutable)]
