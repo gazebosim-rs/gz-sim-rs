@@ -78,7 +78,7 @@ struct Args {
     #[arg(long, requires = "web_viewer", value_parser = clap::value_parser!(u16).range(1024..))]
     web_http_port: Option<u16>,
     /// Enable bounded local template spawn/remove and entity-state editing.
-    /// Camera-owned scene mutation requires a later renderer admission phase.
+    /// Not available with cameras.
     #[arg(long, requires = "web_viewer", conflicts_with = "camera_worker")]
     web_lifecycle: bool,
     /// Record admitted scene/poses and committed browser controls into a new local directory.

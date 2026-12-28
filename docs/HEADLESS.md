@@ -33,18 +33,19 @@ and the magnetic field are ignored. Its reply speaks for those two and gravity.
 The create services add a model from `sdf` or `sdf_filename`, with `name`, `pose` and
 `allow_renaming` as upstream. It must have one link with one collision, and no joints,
 sensors or plugins; a collision that is not a mesh must be at the origin of the link.
-The engine must support its SDF as in a loaded world. The world must have no cameras and
-record no inputs, and a reset removes the model. With `--web-viewer`, a model is also
-refused if the viewer cannot show the world with it. With `--record-scene`, its visuals
-enlarge every later frame, and the run ends when the recording reaches 64 MiB. Names
-like `runtime_7` are those of models that a browser adds, and are refused. A refusal has
-the reason as `error` in the header of its reply. Whoever can reach the services can
-have the server read SDF and mesh files, as upstream. An embedder allows that with
-`Server::set_resources`; without it, only models that name no files are created.
+The engine must support its SDF as in a loaded world. The world must record no inputs,
+and a reset removes the model. With `--web-viewer` or cameras, a model is also refused
+if these cannot show the world with it, for which its meshes are read once more. A mesh
+may have a `model://` or `package://` URI on the resource paths. With `--record-scene`,
+its visuals enlarge every later frame, and the run ends when the recording reaches 64
+MiB. Names like `runtime_7` are those of models that a browser adds, and are refused. A
+refusal has the reason as `error` in the header of its reply. Whoever can reach the
+services can have the server read SDF and mesh files, as upstream. An embedder allows
+that with `Server::set_resources`; without it, only models that name no files are
+created.
 
 The pose services put a model anywhere that `set_model_state` can: a model of one link
-at its origin, with a visual and without joints or sensors, that nothing carries, in a
-world without cameras.
+at its origin, with a visual and without joints or sensors, that nothing carries.
 
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source

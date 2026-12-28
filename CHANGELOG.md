@@ -54,6 +54,12 @@ Added:
 
 Changed:
 
+- Worlds with cameras can be edited: `/create`, `/create_multiple`, `/set_pose`,
+  `/set_pose_vector` and their functions on `Server` no longer refuse them, nor do payloads
+  and welds. A model that the cameras could not show is not created. `Error::CameraWorldEdit`
+  is gone.
+- A created model may name meshes on the resource paths. `Server::set_resources` takes
+  `ModelResources`.
 - A world runs up to 16 RGB and depth cameras of any mix and size, not only one or
   two of one kind, each in its own renderer process. `CameraServer::new_with_server_session`
   and `Server::with_external_cameras` take them, and `--camera-worker` needs no
