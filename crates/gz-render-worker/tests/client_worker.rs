@@ -413,7 +413,8 @@ fn rejected_depth_snapshot_keeps_real_client_and_worker_committed_to_color() {
                 nanoseconds: 8,
                 ..stamp
             },
-            0.2,
+            // Too far to render.
+            1e300,
         ))
         .unwrap();
     assert!(matches!(

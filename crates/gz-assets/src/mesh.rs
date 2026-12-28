@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Bounded local glTF, STL and OBJ collision input, decoded only when needed.
+//! Bounded local glTF, Collada, STL and OBJ collision input, decoded only when needed.
 use base64::Engine;
 use glam::{DMat4, DVec3};
 use std::{
@@ -17,15 +17,18 @@ const MAX_NODE_VISITS: usize = 1024;
 const MAX_DEPTH: usize = 32;
 
 mod capsule;
+mod collada;
 mod cylinder;
 mod obj;
 mod plane;
-pub use plane::plane_visual_glb;
+pub use plane::{plane_rotation, plane_visual_glb};
 mod stl;
+mod texture;
 pub use capsule::capsule_visual_glb;
 pub use cylinder::cylinder_visual_glb;
-pub use obj::{decode as decode_obj, visual_glb as obj_visual_glb};
+pub use obj::{Material, decode as decode_obj, visual_glb as obj_visual_glb};
 pub use stl::{decode as decode_stl, visual_glb as stl_visual_glb};
+pub use texture::Image;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -36,6 +39,30 @@ pub struct MeshError(pub String);
 pub struct TriangleMesh {
     pub vertices: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+}
+
+/// A mesh in the materials of its file.
+#[derive(Debug, Clone)]
+pub struct PaintedMesh {
+    pub parts: Vec<Painted>,
+    pub images: Vec<Image>,
+}
+
+/// The part of a mesh that has one material.
+#[derive(Debug, Clone)]
+pub struct Painted {
+    pub material: Material,
+    pub mesh: TriangleMesh,
+    /// Its colors multiply the diffuse one.
+    pub texture: Option<Texture>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Texture {
+    /// The index in the images of the mesh.
+    pub image: usize,
+    /// Where each vertex is in the image, which repeats: from 0 at the left and the top to 1.
+    pub coordinates: Vec<[f32; 2]>,
 }
 
 fn invalid(message: impl Into<String>) -> MeshError {
@@ -71,7 +98,8 @@ fn relative(value: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         })
 }
-fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
+/// The file of a whole local glTF, Collada, STL or OBJ mesh with a positive scale. Does not read it.
+pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     if mesh.optimization != sdformat::MeshOptimization::None || mesh.convex_decomposition.is_some()
     {
         return Err(invalid(
@@ -86,6 +114,9 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     if !mesh.scale.iter().all(|v| v.is_finite() && *v > 0.0) {
         return Err(invalid("mesh collision scale must be positive and finite"));
     }
+    if crate::is_resource(&mesh.uri) {
+        return Err(invalid(format!("no resource path has {}", mesh.uri)));
+    }
     let base = url::Url::parse(&mesh.source.uri).map_err(|e| invalid(e.to_string()))?;
     if base.scheme() != "file" {
         return Err(invalid("mesh collision source must be a local SDF file"));
@@ -93,18 +124,15 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     let uri = base.join(&mesh.uri).map_err(|e| invalid(e.to_string()))?;
     if uri.scheme() != "file" || uri.query().is_some() || uri.fragment().is_some() {
         return Err(invalid(
-            "mesh collisions require local glTF, STL or OBJ file URIs",
+            "mesh collisions require local glTF, Collada, STL or OBJ file URIs",
         ));
     }
     let path = uri
         .to_file_path()
         .map_err(|()| invalid("invalid local mesh file URI"))?;
-    if !matches!(
-        path.extension().and_then(|v| v.to_str()),
-        Some("gltf" | "glb" | "stl" | "obj")
-    ) {
+    if !matches!(extension(&path), "gltf" | "glb" | "dae" | "stl" | "obj") {
         return Err(invalid(
-            "mesh collisions require glTF 2.0 (.gltf or .glb) or local .stl/.obj",
+            "mesh collisions require glTF 2.0 (.gltf or .glb) or local .dae/.stl/.obj",
         ));
     }
     if !path
@@ -119,29 +147,104 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     Ok(path)
 }
 
-/// Decode a default (otherwise first) glTF scene or an admitted STL/OBJ surface.
-/// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up.
+/// Decode a default (otherwise first) glTF scene, a Collada scene or an admitted STL/OBJ surface.
+/// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up. Collada
+/// preserves instances too and, as in Gazebo, its up axis.
 /// All formats apply the positive finite SDF scale once before the rigid pose.
+/// Materials of a Collada file or OBJ, attributes of an STL, and triangles of these without area
+/// that lie on edges of others, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
-    let path = local_path(mesh)?;
+    load_file(&local_path(mesh)?, mesh.scale, Detail::Shape)
+}
+
+/// What an image of a mesh in one color shows, for a path from [`local_path`], unscaled. Unlike
+/// [`load`], it leaves out every triangle without area.
+pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
+    let mesh = load_file(path, [1.0; 3], Detail::Visible)?;
+    let mut values = mesh.vertices.as_flattened().iter();
+    match values.all(|value| (*value as f32).is_finite()) {
+        true => Ok(mesh),
+        false => Err(invalid("a mesh must remain finite as f32 to show")),
+    }
+}
+
+/// What an image of a Collada or OBJ mesh in the materials of its file shows, for a path from
+/// [`local_path`], unscaled: the triangles of each material.
+pub fn load_painted(path: &Path) -> Result<PaintedMesh, MeshError> {
+    let (root, bytes) = document(path)?;
+    match extension(path) {
+        "dae" => collada::painted(&bytes, &root),
+        "obj" => obj::painted(&bytes, &root),
+        _ => Err(invalid("no materials are read from this kind of mesh file")),
+    }
+}
+
+/// Whether [`load_painted`] reads the file.
+pub fn has_own_materials(path: &Path) -> bool {
+    matches!(extension(path), "dae" | "obj")
+}
+
+fn extension(path: &Path) -> &str {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+}
+
+/// How much of a file to refuse rather than leave out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Detail {
+    All,
+    /// Materials and attributes are left out, and so are the triangles without area that
+    /// [`stl::on_surface`] admits, as exporters round thin ones.
+    Shape,
+    /// Materials, attributes and triangles without area are left out.
+    Visible,
+}
+
+impl Detail {
+    /// The most vertices and triangles of a glTF or Collada file, which repeats the vertices
+    /// between its materials.
+    fn limits(self) -> (usize, usize) {
+        match self {
+            Self::Visible => (8 * MAX_VERTICES, 8 * MAX_TRIANGLES),
+            _ => (MAX_VERTICES, MAX_TRIANGLES),
+        }
+    }
+
+    fn leaves_out(self, points: [[f32; 3]; 3], on_surface: &mut Vec<[[f32; 3]; 3]>) -> bool {
+        let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
+        let flat = (b - a).cross(c - a) == DVec3::ZERO;
+        if flat && self == Self::Shape {
+            on_surface.push(points);
+        }
+        flat && self != Self::All
+    }
+}
+
+/// The directory of a mesh file, and its content.
+fn document(path: &Path) -> Result<(PathBuf, Vec<u8>), MeshError> {
     let root = path
         .parent()
         .ok_or_else(|| invalid("mesh needs a parent directory"))?
         .canonicalize()
-        .map_err(|e| io_error(&path, e))?;
-    let canonical = path.canonicalize().map_err(|e| io_error(&path, e))?;
+        .map_err(|e| io_error(path, e))?;
+    let canonical = path.canonicalize().map_err(|e| io_error(path, e))?;
     if !canonical.starts_with(&root) {
         return Err(invalid(
             "mesh document symlink escapes its resource directory",
         ));
     }
-    let bytes = read(&canonical)?;
-    if path.extension().and_then(|v| v.to_str()) == Some("stl") {
-        return stl::scaled(&bytes, mesh.scale);
-    }
-    if path.extension().and_then(|v| v.to_str()) == Some("obj") {
-        return obj::scaled(&bytes, mesh.scale);
+    Ok((root, read(&canonical)?))
+}
+
+fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMesh, MeshError> {
+    let (root, bytes) = document(path)?;
+    match extension(path) {
+        "stl" => return stl::scaled(&bytes, scale, detail),
+        "dae" => return collada::scaled(&bytes, scale, detail),
+        "obj" => return obj::scaled(&bytes, scale, detail),
+        _ => {}
     }
     let gltf =
         gltf::Gltf::from_slice(&bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
@@ -213,8 +316,8 @@ pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
         .default_scene()
         .or_else(|| gltf.scenes().next())
         .ok_or_else(|| invalid("mesh document has no scene"))?;
-    let basis = DMat4::from_scale(DVec3::from(mesh.scale))
-        * DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2);
+    let basis =
+        DMat4::from_scale(DVec3::from(scale)) * DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2);
     let mut decoder = Decoder {
         buffers: &buffers,
         basis,
@@ -223,6 +326,7 @@ pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
             triangles: Vec::new(),
         },
         visits: 0,
+        detail,
     };
     for node in scene.nodes() {
         decoder.node(node, DMat4::IDENTITY, 0)?;
@@ -238,6 +342,7 @@ struct Decoder<'a> {
     basis: DMat4,
     mesh: TriangleMesh,
     visits: usize,
+    detail: Detail,
 }
 
 /// Preflight arithmetic before maintained glTF readers, whose iterators assume
@@ -337,13 +442,14 @@ impl Decoder<'_> {
         {
             return Err(invalid("collision POSITION must be unnormalized F32 VEC3"));
         }
-        accessor_range(&positions, self.buffers, MAX_VERTICES)?;
+        let (max_vertices, max_triangles) = self.detail.limits();
+        accessor_range(&positions, self.buffers, max_vertices)?;
         if self
             .mesh
             .vertices
             .len()
             .checked_add(positions.count())
-            .is_none_or(|v| v > MAX_VERTICES)
+            .is_none_or(|v| v > max_vertices)
         {
             return Err(invalid("collision decoded vertex budget exceeded"));
         }
@@ -361,7 +467,7 @@ impl Decoder<'_> {
                     "collision indices require unsigned scalar accessors",
                 ));
             }
-            accessor_range(&indices, self.buffers, MAX_TRIANGLES * 3)?;
+            accessor_range(&indices, self.buffers, max_triangles * 3)?;
         }
         let reader = primitive.reader(|buffer| self.buffers.get(buffer.index()).map(Vec::as_slice));
         let vertices = reader
@@ -391,7 +497,7 @@ impl Decoder<'_> {
                 .triangles
                 .len()
                 .checked_add(indices.len() / 3)
-                .is_none_or(|v| v > MAX_TRIANGLES)
+                .is_none_or(|v| v > max_triangles)
         {
             return Err(invalid(
                 "collision triangle/index budget or topology is invalid",
@@ -407,6 +513,9 @@ impl Decoder<'_> {
             }
             let [a, b, c] = triangle.map(|v| DVec3::from(self.mesh.vertices[v as usize]));
             let normal = (b - a).cross(c - a);
+            if self.detail == Detail::Visible && normal == DVec3::ZERO {
+                continue;
+            }
             if !normal.is_finite()
                 || !normal.length_squared().is_finite()
                 || normal.length_squared() == 0.0

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 
-use gz_render_protocol::Request;
+use gz_render_protocol::{MAX_VISUALS, Request};
 use gz_render_scene::{SnapshotError, extract_camera};
 use gz_sim_core::assign_id;
 use gz_sim_scene::{CameraSensor, EntityKind, PhysicsEngine, WorldPose, load_world_with_sdf_step};
@@ -294,6 +294,7 @@ fn loaded_rgb_cylinder_geometry_preserves_boxes_material_and_origin_contract() {
         origin,
         camera,
         visuals,
+        ..
     } = extract_camera(&sim, id, 9, [0.0; 3]).unwrap()
     else {
         panic!("required RGB shape snapshot");
@@ -453,9 +454,9 @@ fn cylinder_rgb_refuses_invalid_dimensions_unsupported_geometry_and_material_wit
                 && row.geometry == gz_render_protocol::Geometry::Sphere { radius: 1.0 })
     ));
     sim.world_mut().get_mut::<VisualGeometry>(visual).unwrap().0 =
-        Arc::new(sdformat::Geometry::Plane {
-            normal: [0.0, 0.0, 1.0],
-            size: [1.0; 2],
+        Arc::new(sdformat::Geometry::Capsule {
+            radius: 0.5,
+            length: 1.0,
         });
     assert_eq!(
         extract_camera(&sim, id, 1, [0.0; 3]),
@@ -777,7 +778,7 @@ fn sphere_rgb_shapes_keep_shared_identity_and_visual_bound() {
     let material = sim.world().get::<VisualMaterial>(visual).unwrap().clone();
     let properties = sim.world().get::<VisualProperties>(visual).unwrap().clone();
     let pose = *sim.world().get::<WorldPose>(visual).unwrap();
-    for n in 0..125 {
+    for n in 3..MAX_VISUALS {
         let geometry = match n % 3 {
             0 => sdformat::Geometry::Sphere { radius: 0.5 },
             1 => sdformat::Geometry::Cylinder {
@@ -801,9 +802,9 @@ fn sphere_rgb_shapes_keep_shared_identity_and_visual_bound() {
     let Request::CalibratedShapeSnapshot { visuals, .. } =
         extract_camera(&sim, id, 1, [0.0; 3]).unwrap()
     else {
-        panic!("mixed128")
+        panic!("mixed shapes")
     };
-    assert_eq!(visuals.len(), 128);
+    assert_eq!(visuals.len(), MAX_VISUALS);
     assert!(visuals.windows(2).all(|p| p[0].id < p[1].id));
     let extra = sim
         .world_mut()
@@ -1108,7 +1109,7 @@ fn ellipsoid_rgb_mixed_shapes_share_128_ids_and_reject_missing_identity() {
     let material = sim.world().get::<VisualMaterial>(visual).unwrap().clone();
     let properties = sim.world().get::<VisualProperties>(visual).unwrap().clone();
     let pose = *sim.world().get::<WorldPose>(visual).unwrap();
-    for n in 0..125 {
+    for n in 3..MAX_VISUALS {
         let geometry = match n % 4 {
             0 => sdformat::Geometry::Ellipsoid {
                 radii: [0.2, 0.3, 0.4],
@@ -1135,9 +1136,9 @@ fn ellipsoid_rgb_mixed_shapes_share_128_ids_and_reject_missing_identity() {
     let Request::CalibratedShapeSnapshot { visuals, .. } =
         extract_camera(&sim, id, 1, [0.0; 3]).unwrap()
     else {
-        panic!("mixed128")
+        panic!("mixed shapes")
     };
-    assert_eq!(visuals.len(), 128);
+    assert_eq!(visuals.len(), MAX_VISUALS);
     assert!(visuals.windows(2).all(|rows| rows[0].id < rows[1].id));
     let extra = sim
         .world_mut()
@@ -1320,6 +1321,100 @@ fn calibrated_depth_primitives_preserve_all_local_shapes_and_exact_box_wire_roun
 }
 
 #[test]
+fn a_plane_without_a_normal_or_an_area_is_refused() {
+    use gz_sim_scene::VisualGeometry;
+    let (mut sim, id) = ellipsoid_source(DEPTH_PRIMITIVES_SCENE);
+    let visual = ellipsoid_visual(&sim);
+    let visual_id = sim
+        .world()
+        .get::<gz_sim_core::EntityId>(visual)
+        .unwrap()
+        .get();
+    let mut extract = |normal, size| {
+        sim.world_mut().get_mut::<VisualGeometry>(visual).unwrap().0 =
+            Arc::new(sdformat::Geometry::Plane { normal, size });
+        extract_camera(&sim, id, 1, [0.0; 3])
+    };
+    assert!(extract([0.0, 0.0, 2.0], [100.0, 1.0]).is_ok());
+    for (normal, size) in [
+        ([0.0; 3], [1.0, 1.0]),
+        ([0.0, f64::NAN, 1.0], [1.0, 1.0]),
+        ([0.0, 0.0, 1.0], [1.0, 0.0]),
+        ([0.0, 0.0, 1.0], [f64::INFINITY, 1.0]),
+    ] {
+        assert_eq!(
+            extract(normal, size),
+            Err(SnapshotError::InvalidVisual(visual_id)),
+            "{normal:?} {size:?}"
+        );
+    }
+}
+
+#[test]
+fn mesh_visuals_name_their_local_file_and_the_rest_is_refused() {
+    use gz_render_protocol::Geometry;
+    use gz_sim_scene::VisualGeometry;
+    let (mut sim, id) = ellipsoid_source(DEPTH_PRIMITIVES_SCENE);
+    let visual = ellipsoid_visual(&sim);
+    let visual_id = sim
+        .world()
+        .get::<gz_sim_core::EntityId>(visual)
+        .unwrap()
+        .get();
+    let mut extract = |mesh: &sdformat::Mesh| {
+        sim.world_mut().get_mut::<VisualGeometry>(visual).unwrap().0 =
+            Arc::new(sdformat::Geometry::Mesh(mesh.clone()));
+        extract_camera(&sim, id, 1, [0.0; 3])
+    };
+    let mesh = sdformat::Mesh {
+        uri: "meshes/arm.stl".to_owned(),
+        scale: [0.001, 0.002, 0.003],
+        submesh: String::new(),
+        center_submesh: false,
+        optimization: sdformat::MeshOptimization::None,
+        convex_decomposition: None,
+        source: sdformat::Source {
+            uri: "file:///robot/model.sdf".into(),
+            line: 1,
+            column: 1,
+        },
+    };
+    let Request::CalibratedDepthShapeSnapshot { visuals, .. } = extract(&mesh).unwrap() else {
+        panic!("a snapshot of shapes")
+    };
+    let shape = visuals.iter().find(|shape| shape.id == visual_id).unwrap();
+    assert_eq!(
+        shape.geometry,
+        Geometry::Mesh {
+            path: "/robot/meshes/arm.stl".to_owned(),
+            scale: mesh.scale,
+            own_materials: false,
+        }
+    );
+    let refused = [
+        sdformat::Mesh {
+            uri: "http://localhost/arm.stl".to_owned(),
+            ..mesh.clone()
+        },
+        sdformat::Mesh {
+            submesh: "hand".to_owned(),
+            ..mesh.clone()
+        },
+        sdformat::Mesh {
+            scale: [1.0, -1.0, 1.0],
+            ..mesh.clone()
+        },
+    ];
+    for mesh in &refused {
+        let Err(SnapshotError::UnsupportedMesh(id, reason)) = extract(mesh) else {
+            panic!("{mesh:?}")
+        };
+        assert_eq!(id, visual_id);
+        assert!(reason.starts_with(&mesh.uri), "{reason}");
+    }
+}
+
+#[test]
 fn depth_primitives_keep_semantic_faults_unsupported_shapes_and_shared_128_identity_bound() {
     use gz_sim_scene::{VisualGeometry, VisualMaterial, VisualProperties};
     let (mut sim, id) = ellipsoid_source(DEPTH_PRIMITIVES_SCENE);
@@ -1383,7 +1478,7 @@ fn depth_primitives_keep_semantic_faults_unsupported_shapes_and_shared_128_ident
     let material = sim.world().get::<VisualMaterial>(visual).unwrap().clone();
     let properties = sim.world().get::<VisualProperties>(visual).unwrap().clone();
     let pose = *sim.world().get::<WorldPose>(visual).unwrap();
-    for _ in 0..123 {
+    for _ in 5..MAX_VISUALS {
         let entity = sim
             .world_mut()
             .spawn((
@@ -1399,9 +1494,9 @@ fn depth_primitives_keep_semantic_faults_unsupported_shapes_and_shared_128_ident
     let Request::CalibratedDepthShapeSnapshot { visuals, .. } =
         extract_camera(&sim, id, 2, [0.0; 3]).unwrap()
     else {
-        panic!("128 depth visuals")
+        panic!("depth visuals")
     };
-    assert_eq!(visuals.len(), 128);
+    assert_eq!(visuals.len(), MAX_VISUALS);
     assert!(visuals.windows(2).all(|rows| rows[0].id < rows[1].id));
     let extra = sim
         .world_mut()
@@ -2132,4 +2227,60 @@ fn scalar_non_square_calibration_preserves_intrinsic_projection_precedence() {
         ),
         (320, 240)
     );
+}
+
+#[test]
+fn an_obj_mesh_without_a_material_shows_those_of_its_file() {
+    let extract = |file: &str, depth: bool| {
+        let source = if depth {
+            DEPTH_PRIMITIVES_SCENE
+        } else {
+            ELLIPSOID_SCENE
+        };
+        let (mut sim, id) = ellipsoid_source(source);
+        let visual = ellipsoid_visual(&sim);
+        let visual_id = sim
+            .world()
+            .get::<gz_sim_core::EntityId>(visual)
+            .unwrap()
+            .get();
+        let mesh = sdformat::Mesh {
+            uri: file.to_owned(),
+            scale: [1.0; 3],
+            submesh: String::new(),
+            center_submesh: false,
+            optimization: sdformat::MeshOptimization::None,
+            convex_decomposition: None,
+            source: sdformat::Source {
+                uri: "file:///robot/model.sdf".into(),
+                line: 1,
+                column: 1,
+            },
+        };
+        let mut entity = sim.world_mut().entity_mut(visual);
+        entity.get_mut::<gz_sim_scene::VisualGeometry>().unwrap().0 =
+            Arc::new(sdformat::Geometry::Mesh(mesh));
+        entity.remove::<gz_sim_scene::VisualMaterial>();
+        let visuals = match extract_camera(&sim, id, 1, [0.0; 3]) {
+            Ok(Request::CalibratedDepthShapeSnapshot { visuals, .. }) if depth => visuals,
+            Ok(Request::CalibratedShapeSnapshot { visuals, .. }) if !depth => visuals,
+            Ok(other) => panic!("{other:?}"),
+            Err(error) => {
+                assert_eq!(error, SnapshotError::MissingVisualData(visual_id));
+                return None;
+            }
+        };
+        let shape = visuals.into_iter().find(|shape| shape.id == visual_id);
+        let gz_render_protocol::Geometry::Mesh { own_materials, .. } = shape.unwrap().geometry
+        else {
+            panic!("a mesh")
+        };
+        Some(own_materials)
+    };
+    assert_eq!(extract("arm.obj", false), Some(true));
+    // A depth image needs no colors.
+    assert_eq!(extract("arm.obj", true), Some(false));
+    for depth in [false, true] {
+        assert_eq!(extract("arm.stl", depth), None);
+    }
 }

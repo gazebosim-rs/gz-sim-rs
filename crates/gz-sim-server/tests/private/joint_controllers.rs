@@ -141,6 +141,7 @@ fn canonical_doubles_move_both_joints_without_output_interest_and_preserve_pause
         .map(|stream| (stream.identity, stream.metadata.clone()))
         .collect();
     server.set_paused(true);
+    server.record_inputs();
     for (publisher, value) in [(&position, 0.75), (&velocity, 0.5)] {
         publisher
             .put(
@@ -158,6 +159,16 @@ fn canonical_doubles_move_both_joints_without_output_interest_and_preserve_pause
         assert!(server.update().unwrap().dt.is_zero());
         server.counters().joint_controller_commands_applied == 2
     });
+    let recorded = server.take_recorded_inputs();
+    let mut commands: Vec<_> = recorded
+        .iter()
+        .map(|timed| match timed.input {
+            Input::JointController { command, .. } => command,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    commands.sort_by(f64::total_cmp);
+    assert_eq!(commands, [0.5, 0.75]);
     assert_eq!(server.simulation.elapsed(), Duration::ZERO);
     assert_eq!(state(&server, JointControllerMode::Position), (0.0, 0.0));
     assert_eq!(state(&server, JointControllerMode::Velocity), (0.0, 0.0));

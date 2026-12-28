@@ -20,6 +20,34 @@ independent Rust message and transport libraries. It owns these endpoints:
 | `/pose/info` | gz.msgs.Pose_V with stable IDs and parent-relative poses |
 | `/remove` | gz.msgs.Entity to gz.msgs.Boolean; deferred command acceptance |
 | `/remove/blocking` | Same request; reply reports execution result |
+| `/create` | gz.msgs.EntityFactory to gz.msgs.Boolean; reply reports whether the model was created |
+| `/create_multiple` | gz.msgs.EntityFactory_V, created in order up to the first that cannot be |
+| `/set_pose` | gz.msgs.Pose to gz.msgs.Boolean; reply reports whether the model was put there |
+| `/set_pose_vector` | gz.msgs.Pose_V, set in order up to the first that cannot be |
+| `/set_physics` | gz.msgs.Physics to gz.msgs.Boolean; sets `real_time_factor`, refuses another step or gravity |
+
+As upstream, `/set_physics` acts on `real_time_factor` and `max_step_size` alone: a
+value that is not positive asks for no change, and solver settings, the update rate
+and the magnetic field are ignored. Its reply speaks for those two and gravity.
+
+The create services add a model from `sdf` or `sdf_filename`, with `name`, `pose` and
+`allow_renaming` as upstream. It must have one link with one collision, and no joints,
+sensors or plugins; a collision that is not a mesh must be at the origin of the link.
+The engine must support its SDF as in a loaded world. The world must record no inputs,
+and a reset removes the model. With `--web-viewer` or cameras, a model is also refused
+if these cannot show the world with it, for which its meshes and their images are read once more, between two steps. Mesh files
+must stay as they are until the run ends, since cameras read them again when a new
+subscriber comes; one that is gone by then ends the run. A mesh may have a `model://` or
+`package://` URI on the resource paths. With `--record-scene`,
+its visuals enlarge every later frame, and the run ends when the recording reaches 64
+MiB. Names like `runtime_7` are those of models that a browser adds, and are refused. A
+refusal has the reason as `error` in the header of its reply. Whoever can reach the
+services can have the server read SDF and mesh files, as upstream. An embedder allows
+that with `Server::set_resources`; without it, only models that name no files are
+created.
+
+The pose services put a model anywhere that `set_model_state` can: a model of one link
+at its origin, with a visual and without joints or sensors, that nothing carries.
 
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source

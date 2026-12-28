@@ -180,7 +180,6 @@ enum Guard {
     Closed,
     ResetFailed,
     Faulted,
-    Camera,
 }
 fn guarded(server: &mut Server, template: &ModelTemplate, model: u64, guard: Guard) {
     let before = snapshot(server);
@@ -199,7 +198,6 @@ fn guarded(server: &mut Server, template: &ModelTemplate, model: u64, guard: Gua
                 (Guard::ResetBoundary, Error::IoPreparationRequired)
                     | (Guard::Closed, Error::WorldClosed)
                     | (Guard::ResetFailed, Error::ResetStreams)
-                    | (Guard::Camera, Error::CameraWorldEdit)
                     | (Guard::Faulted, Error::Step(StepError::Faulted))
             ),
             "{guard:?}: {error:?}"
@@ -345,7 +343,6 @@ fn shutdown_reset_failure_and_actual_step_fault_keep_all_focused_edits_inert() {
                 .resource::<StepFault>()
                 .report(std::io::Error::other("world-edit admission fault")),
             Guard::ResetBoundary => unreachable!("not a terminal-state case"),
-            Guard::Camera => unreachable!("not a terminal-state case"),
         }
         guarded(&mut server, &template, a, guard);
     }
@@ -365,7 +362,12 @@ fn externally_owned_camera_refuses_all_edits_without_mutating_the_world() {
             .count(),
         1
     );
-    guarded(&mut server, &template, a, Guard::Camera);
+    // Only at a reset and after the end, as in a world without cameras.
+    let clone = server.spawn_model_template(&template, pose()).unwrap();
+    server.set_model_state(a, replacement()).unwrap();
+    server.attach_payload(a + 1, clone, None).unwrap();
+    server.detach_payload(clone).unwrap();
+    assert_eq!(server.remove_editable_model(clone).unwrap().len(), 4);
     assert!(server.apply_local_control(WorldControl {
         pause: true,
         reset: Some(WorldReset {

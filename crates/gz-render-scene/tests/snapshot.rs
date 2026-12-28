@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 
-use gz_render_protocol::{Request, Stamp};
+use gz_render_protocol::{MAX_VISUALS, Request, Stamp};
 use gz_render_scene::{SnapshotError, extract};
 use gz_sim_core::{EntityId, Simulation, StepFault, assign_id};
 use gz_sim_scene::{
@@ -181,7 +181,7 @@ fn sorted_ids_limit_and_invalid_identity() {
         .unwrap()
         .clone();
     let pose = *sim.world().get::<WorldPose>(original).unwrap();
-    for _ in 0..127 {
+    for _ in 1..MAX_VISUALS {
         let e = sim
             .world_mut()
             .spawn((
@@ -195,7 +195,7 @@ fn sorted_ids_limit_and_invalid_identity() {
         assign_id(sim.world_mut(), e).unwrap();
     }
     let (_, visuals) = parts(extract(&sim, 1, [0.0; 3]).unwrap());
-    assert_eq!(visuals.len(), 128);
+    assert_eq!(visuals.len(), MAX_VISUALS);
     assert!(visuals.windows(2).all(|pair| pair[0].id < pair[1].id));
     let extra = sim
         .world_mut()

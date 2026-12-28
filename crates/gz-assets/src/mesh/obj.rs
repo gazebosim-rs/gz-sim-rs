@@ -1,8 +1,226 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Admission envelope around maintained tobj; no material or filesystem access.
-use super::{FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid, stl};
-use std::{collections::BTreeMap, io::Cursor};
+//! Admission envelope around maintained tobj. Only [`painted`] reads material files.
+use super::{
+    Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, PaintedMesh, TriangleMesh, invalid,
+    io_error, read, stl, texture::Images,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Cursor,
+    path::{Path, PathBuf},
+};
+
+const MAX_MATERIALS: usize = 4096;
+
+/// How a surface of an OBJ or Collada file looks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Material {
+    pub diffuse: [f32; 3],
+    pub specular: [f32; 3],
+    pub emissive: [f32; 3],
+    pub roughness: f32,
+}
+
+/// A material as its lines give it. What they leave out is zero.
+#[derive(Default)]
+struct Draft {
+    name: String,
+    colors: [[f32; 3]; 3],
+    roughness: f32,
+    dissolve: Option<bool>,
+    transmission: bool,
+    metal: bool,
+    has_diffuse: bool,
+    /// The file of the diffuse colors.
+    texture: Option<String>,
+    unsupported_texture: bool,
+    /// The first property that has no number.
+    unreadable: Option<String>,
+}
+
+impl Draft {
+    /// The numbers after the property `name`. Whatever follows them is no error.
+    fn numbers<const N: usize>(&mut self, name: &str, values: &[&str]) -> [f32; N] {
+        let numbers: Option<Vec<f32>> = values
+            .get(..N)
+            .and_then(|values| values.iter().map(|value| value.parse().ok()).collect())
+            .filter(|numbers: &Vec<f32>| numbers.iter().all(|number| number.is_finite()));
+        let Some(numbers) = numbers else {
+            self.unreadable.get_or_insert_with(|| name.to_owned());
+            return [0.0; N];
+        };
+        std::array::from_fn(|index| numbers[index])
+    }
+
+    fn property(&mut self, name: &str, values: &[&str]) {
+        match name {
+            "Kd" => {
+                self.colors[0] = self.numbers(name, values);
+                self.has_diffuse = true;
+            }
+            "Ks" => self.colors[1] = self.numbers(name, values),
+            "Ke" => self.colors[2] = self.numbers(name, values),
+            "Pr" => [self.roughness] = self.numbers(name, values),
+            "Pm" => self.metal = self.numbers(name, values) != [0.0],
+            // It wins over `Tr`, wherever it is.
+            "d" => self.dissolve = Some(self.numbers(name, values) != [1.0]),
+            "Tr" => self.transmission = self.numbers(name, values) != [0.0],
+            // Gazebo ignores it, and many files name the diffuse one here again.
+            "map_Ka" => (),
+            _ => {
+                let name = name.to_ascii_lowercase();
+                self.unsupported_texture |= !values.is_empty()
+                    && (name.starts_with("map_")
+                        || ["bump", "norm", "refl", "disp", "decal"].contains(&name.as_str()));
+            }
+        }
+    }
+
+    fn diffuse_texture(&mut self, file: &str) {
+        // Options come before the name.
+        self.unsupported_texture |= file.starts_with('-');
+        if file.is_empty() {
+            return;
+        }
+        self.texture = Some(file.to_owned());
+        if !self.has_diffuse {
+            // The default of Gazebo's reader, unless a `Kd` follows. Gazebo has black instead
+            // once an earlier material had a `Kd`.
+            self.colors[0] = [0.6; 3];
+        }
+    }
+
+    fn material(&self) -> Result<Material, MeshError> {
+        let refuse = |what: &str| Err(invalid(format!("OBJ material {}: {what}", self.name)));
+        if let Some(name) = &self.unreadable {
+            return refuse(&format!("{name} lacks a number"));
+        }
+        if self.unsupported_texture {
+            return refuse("only a diffuse texture without options is supported");
+        }
+        if self.dissolve.unwrap_or(self.transmission) {
+            return refuse("transparency is unsupported");
+        }
+        if self.metal {
+            return refuse("metal is unsupported");
+        }
+        if !(0.0..=1.0).contains(&self.roughness) {
+            return refuse("the roughness is not between 0 and 1");
+        }
+        let [diffuse, specular, emissive] = self
+            .colors
+            .map(|color| color.map(|value| value.clamp(0.0, 1.0)));
+        Ok(Material {
+            diffuse,
+            specular,
+            emissive,
+            roughness: self.roughness,
+        })
+    }
+}
+
+/// The materials of the files that an OBJ names, read as Gazebo reads them.
+struct Palette<'a> {
+    root: &'a Path,
+    files: BTreeSet<PathBuf>,
+    bytes: usize,
+    drafts: Vec<Draft>,
+    /// Of several materials of one name, the first.
+    names: BTreeMap<String, usize>,
+    /// Why the first line without any file that exists failed, which matters once a face lacks a material.
+    missing: Option<MeshError>,
+    /// The number of faces before each `usemtl`, and its material.
+    uses: Vec<(usize, Result<usize, String>)>,
+    /// The number of names of files so far.
+    named: usize,
+}
+
+impl Palette<'_> {
+    fn line(&mut self, command: &str, rest: &str, faces: usize) -> Result<(), MeshError> {
+        if command == "usemtl" {
+            let known = self.names.get(rest).copied();
+            self.uses
+                .push((faces, known.ok_or_else(|| rest.to_owned())));
+            return Ok(());
+        }
+        // Alternatives, of which the first that exists counts.
+        let mut missing = None;
+        for name in rest.split_whitespace() {
+            self.named += 1;
+            if self.named > MAX_MATERIALS {
+                return Err(invalid("OBJ names more than 4096 material files"));
+            }
+            let path = self.root.join(name);
+            match path.canonicalize() {
+                Ok(path) => return self.library(path),
+                Err(error) => missing = missing.or(Some(io_error(&path, error))),
+            }
+        }
+        self.missing = self.missing.take().or(missing);
+        Ok(())
+    }
+
+    fn library(&mut self, path: PathBuf) -> Result<(), MeshError> {
+        if !path.starts_with(self.root) {
+            return Err(invalid("OBJ material file is outside its directory"));
+        }
+        if self.files.contains(&path) {
+            return Ok(());
+        }
+        let bytes = read(&path)?;
+        self.files.insert(path);
+        self.bytes += bytes.len();
+        if self.bytes > FILE_BYTES {
+            return Err(invalid("OBJ material files exceed 16 MiB"));
+        }
+        let first = self.drafts.len();
+        for line in String::from_utf8_lossy(&bytes).lines() {
+            let (command, rest) = command(line);
+            if command == "newmtl" && !rest.is_empty() {
+                if self.drafts.len() == MAX_MATERIALS {
+                    return Err(invalid("OBJ has more than 4096 materials"));
+                }
+                self.names
+                    .entry(rest.to_owned())
+                    .or_insert(self.drafts.len());
+                self.drafts.push(Draft {
+                    name: rest.to_owned(),
+                    ..Draft::default()
+                });
+            } else if let Some(draft) = self.drafts[first..].last_mut() {
+                if command == "map_Kd" {
+                    draft.diffuse_texture(rest);
+                    continue;
+                }
+                let values: Vec<_> = rest.split_whitespace().take(3).collect();
+                draft.property(command, &values);
+            }
+        }
+        Ok(())
+    }
+
+    /// The index of the material of a face.
+    fn of(&self, face: usize) -> Result<usize, MeshError> {
+        let used = self.uses.partition_point(|(faces, _)| *faces <= face);
+        let unknown = match used.checked_sub(1).map(|index| &self.uses[index].1) {
+            Some(Ok(material)) => return Ok(*material),
+            Some(Err(name)) => format!("OBJ has no material {name:?}"),
+            None => "OBJ has a face without a material".into(),
+        };
+        Err(invalid(match &self.missing {
+            Some(error) => format!("{unknown}: {error}"),
+            None => unknown,
+        }))
+    }
+}
+
+/// The first word of a line, and the rest, which may have spaces and `#` in names.
+fn command(line: &str) -> (&str, &str) {
+    let line = line.trim();
+    let (command, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    (command, rest.trim_start())
+}
 
 fn reference(value: &str, count: usize) -> Result<(), MeshError> {
     // Bound before upstream's optional-channel index arithmetic. Zero may not
@@ -20,26 +238,37 @@ fn reference(value: &str, count: usize) -> Result<(), MeshError> {
     Ok(())
 }
 
-fn corner(value: &str, counts: [usize; 3]) -> Result<(), MeshError> {
+/// Whether it has coordinates in an image.
+fn corner(value: &str, counts: [usize; 3]) -> Result<bool, MeshError> {
     let fields: Vec<_> = value.split('/').collect();
     match fields.as_slice() {
-        [v] => reference(v, counts[0]),
+        [v] => {
+            reference(v, counts[0])?;
+            Ok(false)
+        }
         [v, vt] if !vt.is_empty() => {
             reference(v, counts[0])?;
-            reference(vt, counts[1])
+            reference(vt, counts[1])?;
+            Ok(true)
         }
         [v, vt, vn] if !vn.is_empty() => {
             reference(v, counts[0])?;
             if !vt.is_empty() {
                 reference(vt, counts[1])?;
             }
-            reference(vn, counts[2])
+            reference(vn, counts[2])?;
+            Ok(!vt.is_empty())
         }
         _ => Err(invalid("OBJ face corner has unsupported index arity")),
     }
 }
 
-fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
+/// The lines for the parser. `material` has those that name materials and their files, with the
+/// number of faces before them. Also whether each face has coordinates in an image.
+fn envelope(
+    bytes: &[u8],
+    mut material: impl FnMut(&str, &str, usize) -> Result<(), MeshError>,
+) -> Result<(Vec<u8>, Vec<bool>), MeshError> {
     if bytes.is_empty() || bytes.len() > FILE_BYTES || bytes.contains(&0) {
         return Err(invalid(
             "OBJ input is empty, contains NUL or exceeds 16 MiB",
@@ -47,11 +276,21 @@ fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
     }
     let text = std::str::from_utf8(bytes).map_err(|_| invalid("OBJ must be UTF-8 text"))?;
     let mut counts = [0_usize; 3];
-    let (mut faces, mut groups) = (0_usize, 0_usize);
+    let mut faces = Vec::new();
+    let mut groups = 0_usize;
     let mut admitted = Vec::new();
     for line in text.lines() {
         if line.len() > 2048 || line.contains('\\') {
             return Err(invalid("OBJ line is excessive or uses continuation syntax"));
+        }
+        let (name, rest) = command(line);
+        // With `#` in the word, the rest is a comment.
+        let (name, rest) = name
+            .split_once('#')
+            .map_or((name, rest), |(name, _)| (name, ""));
+        if matches!(name, "mtllib" | "usemtl") {
+            material(name, rest, faces.len())?;
+            continue;
         }
         let line = line
             .split('#')
@@ -89,13 +328,14 @@ fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
                 if words.len() != 4 {
                     return Err(invalid("OBJ requires triangle faces"));
                 }
-                faces += 1;
-                if faces > MAX_TRIANGLES {
+                if faces.len() == MAX_TRIANGLES {
                     return Err(invalid("OBJ exceeds 262144 triangles"));
                 }
+                let mut everywhere = true;
                 for value in &words[1..] {
-                    corner(value, counts)?;
+                    everywhere &= corner(value, counts)?;
                 }
+                faces.push(everywhere);
             }
             "o" | "g" => {
                 groups += 1;
@@ -114,25 +354,101 @@ fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
                     return Err(invalid("OBJ smoothing metadata is invalid"));
                 }
             }
-            _ => {
-                return Err(invalid(
-                    "OBJ directive/material/external resource is unsupported",
-                ));
-            }
+            _ => return Err(unsupported()),
         }
         admitted.extend(line.as_bytes());
         admitted.push(b'\n');
     }
-    if faces == 0 {
+    if faces.is_empty() {
         return Err(invalid("OBJ has no triangle faces"));
     }
-    Ok(admitted)
+    Ok((admitted, faces))
+}
+
+fn unsupported() -> MeshError {
+    invalid("OBJ directive/material/external resource is unsupported")
 }
 
 /// Decode local triangle-only OBJ to unscaled Z-up geometry. f32 parsing matches
 /// existing STL/glTF inputs; no decimal f64 precision preservation is promised.
+/// Names of materials are refused, since a visual without them would look different.
 pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
-    let admitted = envelope(bytes)?;
+    decode_with(bytes, Detail::All)
+}
+
+/// Materials are refused only for [`Detail::All`].
+fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> {
+    let (admitted, _) = envelope(bytes, |_, _, _| match detail {
+        Detail::All => Err(unsupported()),
+        _ => Ok(()),
+    })?;
+    let mut surface = surface(detail);
+    triangles(&admitted, |points, _| surface.add(points, stl::NOWHERE))?;
+    surface.finish()
+}
+
+/// The triangles of each material that has some, in Z-up axes and without those that have no
+/// area. The material files are those the OBJ names, in or below `root`.
+pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<PaintedMesh, MeshError> {
+    let mut palette = Palette {
+        root,
+        files: BTreeSet::new(),
+        bytes: 0,
+        drafts: Vec::new(),
+        names: BTreeMap::new(),
+        missing: None,
+        uses: Vec::new(),
+        named: 0,
+    };
+    let (admitted, placed) = envelope(bytes, |command, rest, faces| {
+        palette.line(command, rest, faces)
+    })?;
+    let mut parts = BTreeMap::new();
+    let mut face = 0;
+    triangles(&admitted, |points, coordinates| {
+        let has_coordinates = placed[face];
+        face += 1;
+        if Detail::Visible.leaves_out(points, &mut Vec::new()) {
+            return Ok(());
+        }
+        let index = palette.of(face - 1)?;
+        let coordinates = match palette.drafts[index].texture {
+            None => stl::NOWHERE,
+            Some(_) if has_coordinates => coordinates,
+            Some(_) => return Err(invalid("OBJ face with a texture has no coordinates in it")),
+        };
+        parts
+            .entry(index)
+            .or_insert_with(|| surface(Detail::Visible))
+            .add(points, coordinates)
+    })?;
+    let mut images = Images::new(root);
+    let mut painted = Vec::new();
+    for (index, part) in parts {
+        let draft = &palette.drafts[index];
+        painted.push(images.paint(part, draft.material()?, draft.texture.as_deref())?);
+    }
+    if painted.is_empty() {
+        return Err(invalid("OBJ has no triangles"));
+    }
+    Ok(PaintedMesh {
+        parts: painted,
+        images: images.loaded,
+    })
+}
+
+fn surface(detail: Detail) -> stl::Surface {
+    stl::Surface::new("OBJ", detail, (MAX_VERTICES, MAX_TRIANGLES))
+}
+
+type Corners<const N: usize> = [[f32; N]; 3];
+
+/// Calls `add` with the positions of each face, and with its coordinates in an image from the
+/// top left, which mean nothing if a corner has none.
+fn triangles(
+    admitted: &[u8],
+    mut add: impl FnMut(Corners<3>, Corners<2>) -> Result<(), MeshError>,
+) -> Result<(), MeshError> {
     let options = tobj::LoadOptions {
         single_index: false,
         triangulate: false,
@@ -142,73 +458,53 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
         Err(tobj::LoadError::MaterialParseError)
     })
     .map_err(|error| invalid(format!("invalid OBJ: {error}")))?;
-    if !materials
-        .map_err(|_| invalid("OBJ material loading is forbidden"))?
-        .is_empty()
-        || models.len() > 128
-    {
-        return Err(invalid("OBJ model/material count is unsupported"));
+    let materials =
+        materials.map_err(|error| invalid(format!("invalid OBJ materials: {error}")))?;
+    if !materials.is_empty() || models.len() > 128 {
+        return Err(invalid("OBJ model count is unsupported"));
     }
-    let mut mesh = TriangleMesh {
-        vertices: Vec::new(),
-        triangles: Vec::new(),
-    };
-    let mut indexed = BTreeMap::new();
     for model in models {
         let parsed = model.mesh;
-        if parsed.material_id.is_some()
-            || !parsed.vertex_color.is_empty()
+        if !parsed.vertex_color.is_empty()
             || !parsed.positions.len().is_multiple_of(3)
             || !parsed.indices.len().is_multiple_of(3)
             || parsed.face_arities.iter().any(|&n| n != 3)
         {
             return Err(invalid("OBJ contains unsupported mesh data"));
         }
-        for triangle in parsed.indices.chunks_exact(3) {
-            if mesh.triangles.len() == MAX_TRIANGLES {
-                return Err(invalid("OBJ aggregate triangle limit"));
+        for (face, triangle) in parsed.indices.chunks_exact(3).enumerate() {
+            let mut points = [[0.0; 3]; 3];
+            for (point, &index) in points.iter_mut().zip(triangle) {
+                *point = entry(&parsed.positions, index)?;
             }
-            let mut face = [0; 3];
-            for (output, &index) in face.iter_mut().zip(triangle) {
-                let start = usize::try_from(index)
-                    .map_err(|_| invalid("OBJ index overflow"))?
-                    .checked_mul(3)
-                    .ok_or_else(|| invalid("OBJ index overflow"))?;
-                let point = parsed
-                    .positions
-                    .get(start..start + 3)
-                    .ok_or_else(|| invalid("OBJ position index out of bounds"))?;
-                let point: [f32; 3] =
-                    std::array::from_fn(|i| if point[i] == 0.0 { 0.0 } else { point[i] });
-                if point.iter().any(|v| !v.is_finite()) {
-                    return Err(invalid("OBJ position must be finite"));
-                }
-                let key = point.map(f32::to_bits);
-                *output = if let Some(&id) = indexed.get(&key) {
-                    id
-                } else {
-                    if mesh.vertices.len() == MAX_VERTICES {
-                        return Err(invalid("OBJ exceeds 131072 unique vertices"));
-                    }
-                    let id = u32::try_from(mesh.vertices.len())
-                        .map_err(|_| invalid("OBJ vertex index overflow"))?;
-                    indexed.insert(key, id);
-                    mesh.vertices.push(point.map(f64::from));
-                    id
-                };
+            let mut coordinates = [[0.0; 2]; 3];
+            let corners = parsed.texcoord_indices.iter().skip(3 * face);
+            for (place, &index) in coordinates.iter_mut().zip(corners) {
+                let [u, v] = entry::<2>(&parsed.texcoords, index)?;
+                // Up in the file.
+                *place = [u, 1.0 - v];
             }
-            stl::normal(&mesh.vertices, face, "OBJ")?;
-            mesh.triangles.push(face);
+            add(points, coordinates)?;
         }
     }
-    if mesh.triangles.is_empty() {
-        return Err(invalid("OBJ has no decoded triangles"));
-    }
-    Ok(mesh)
+    Ok(())
 }
 
-pub(super) fn scaled(bytes: &[u8], scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
-    stl::scale_mesh(decode(bytes)?, scale, "OBJ")
+fn entry<const N: usize>(values: &[f32], index: u32) -> Result<[f32; N], MeshError> {
+    values
+        .as_chunks::<N>()
+        .0
+        .get(index as usize)
+        .copied()
+        .ok_or_else(|| invalid("OBJ index out of bounds"))
+}
+
+pub(super) fn scaled(
+    bytes: &[u8],
+    scale: [f64; 3],
+    detail: Detail,
+) -> Result<TriangleMesh, MeshError> {
+    stl::scale_mesh(decode_with(bytes, detail)?, scale, "OBJ")
 }
 
 /// Immutable GLB with the existing Z-up/Y-up conversion and generated geometric

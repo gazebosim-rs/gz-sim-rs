@@ -571,6 +571,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
                 origin,
                 visuals: visuals.clone(),
                 camera: camera.clone(),
+                lighting: Some(dim_lighting()),
             }
         };
         let WorkerRequest::Snapshot {
@@ -579,6 +580,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
             origin: got_origin,
             visuals: WorkerVisuals::Shapes(got),
             camera: Some(got_camera),
+            lighting: got_lighting,
             kind: got_kind,
         } = wire.into()
         else {
@@ -589,6 +591,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
         assert_eq!(got_origin, origin);
         assert_eq!(got, visuals);
         assert_eq!(got_camera, camera);
+        assert_eq!(got_lighting, (!depth).then(dim_lighting));
         assert_eq!(
             got_kind,
             if depth {
@@ -611,6 +614,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
         origin: got_origin,
         visuals: WorkerVisuals::Boxes(got),
         camera: Some(got_camera),
+        lighting: None,
         kind: CaptureKind::Depth,
     } = wire.into()
     else {
@@ -620,6 +624,15 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
     assert_eq!(got_origin, origin);
     assert!(got.is_empty());
     assert_eq!(got_camera, camera);
+}
+
+fn dim_lighting() -> Box<gz_render_protocol::Lighting> {
+    Box::new(gz_render_protocol::Lighting {
+        ambient: [0.1; 3],
+        background: [0.2; 3],
+        lights: Vec::new(),
+        surfaces: Vec::new(),
+    })
 }
 
 #[test]
@@ -657,6 +670,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
         origin: [4., 3., 2.],
         visuals: visuals.clone(),
         camera: camera.clone(),
+        lighting: Some(dim_lighting()),
     };
     let WorkerRequest::Snapshot {
         request_id,
@@ -664,6 +678,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
         origin,
         visuals: WorkerVisuals::Shapes(actual),
         camera: Some(actual_camera),
+        lighting: Some(actual_lighting),
         kind,
     } = request.into()
     else {
@@ -674,6 +689,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
     assert_eq!(origin, [4., 3., 2.]);
     assert_eq!(actual, visuals);
     assert_eq!(actual_camera, camera);
+    assert_eq!(actual_lighting, dim_lighting());
     assert_eq!(kind, CaptureKind::Rgbd);
 }
 
@@ -712,6 +728,7 @@ fn paired_capture_holds_one_slot_through_pending_cancel_and_error_without_lone_f
         stamp,
         rgba,
         metres_le,
+        ..
     } = &reply
     else {
         panic!("paired capture returned a scalar frame")
@@ -798,6 +815,7 @@ fn cancelled_or_replaced_cohort_suppresses_a_completed_pair_then_accepts_a_fresh
             stamp,
             rgba,
             metres_le,
+            ..
         }) = slot.readback_rgbd(Ok(Some(fresh)), false)
         else {
             panic!("fresh generation did not return both owned planes")
@@ -815,4 +833,54 @@ fn cancelled_or_replaced_cohort_suppresses_a_completed_pair_then_accepts_a_fresh
         assert_eq!(metres_le, 2.5f32.to_le_bytes().repeat(64 * 64));
         assert!(slot.active().is_none());
     }
+}
+
+#[test]
+fn parts_of_a_visual_keep_their_identities_and_its_flags() {
+    let mut further = BTreeMap::new();
+    let mut ids = |visual| [0, 1, 2].map(|index| part_id(&mut further, visual, index));
+    let (first, second) = (ids(1), ids(2));
+    assert_eq!(first, [1, u64::MAX, u64::MAX - 1]);
+    assert_eq!(second, [2, u64::MAX - 2, u64::MAX - 3]);
+    assert_eq!([ids(2), ids(1)], [second, first]);
+
+    let material = |roughness| Material {
+        diffuse: [0.1; 3],
+        specular: [roughness; 3],
+        emissive: [2.0 * roughness; 3],
+        roughness,
+    };
+    let surface = |id, roughness, casts_shadows, visible| Surface {
+        id,
+        specular: [roughness; 3],
+        emissive: [2.0 * roughness; 3],
+        roughness,
+        casts_shadows,
+        visible,
+    };
+    let other = surface(3, 0.9, true, true);
+    let mut surfaces = vec![
+        surface(1, 0.5, false, true),
+        surface(2, 0.5, true, false),
+        other.clone(),
+    ];
+    add_surfaces(
+        &mut surfaces,
+        vec![
+            (1, 1, material(0.0)),
+            (1, 11, material(0.1)),
+            (2, 2, material(0.2)),
+            (2, 12, material(0.3)),
+            (4, 4, material(0.4)),
+        ],
+    );
+    let expected = [
+        surface(1, 0.0, false, true),
+        surface(2, 0.2, true, false),
+        other,
+        surface(4, 0.4, true, true),
+        surface(11, 0.1, false, true),
+        surface(12, 0.3, true, false),
+    ];
+    assert_eq!(surfaces, expected);
 }

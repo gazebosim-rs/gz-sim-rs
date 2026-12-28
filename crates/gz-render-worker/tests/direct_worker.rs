@@ -347,7 +347,7 @@ fn oversized_wire_frame_reports_protocol_failure() {
         }
     ));
     let stdin = worker.child.stdin.as_mut().unwrap();
-    stdin.write_all(&131_073_u32.to_le_bytes()).unwrap();
+    stdin.write_all(&u32::MAX.to_le_bytes()).unwrap();
     stdin.flush().unwrap();
     assert!(matches!(
         worker.next(),
@@ -631,7 +631,7 @@ fn closed_output_terminates_on_protocol_stale_time_and_snapshot_replies() {
         drop(output);
         if case == 0 {
             let stdin = worker.child.stdin.as_mut().unwrap();
-            stdin.write_all(&131_073_u32.to_le_bytes()).unwrap();
+            stdin.write_all(&u32::MAX.to_le_bytes()).unwrap();
             stdin.flush().unwrap();
         } else {
             worker.send(Request::Snapshot {
@@ -1328,7 +1328,7 @@ fn calibrated_snapshot_renders_shifted_pixels_and_rejects_unsupported_projection
         rotation: [0.0, 0.0, 0.0, 1.0],
     };
     let mut invalid_dimensions = base.clone();
-    invalid_dimensions.width = 65;
+    invalid_dimensions.width = 4097;
     let mut invalid_pose = base;
     invalid_pose.rotation = [0.0; 4];
     for (request_id, camera) in [(5, invalid_dimensions), (6, invalid_pose)] {
@@ -1662,7 +1662,8 @@ fn metric_depth_survives_invalid_snapshot_and_roundtrips_color_modes() {
             nanoseconds: 2,
             ..stamp
         },
-        0.2,
+        // Too far to render.
+        1e300,
     ));
     assert!(matches!(
         worker.next(),
@@ -1938,6 +1939,7 @@ fn cylinder_snapshot(request_id: u64, stamp: Stamp) -> Request {
                 color: [0.0, 0.0, 1.0],
             },
         ],
+        lighting: None,
     }
 }
 #[test]

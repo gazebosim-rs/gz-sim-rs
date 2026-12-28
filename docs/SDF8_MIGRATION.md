@@ -3,7 +3,7 @@
 The existing 64 by 64 RGB/depth paths select visuals by nonzero visibility-flags
 and camera-mask intersection. Low 28 bits plus the existing u32::MAX default are
 supported; other reserved-bit values are refused. All world visuals and the
-128-visual limit are validated before filtering. The generic snapshot path keeps
+4,096-visual limit are validated before filtering. The generic snapshot path keeps
 its strict default-visibility and box-only contract. Empty selected images are
 real existing-background RGB [43, 44, 47]/+INF depth acquisitions under demand,
 not no-demand shortcuts. The background is pinned Bevy default Source, with actual
@@ -85,7 +85,7 @@ magnetic field and explicit atmosphere; model wind, any retained namespace and
 opaque extensions; link lights, emitters and projectors; explicit collision density;
 joint physics metadata, axis mimic, and the newly parsed ball, gearbox and screw
 joint kinds; empty collision geometry; and sensor plugins, opaque extensions,
-visualization requests and non-IMU sensor execution. A limited 64×64 RGB
+visualization requests and non-IMU sensor execution. A limited RGB
 HFOV-only camera may be retained as data for explicit snapshot extraction; it
 does not execute a sensor system. Explicit intrinsics and projection remain
 rejected pending native qualification. The implicit native world

@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use gz_sim_core::Simulation;
-use gz_sim_scene::WorldPhysics;
 use gz_sim_server::Server;
 use signal_hook::{
     consts::{SIGINT, SIGTERM},
@@ -9,7 +8,8 @@ use signal_hook::{
 };
 use std::{
     error::Error,
-    io,
+    fs::File,
+    io::{self, Write},
     num::NonZeroUsize,
     path::PathBuf,
     sync::{
@@ -192,7 +192,7 @@ impl Runtime {
                 // retry tick or request the same acquisition in this iteration.
                 let captures =
                     if matches!(mode, CameraOutputMode::Rgbd | CameraOutputMode::XyzRgb(_)) {
-                        vec![application.capture_synchronized_rgbd()]
+                        vec![(None, application.capture_synchronized_rgbd())]
                     } else {
                         application
                             .capture_all()
@@ -200,25 +200,32 @@ impl Runtime {
                                 super::with_fault(application.server().simulation(), error)
                             })?
                             .into_iter()
-                            .map(|capture| capture.result)
+                            .map(|capture| (Some(capture.sensor_id), capture.result))
                             .collect()
                     };
                 let mut busy = false;
                 let mut failure = None;
                 // All owners were visited before these results are interpreted.
-                for capture in captures {
+                for (camera, capture) in captures {
                     match capture {
                         Ok(_) => {}
                         Err(gz_camera_output::CameraServerError::Camera(
                             gz_camera_output::CameraOutputError::Busy,
                         )) => busy = true,
                         Err(error) => {
-                            failure.get_or_insert(error);
+                            failure.get_or_insert((camera, error));
                         }
                     }
                 }
-                if let Some(error) = failure {
-                    return Err(super::with_fault(application.server().simulation(), error));
+                if let Some((camera, error)) = failure {
+                    let sim = application.server().simulation();
+                    let name = camera
+                        .and_then(|id| gz_sim_core::entity_by_id(sim.world(), id))
+                        .and_then(|entity| sim.world().get::<gz_sim_scene::Name>(entity));
+                    return Err(match name {
+                        Some(name) => super::with_fault(sim, format!("camera {}: {error}", name.0)),
+                        None => super::with_fault(sim, error),
+                    });
                 }
                 if busy && !*backpressured {
                     eprintln!(
@@ -276,7 +283,7 @@ pub struct CameraOptions {
     pub mixed_pair: bool,
 }
 
-/// Explicit synchronized 64 by 64 camera mode. Existing independent camera
+/// Explicit synchronized camera mode. Existing independent camera
 /// option literals and entry points retain their behavior.
 pub struct SynchronizedCameraOptions {
     pub worker: PathBuf,
@@ -321,7 +328,7 @@ impl CameraSelection {
                             CameraOutputMode::XyzRgb(Box::new(
                                 gz_camera_output::XyzRgbCloudOptions {
                                     topic,
-                                    max_message_bytes: NonZeroUsize::new(65_536)
+                                    max_message_bytes: NonZeroUsize::new(16 * 1024 * 1024)
                                         .expect("fixed bounded cloud envelope"),
                                 },
                             ))
@@ -336,6 +343,112 @@ impl CameraSelection {
             }
         }
     }
+}
+
+/// Prints each warning at once, as only so many are kept.
+struct Reporting(gz_assets::LocalResources);
+
+impl sdformat::ResourceResolver for Reporting {
+    fn resolve(&self, uri: &str, parent: &str) -> Result<sdformat::Resource, String> {
+        let resource = self.0.resolve(uri, parent);
+        for warning in self.0.take_warnings().map_err(|error| error.to_string())? {
+            eprintln!("resource warning: {warning:?}");
+        }
+        resource
+    }
+}
+
+impl gz_sim_scene::ModelResources for Reporting {
+    fn locate_meshes(&self, models: &mut [sdformat::Model]) {
+        self.0.locate_meshes(models);
+    }
+}
+
+/// Files of a world's inputs, one [`gz_sim_server::TimedInput`] a line, and what its inputs
+/// may name.
+#[derive(Default)]
+pub struct InputOptions {
+    /// Finds the files that created models name.
+    pub resources: Option<gz_assets::LocalResources>,
+    /// Write each input that takes effect here, over nothing that exists.
+    pub record: Option<PathBuf>,
+    /// Apply the inputs in this file, each on the step it names.
+    pub replay: Option<PathBuf>,
+}
+
+/// Inputs being written, as they take effect.
+struct InputRecording {
+    file: Option<File>,
+    replayed: Option<u64>,
+}
+
+impl InputRecording {
+    /// Read the inputs to replay and open the file to record to.
+    fn start(options: &InputOptions, server: &mut Server) -> Result<Self, Box<dyn Error>> {
+        let mut replayed = None;
+        if let Some(path) = &options.replay {
+            let mut given = 0;
+            for (index, line) in std::fs::read_to_string(path)?.lines().enumerate() {
+                let input = line
+                    .parse()
+                    .map_err(|error| format!("{} line {}: {error}", path.display(), index + 1))?;
+                server.schedule_input(input);
+                given += 1;
+            }
+            replayed = Some(given);
+        }
+        let file = options.record.as_ref().map(File::create_new).transpose()?;
+        if file.is_some() {
+            server.record_inputs();
+        }
+        Ok(Self { file, replayed })
+    }
+
+    fn write(&mut self, server: &mut Server) -> io::Result<()> {
+        if let Some(file) = &mut self.file {
+            let mut lines = Vec::new();
+            for input in server.take_recorded_inputs() {
+                writeln!(lines, "{input}")?;
+            }
+            file.write_all(&lines)?;
+        }
+        Ok(())
+    }
+
+    /// Say how the replay went, since another world refuses inputs quietly.
+    fn report(&self, server: &Server) {
+        if let Some(given) = self.replayed {
+            let counters = server.counters();
+            let applied = counters.scheduled_inputs_applied;
+            let refused = counters.scheduled_inputs_rejected;
+            let left = given - applied - refused;
+            eprintln!("replayed inputs: {applied} applied, {refused} refused, {left} not reached");
+        }
+    }
+}
+
+/// Run, recording the world's inputs or replaying them.
+#[allow(clippy::too_many_arguments)]
+pub fn run_with_inputs(
+    simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    camera: CameraOptions,
+    inputs: InputOptions,
+    viewer: ViewerOptions,
+    http_port: Option<u16>,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_selected_camera_http_port(
+        simulation,
+        world,
+        running,
+        iterations,
+        CameraSelection::Independent(camera),
+        inputs,
+        viewer,
+        http_port,
+    )
 }
 
 pub fn run(
@@ -385,6 +498,7 @@ pub fn run_with_camera_http_port(
         running,
         iterations,
         CameraSelection::Independent(camera),
+        InputOptions::default(),
         viewer,
         http_port,
     )
@@ -407,17 +521,20 @@ pub fn run_with_synchronized_camera_http_port(
         running,
         iterations,
         CameraSelection::Synchronized(camera),
+        InputOptions::default(),
         viewer,
         http_port,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_selected_camera_http_port(
     mut simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
     camera: CameraSelection,
+    mut inputs: InputOptions,
     viewer: ViewerOptions,
     http_port: Option<u16>,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
@@ -430,19 +547,20 @@ fn run_selected_camera_http_port(
         lifecycle_sdf,
         recording_path,
     } = viewer;
-    let factor = simulation
-        .world()
-        .get_resource::<WorldPhysics>()
-        .and_then(WorldPhysics::selected)
-        .map_or(1.0, |physics| physics.real_time_factor);
-    let period = wall_period(simulation.step_duration(), factor)?;
     // Validate the wall-clock range before creating workers or advancing physics.
+    let step = simulation.step_duration();
+    let factor = gz_sim_scene::declared_real_time_factor(&simulation);
+    let period = wall_period(step, factor)?;
     Instant::now()
         .checked_add(period)
         .ok_or_else(|| io::Error::other("real-time update period exceeds wall-clock range"))?;
     simulation.set_paused(!running);
     let mut runtime = Runtime::new(simulation, world, camera)?;
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
+    if let Some(resources) = inputs.resources.take() {
+        runtime.server_mut().set_resources(Reporting(resources));
+    }
+    let mut inputs = InputRecording::start(&inputs, runtime.server_mut())?;
     let mut viewer = web_viewer
         .map(|port| match (http_port, lifecycle_sdf.as_ref()) {
             (Some(http_port), sdf) => super::web::Bridge::with_http_port(
@@ -471,6 +589,9 @@ fn run_selected_camera_http_port(
             (None, None) => super::web::Bridge::new(runtime.server().simulation(), world, port),
         })
         .transpose()?;
+    if let Some(viewer) = &viewer {
+        runtime.server_mut().add_create_check(viewer.check(world));
+    }
     let mut completed = 0_u64;
     while !termination.requested() && (iterations == 0 || completed < iterations) {
         let started = Instant::now();
@@ -483,7 +604,9 @@ fn run_selected_camera_http_port(
                 .as_ref()
                 .is_some_and(|viewer| viewer.scan_interested()),
         );
-        let info = runtime.tick()?;
+        let ticked = runtime.tick();
+        inputs.write(runtime.server_mut())?;
+        let info = ticked?;
 
         if let Some(viewer) = &mut viewer {
             viewer.apply_lifecycle(runtime.server_mut(), world)?;
@@ -496,7 +619,11 @@ fn run_selected_camera_http_port(
         if iterations != 0 && completed == iterations {
             break;
         }
-        let delay = if info.paused { POLL_INTERVAL } else { period };
+        let delay = if info.paused {
+            POLL_INTERVAL
+        } else {
+            wall_period(step, runtime.server().real_time_factor())?
+        };
         let deadline = started
             .checked_add(delay)
             .ok_or_else(|| io::Error::other("real-time update deadline overflow"))?;
@@ -505,6 +632,7 @@ fn run_selected_camera_http_port(
     if let Some(viewer) = &mut viewer {
         viewer.finish_recording(runtime.server().simulation(), world)?;
     }
+    inputs.report(runtime.server());
     Ok((runtime.into_simulation(), completed))
 }
 
@@ -546,7 +674,7 @@ mod tests {
                 panic!("cloud mode missing")
             };
             assert_eq!(cloud.topic, "/r14/points");
-            assert_eq!(cloud.max_message_bytes.get(), 65_536);
+            assert_eq!(cloud.max_message_bytes.get(), 16 * 1024 * 1024);
         }
         #[cfg(not(feature = "rgb-camera"))]
         {

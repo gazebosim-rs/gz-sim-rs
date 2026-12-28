@@ -3,7 +3,7 @@
 The existing 64 by 64 RGB/depth paths select visuals by nonzero visibility-flags
 and camera-mask intersection. Low 28 bits plus the existing u32::MAX default are
 supported; other reserved-bit values are refused. All world visuals and the
-128-visual limit are validated before filtering. The generic snapshot path keeps
+4,096-visual limit are validated before filtering. The generic snapshot path keeps
 its strict default-visibility and box-only contract. Empty selected images are
 real existing-background RGB [43, 44, 47]/+INF depth acquisitions under demand,
 not no-demand shortcuts. The background is pinned Bevy default Source, with actual
@@ -79,8 +79,18 @@ rejects skew and projection translation rather than dropping them. Pixel
 coordinates start at the upper left; optical axes are +X right, +Y down, +Z
 forward. A Gazebo camera pose uses +X forward, +Y left, +Z up. Conversion
 rebases the authoritative world translation in f64 before narrowing and applies
-the distinct Bevy camera basis. The current renderer remains a fixed 64×64
-box scene; camera calibration does not add a sensor or an update scheduler.
+the distinct Bevy camera basis. Camera calibration does not add a sensor or an
+update scheduler.
+
+## Image sizes
+
+A camera takes any size with sides up to 4,096 and at most 4,000,000 pixels
+(`gz_sensors::supports_image_size`). A synchronized pair and its point cloud have
+one size. A cloud with colors takes 15 bytes a pixel, so the default 16 MiB
+message holds one of 1,118,000 pixels. Pixels cross from the worker as raw bytes
+after their message, so a frame costs four bytes a pixel on the pipe. Version 10 of
+the worker protocol introduced this: build the simulator and `gz-render-worker`
+from the same source.
 
 The pinned gz-sensors source at `8ddf4c17be8a434c51b51d5be7c866fb69aaa54f`
 uses `CameraSensorUtil.cc` for its OpenGL projection. A native source probe
@@ -133,10 +143,10 @@ or native sensor image qualifications.
 The scene can retain a complete SDF camera sensor as data and share it with the
 reset blueprint. Camera reset entries are stored separately by stable ID; a
 scene without cameras allocates no camera-entry heap. Its bounded admission
-requires a 64×64 RGB image, four-sample
+requires an [image size](#image-sizes) in the limits, RGB pixels, four-sample
 anti-aliasing, finite supported HFOV and clips, identity nested camera pose,
-and absent explicit intrinsics and projection. Triggering, saving, noise,
-distortion, unsupported visibility and other sensor effects are rejected.
+and absent explicit intrinsics and projection. Triggering, saving, noise with a
+mean or deviation, distortion, unsupported visibility and other sensor effects are rejected.
 For the ordinary camera type, nondefault wide-angle lens mapping metadata is
 retained but not applied: pinned `CameraSensor.cc` reads the lens K/P fields,
 while the separate `WideAngleCameraSensor.cc` consumes the mapping type and

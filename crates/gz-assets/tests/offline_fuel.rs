@@ -238,3 +238,76 @@ fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
     assert_eq!(resolver.load_uri(&uri).unwrap().xml, DOWNLOADED);
     assert!(matches!(listener.accept(),Err(error) if error.kind()==std::io::ErrorKind::WouldBlock));
 }
+
+#[test]
+fn meshes_of_a_cached_fuel_model_are_local_files() {
+    let temp = TempDir::new().unwrap();
+    let cache = temp.path().join("cache");
+    cached_model(&cache, 9, 1, "");
+    let model = cache.join("127.0.0.1%3A9/alice/models/robot/1");
+    fs::create_dir(model.join("meshes")).unwrap();
+    fs::write(model.join("meshes/arm.stl"), "").unwrap();
+    let client = FuelClient::new(ClientConfig {
+        cache_location: cache,
+        servers: vec![ServerConfig {
+            url: "http://127.0.0.1:9".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let resolver = LocalResources::new(temp.path().into(), vec![], 4096)
+        .unwrap()
+        .with_cached_fuel(client);
+    let files = "http://127.0.0.1:9/1.0/alice/models/robot/1/files/meshes";
+    let missing = format!("{files}/leg.stl");
+    let uris = located(&resolver, [&format!("{files}/arm.stl"), &missing]);
+    let arm = model.canonicalize().unwrap().join("meshes/arm.stl");
+    assert_eq!(
+        uris,
+        [url::Url::from_file_path(arm).unwrap().into(), missing]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn located_meshes_keep_symlinks_and_other_uris() {
+    let temp = TempDir::new().unwrap();
+    let robot = temp.path().join("robot");
+    fs::create_dir(&robot).unwrap();
+    fs::write(temp.path().join("secret.stl"), "").unwrap();
+    std::os::unix::fs::symlink("../secret.stl", robot.join("arm.stl")).unwrap();
+    let resolver = LocalResources::new(temp.path().into(), vec![], 4096).unwrap();
+    let link = robot.parent().unwrap().canonicalize().unwrap();
+    let link = format!("file://{}/robot/arm.stl", link.display());
+    for uri in ["MODEL://robot/arm.stl", "package://robot/arm.stl"] {
+        let uris = located(&resolver, [uri, "robot/arm.stl"]);
+        assert_eq!(uris, [link.clone(), "robot/arm.stl".into()], "{uri}");
+    }
+}
+
+/// The URIs, once located, of a collision mesh and of a visual mesh in a nested model.
+fn located(resolver: &LocalResources, [collision, visual]: [&str; 2]) -> [String; 2] {
+    let mesh = |uri| format!("<geometry><mesh><uri>{uri}</uri></mesh></geometry>");
+    let xml = format!(
+        "<sdf version='1.12'><model name='outer'>
+        <link name='a'><collision name='c'>{}</collision></link>
+        <model name='inner'><link name='b'><visual name='v'>{}</visual></link></model>
+        </model></sdf>",
+        mesh(collision),
+        mesh(visual)
+    );
+    let sdf = sdformat::load_str(&xml, "file:///w.sdf", &sdformat::NoResources).unwrap();
+    let mut models = sdf.models;
+    resolver.locate_meshes(&mut models);
+    let uri = |geometry: &sdformat::Geometry| match geometry {
+        sdformat::Geometry::Mesh(mesh) => mesh.uri.clone(),
+        other => panic!("expected a mesh, got {other:?}"),
+    };
+    [
+        uri(&models[0].links[0].collisions[0].geometry),
+        uri(models[0].models[0].links[0].visuals[0]
+            .geometry
+            .as_ref()
+            .unwrap()),
+    ]
+}

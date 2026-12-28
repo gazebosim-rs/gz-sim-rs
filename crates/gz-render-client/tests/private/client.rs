@@ -22,6 +22,7 @@ fn client() -> (Client, Receiver<Request>) {
             shutdown_requested: Arc::new(AtomicBool::new(false)),
             finished,
             supervisor: None,
+            retiring_since: None,
         },
         rx,
     )
@@ -889,6 +890,7 @@ fn shape_snapshot() -> Request {
             },
             color: [1.0, 0.0, 0.0],
         }],
+        lighting: None,
     }
 }
 #[test]
@@ -1106,6 +1108,7 @@ fn depth_shape_snapshot() -> Request {
         origin,
         visuals,
         camera,
+        ..
     } = shape_snapshot()
     else {
         unreachable!()
@@ -1272,6 +1275,7 @@ fn rgbd_snapshot(fault: u8) -> Request {
         mut origin,
         visuals,
         camera,
+        ..
     } = shape_snapshot()
     else {
         unreachable!()
@@ -1283,6 +1287,7 @@ fn rgbd_snapshot(fault: u8) -> Request {
         origin,
         visuals,
         camera,
+        lighting: None,
     }
 }
 
@@ -1325,12 +1330,11 @@ fn rgbd_peer(request: Request) -> (Client, Stamp) {
 }
 
 #[test]
-fn paired_submission_owns_a_distinct_mode_and_refuses_invalid_size_before_enqueue() {
+fn paired_submission_owns_a_distinct_mode_and_refuses_an_invalid_camera_before_enqueue() {
     let (client, rx) = client();
     let mut invalid = rgbd_snapshot(0);
     if let Request::CalibratedRgbdShapeSnapshot { camera, .. } = &mut invalid {
-        camera.width = 320;
-        camera.height = 240;
+        camera.skew = 0.5;
     }
     assert!(matches!(
         client.try_send(invalid),
@@ -1370,6 +1374,19 @@ fn former_version_eight_worker_is_refused_without_rgbd_fallback() {
 
 #[cfg(unix)]
 #[test]
+fn former_version_nine_worker_is_refused_before_its_json_pixels() {
+    let mut client = Client::start(
+        TrustedWorker::from_operator_config(fixture_peer("version-nine-peer.sh")).unwrap(),
+    )
+    .unwrap();
+    wait_error(&client, |error| {
+        matches!(error, ClientError::ProtocolVersion)
+    });
+    client.shutdown(Duration::from_secs(5)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn live_pair_reply_preserves_both_planes_and_releases_only_the_capture_slot() {
     let (mut client, stamp) = rgbd_peer(rgbd_snapshot(0));
     for id in [2, 3] {
@@ -1385,6 +1402,8 @@ fn live_pair_reply_preserves_both_planes_and_releases_only_the_capture_slot() {
             Reply::RgbdFrame {
                 request_id: id,
                 stamp,
+                width: 64,
+                height: 64,
                 rgba: [17, 34, 51, 255].repeat(4096),
                 metres_le: 1.25_f32.to_le_bytes().repeat(4096),
             }
@@ -1479,4 +1498,28 @@ fn paired_cancel_keeps_the_slot_through_ack_and_refuses_a_late_completed_pair() 
         }
         client.shutdown(Duration::from_secs(5)).unwrap();
     }
+}
+
+#[test]
+fn the_grace_of_a_worker_that_does_not_exit_counts_from_the_first_request() {
+    let (mut client, requests) = client();
+    let (finish, finished) = mpsc::sync_channel(1);
+    client.finished = finished;
+    let stop = client.stop.clone();
+    client.supervisor = Some(std::thread::spawn(move || {
+        while !stop.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+        finish.send(None).unwrap();
+    }));
+    client.request_shutdown();
+    assert!(matches!(requests.try_recv(), Ok(Request::Shutdown)));
+    assert!(!client.stop.load(Ordering::Acquire));
+    std::thread::sleep(Duration::from_secs(1));
+    let waited = Instant::now();
+    assert_eq!(
+        client.shutdown(Duration::from_secs(2)).unwrap(),
+        ShutdownOutcome::Forced
+    );
+    assert!(waited.elapsed() < Duration::from_millis(900));
 }

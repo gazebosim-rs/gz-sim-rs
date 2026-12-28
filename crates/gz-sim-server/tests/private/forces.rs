@@ -258,6 +258,7 @@ fn normalized_and_remapped_endpoint_collisions_fan_out_one_message_to_both_joint
         }
         let mut sim = pair_scene(other);
         config.capacity = 1;
+        crate::inputs::start(&mut sim);
         let mut forces = prepare(&io, &config, definitions(&sim)).unwrap();
         forces.bind(&sim).unwrap();
         assert_eq!(forces.streams.len(), 1);
@@ -279,6 +280,14 @@ fn normalized_and_remapped_endpoint_collisions_fan_out_one_message_to_both_joint
         assert_eq!(counters.force_messages_received, 1);
         assert_eq!(counters.joint_forces_applied, 2);
         assert_eq!(counters.force_messages_rejected, 0);
+        let recorded = crate::inputs::take(&mut sim);
+        let expected = definitions(&sim)
+            .into_iter()
+            .map(|(joint, _)| Input::JointForce {
+                joint,
+                force: 0.001,
+            });
+        assert!(recorded.into_iter().map(|timed| timed.input).eq(expected));
         for (id, _) in definitions(&sim) {
             let joint = entity_by_id(sim.world(), id).unwrap();
             assert_eq!(
@@ -852,18 +861,19 @@ fn raw_tick_refuses_unprepared_reset_and_consumes_prepared_snapshot_without_adva
 }
 
 // WorldIo owns the metric itself, its world-control callback and control owner,
-// and the two removal callbacks. Empty force ingress must retain no sixth owner.
+// and one callback a service. Empty force ingress must retain no owner besides.
 fn assert_only_world_ingress_owners(server: &crate::Server) {
+    let expected = 3 + server.world_io.service_keys.get().unwrap().len();
     let deadline = std::time::Instant::now() + Duration::from_secs(3);
     loop {
         let owners = Arc::strong_count(&server.world_io.ingress_drops);
-        if owners == 5 {
+        if owners == expected {
             assert!(server.forces.is_none());
             return;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "retained ingress owners: {owners}, expected five world owners"
+            "retained ingress owners: {owners}, expected {expected} world owners"
         );
         std::thread::yield_now();
     }

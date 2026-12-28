@@ -127,7 +127,7 @@ benchmark impact. “Gazebo has a class for it” is not a reason to port it.
 | Serialization/config/errors | serde, serde_json, typed errors such as thiserror | Versioned schemas, precise errors, no silent defaults on malformed input |
 | XML | quick-xml or roxmltree as parsing machinery in sdformat-rs | Preserve SDF schema/conversion/frame semantics in owned code |
 | Images/meshes | Bevy loaders, image, glTF/STL/OBJ ecosystem candidates | Fixture fidelity, f64 collision geometry where needed, bounded decode |
-| Collada/complex animation | Evaluate maintained Rust loader; use a narrow native adapter if gaps remain | Material, skinning, transform, unit, and animation tests; no silent format loss |
+| Collada/complex animation | gz-collada of gzweb-rs for static scenes; skinning and animation remain | Material, skinning, transform, unit, and animation tests; no silent format loss |
 | Geospatial/DEM | Rust geospatial crates; optional GDAL adapter when required | CRS, nodata, origin/resolution, terrain and altitude fixtures |
 | Video/audio | Maintained Rust bindings to existing media libraries where needed | Encode/decode/timestamps and headless operation; native dependencies documented |
 | Concurrency | Bevy tasks plus bounded channels; rayon only where measured | Avoid duplicate global pools, unbounded tasks, and blocking in schedules |

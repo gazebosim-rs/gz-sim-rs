@@ -14,6 +14,7 @@ pub use application::{
 };
 
 pub mod camera_messages;
+mod created;
 mod scheduled;
 pub mod xyz_cloud_messages;
 pub use scheduled::ScheduledCameraOutput;
@@ -46,6 +47,8 @@ use zenoh::{Session, Wait, liveliness::LivelinessToken, pubsub::Publisher};
 pub enum CameraOutputError {
     #[error("scheduled output supports exactly one loaded camera")]
     MultipleCameras,
+    #[error("a world can have at most {0} rendered cameras")]
+    TooManyCameras(usize),
     #[error("pair output requires exactly two loaded RGB cameras")]
     PairCameraCount,
     #[error("mixed pair requires one configured world with exactly two loaded cameras")]
@@ -72,6 +75,10 @@ pub enum CameraOutputError {
     SessionClosed,
     #[error("camera topics must be distinct")]
     DuplicateTopics,
+    #[error(
+        "{0} would be published twice: give each camera its own <topic> and <camera_info_topic>"
+    )]
+    SharedTopic(String),
     #[error("camera publication key must be an exact native-qualified partition/topic")]
     InvalidPublicationKey,
     #[error("camera topic is already reserved in this writer scope")]
@@ -128,16 +135,27 @@ pub enum Progress {
 struct Acquisition {
     stamp: Stamp,
     capture_id: u64,
-    depth: bool,
+    planes: Planes,
     phase: Phase,
+}
+
+/// The images a camera renders at once.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Planes {
+    Rgb,
+    Depth,
+    Rgbd,
 }
 
 enum Phase {
     Submit(Request),
     SnapshotReply,
     CaptureReply,
-    PublishFrame { stamp: Stamp, rgba: Vec<u8> },
-    PublishDepthFrame { stamp: Stamp, metres_le: Vec<u8> },
+    Publish {
+        stamp: Stamp,
+        rgba: Option<Vec<u8>>,
+        metres_le: Option<Vec<u8>>,
+    },
 }
 
 /// Focused, bounded admission for camera writers sharing one application owner.
@@ -181,7 +199,7 @@ impl CameraWriterScope {
         self.reserve_keys(session, &keys)
     }
 
-    // The optional cloud is a third key on the depth owner, not another camera.
+    // An RGBD camera's depth image or the optional cloud is a third key, not another camera.
     fn reserve_keys(
         &self,
         session: &Session,
@@ -242,7 +260,10 @@ impl Drop for WriterReservation {
 pub struct CameraOutputConfig {
     pub origin: [f64; 3],
     pub frame_id: String,
+    /// The camera's image: the color image of an RGBD camera.
     pub image_key: String,
+    /// The depth image of an RGBD camera, and of no other.
+    pub depth_key: Option<String>,
     pub info_key: String,
     pub worker_path: PathBuf,
     /// Encoded protobuf payload limit; Zenoh framing and attachment are separate.
@@ -372,6 +393,7 @@ pub struct CameraOutput {
     frame_id: String,
     worker: TrustedWorker,
     image: Publisher<'static>,
+    depth: Option<(Publisher<'static>, LivelinessToken)>,
     info: Publisher<'static>,
     _image_token: LivelinessToken,
     _info_token: LivelinessToken,
@@ -396,13 +418,25 @@ impl CameraOutput {
         // Zenoh 1.8 resolves this ready value directly from local routing tables:
         // there is no network wait or async listener lag. Local drop/rebind is
         // visible immediately; remote discovery remains advisory.
+        let [image, depth] = self.image_demand()?;
         Ok((
-            self.image.matching_status().wait()?.matching(),
+            image || depth,
             self.info.matching_status().wait()?.matching(),
         ))
     }
 
-    /// Validate the camera and worker before advertising the (image, info) topics.
+    /// Interest in the image and in an RGBD camera's depth image.
+    fn image_demand(&self) -> Result<[bool; 2], CameraOutputError> {
+        Ok([
+            self.image.matching_status().wait()?.matching(),
+            match &self.depth {
+                Some((depth, _)) => depth.matching_status().wait()?.matching(),
+                None => false,
+            },
+        ])
+    }
+
+    /// Validate the camera and worker before advertising its topics.
     pub fn new(
         sim: &Simulation,
         session: &Session,
@@ -414,6 +448,7 @@ impl CameraOutput {
             origin,
             frame_id,
             image_key,
+            depth_key,
             info_key,
             worker_path,
             max_message_bytes,
@@ -426,6 +461,13 @@ impl CameraOutput {
             .get::<CameraSensor>(bound_entity)
             .ok_or(SnapshotError::MissingCamera(sensor_id))?
             .clone();
+        let rgbd = bound_sensor
+            .0
+            .effective_type()
+            .is_some_and(|kind| kind.as_str() == "rgbd_camera");
+        if rgbd != depth_key.is_some() {
+            return Err(CameraOutputError::InvalidPublicationKey);
+        }
         if frame_id.is_empty() {
             return Err(CameraOutputError::InvalidFrameId);
         }
@@ -447,15 +489,34 @@ impl CameraOutput {
             &node,
             &gz_sim_proto::msgs::CameraInfo::full_name(),
         )?;
-        let reservation = scope.reserve(session, [&image_key, &info_key])?;
-        let image = session
-            .declare_publisher(image_key)
-            .congestion_control(zenoh::qos::CongestionControl::Drop)
-            .wait()?;
-        let info = session
-            .declare_publisher(info_key)
-            .congestion_control(zenoh::qos::CongestionControl::Drop)
-            .wait()?;
+        let depth_token = depth_key
+            .as_ref()
+            .map(|key| {
+                publisher_token(key, session, &node, &gz_sim_proto::msgs::Image::full_name())
+            })
+            .transpose()?;
+        let keys: Vec<&str> = [&image_key, &info_key]
+            .into_iter()
+            .chain(&depth_key)
+            .map(String::as_str)
+            .collect();
+        let reservation = scope.reserve_keys(session, &keys)?;
+        let publisher = |key| {
+            session
+                .declare_publisher(key)
+                .congestion_control(zenoh::qos::CongestionControl::Drop)
+                .priority(zenoh::qos::Priority::DataLow)
+                .wait()
+        };
+        let image = publisher(image_key)?;
+        let depth = match depth_key.zip(depth_token) {
+            Some((key, token)) => Some((
+                publisher(key)?,
+                session.liveliness().declare_token(token).wait()?,
+            )),
+            None => None,
+        };
+        let info = publisher(info_key)?;
         let image_token = session.liveliness().declare_token(image_token).wait()?;
         let info_token = session.liveliness().declare_token(info_token).wait()?;
         Ok(Self {
@@ -466,6 +527,7 @@ impl CameraOutput {
             frame_id,
             worker,
             image,
+            depth,
             info,
             _image_token: image_token,
             _info_token: info_token,
@@ -512,11 +574,18 @@ impl CameraOutput {
             .checked_add(1)
             .ok_or(CameraOutputError::IdExhausted)?;
         let request = extract_camera(sim, self.sensor_id, snapshot_id, self.origin)?;
-        let (stamp, camera, depth) = match &request {
+        let (stamp, camera, planes) = match &request {
             Request::CalibratedSnapshot { stamp, camera, .. }
-            | Request::CalibratedShapeSnapshot { stamp, camera, .. } => (*stamp, camera, false),
+            | Request::CalibratedShapeSnapshot { stamp, camera, .. } => {
+                (*stamp, camera, Planes::Rgb)
+            }
             Request::CalibratedDepthSnapshot { stamp, camera, .. }
-            | Request::CalibratedDepthShapeSnapshot { stamp, camera, .. } => (*stamp, camera, true),
+            | Request::CalibratedDepthShapeSnapshot { stamp, camera, .. } => {
+                (*stamp, camera, Planes::Depth)
+            }
+            Request::CalibratedRgbdShapeSnapshot { stamp, camera, .. } => {
+                (*stamp, camera, Planes::Rgbd)
+            }
             _ => unreachable!(),
         };
         let acquisition = Duration::new(stamp.seconds, stamp.nanoseconds);
@@ -555,7 +624,7 @@ impl CameraOutput {
         self.acquisition = Some(Acquisition {
             stamp,
             capture_id,
-            depth,
+            planes,
             phase: Phase::Submit(request),
         });
         Ok(Progress::Pending)
@@ -599,6 +668,7 @@ impl CameraOutput {
                     | Request::CalibratedShapeSnapshot { .. }
                     | Request::CalibratedDepthSnapshot { .. }
                     | Request::CalibratedDepthShapeSnapshot { .. }
+                    | Request::CalibratedRgbdShapeSnapshot { .. }
             ) | Phase::SnapshotReply
         );
         match acquisition.phase {
@@ -679,11 +749,15 @@ impl CameraOutput {
                             ..
                         },
                     ) if !snapshot_phase
-                        && !acquisition.depth
+                        && acquisition.planes == Planes::Rgb
                         && request_id == acquisition.capture_id
                         && stamp == acquisition.stamp =>
                     {
-                        acquisition.phase = Phase::PublishFrame { stamp, rgba };
+                        acquisition.phase = Phase::Publish {
+                            stamp,
+                            rgba: Some(rgba),
+                            metres_le: None,
+                        };
                         self.acquisition = Some(acquisition);
                         return Ok(Progress::FrameReady);
                     }
@@ -700,11 +774,34 @@ impl CameraOutput {
                             ..
                         },
                     ) if !snapshot_phase
-                        && acquisition.depth
+                        && acquisition.planes == Planes::Depth
                         && request_id == acquisition.capture_id
                         && stamp == acquisition.stamp =>
                     {
-                        acquisition.phase = Phase::PublishDepthFrame { stamp, metres_le };
+                        acquisition.phase = Phase::Publish {
+                            stamp,
+                            rgba: None,
+                            metres_le: Some(metres_le),
+                        };
+                        self.acquisition = Some(acquisition);
+                        return Ok(Progress::FrameReady);
+                    }
+                    Some(Reply::RgbdFrame {
+                        request_id,
+                        stamp,
+                        rgba,
+                        metres_le,
+                        ..
+                    }) if !snapshot_phase
+                        && acquisition.planes == Planes::Rgbd
+                        && request_id == acquisition.capture_id
+                        && stamp == acquisition.stamp =>
+                    {
+                        acquisition.phase = Phase::Publish {
+                            stamp,
+                            rgba: Some(rgba),
+                            metres_le: Some(metres_le),
+                        };
                         self.acquisition = Some(acquisition);
                         return Ok(Progress::FrameReady);
                     }
@@ -730,28 +827,50 @@ impl CameraOutput {
                     }
                 }
             }
-            Phase::PublishDepthFrame { stamp, metres_le } => {
-                let image = depth_image_packet_at_size(
-                    &metres_le,
-                    Duration::new(stamp.seconds, stamp.nanoseconds),
-                    &self.frame_id,
-                    self.sequence,
-                    self.bound_dimensions(),
-                )?;
-                self.sequence = self.sequence.wrapping_add(1);
-                publish(&self.image, image, self.max_message_bytes)?;
-                return Ok(Progress::ImagePublished);
-            }
-            Phase::PublishFrame { stamp, rgba } => {
-                let image = image_packet_at_size(
-                    &rgba,
-                    Duration::new(stamp.seconds, stamp.nanoseconds),
-                    &self.frame_id,
-                    self.sequence,
-                    self.bound_dimensions(),
-                )?;
-                self.sequence = self.sequence.wrapping_add(1);
-                publish(&self.image, image, self.max_message_bytes)?;
+            Phase::Publish {
+                stamp,
+                rgba,
+                metres_le,
+            } => {
+                let stamp = Duration::new(stamp.seconds, stamp.nanoseconds);
+                let size = self.bound_dimensions();
+                let sequence = self.sequence;
+                // An RGBD camera sends only the image somebody wants.
+                let wanted = match &self.depth {
+                    Some(_) => self.image_demand()?,
+                    None => [true; 2],
+                };
+                let color = match rgba.filter(|_| wanted[0]) {
+                    Some(rgba) => Some(image_packet_at_size(
+                        &rgba,
+                        stamp,
+                        &self.frame_id,
+                        sequence,
+                        size,
+                    )?),
+                    None => None,
+                };
+                let depth = match metres_le.filter(|_| wanted[1]) {
+                    Some(mut metres_le) => {
+                        self.clip_depth(&mut metres_le);
+                        Some(depth_image_packet_at_size(
+                            &metres_le,
+                            stamp,
+                            &self.frame_id,
+                            sequence,
+                            size,
+                        )?)
+                    }
+                    None => None,
+                };
+                self.sequence = sequence.wrapping_add(1);
+                if let Some(color) = color {
+                    publish(&self.image, color, self.max_message_bytes)?;
+                }
+                if let Some(depth) = depth {
+                    let publisher = self.depth.as_ref().map_or(&self.image, |(depth, _)| depth);
+                    publish(publisher, depth, self.max_message_bytes)?;
+                }
                 return Ok(Progress::ImagePublished);
             }
         }
@@ -766,6 +885,36 @@ impl CameraOutput {
             .camera()
             .expect("bound supported camera");
         [camera.image_width, camera.image_height]
+    }
+
+    /// Put the depths outside an RGBD camera's `<depth_camera><clip>` at infinity. A
+    /// depth camera has only its `<clip>`, as upstream.
+    fn clip_depth(&self, metres_le: &mut [u8]) {
+        let camera = self
+            .bound_sensor
+            .0
+            .camera()
+            .expect("bound supported camera");
+        let near = camera.has_depth_near_clip.then_some(camera.depth_near_clip);
+        let far = camera.has_depth_far_clip.then_some(camera.depth_far_clip);
+        if self.depth.is_none() || (near, far) == (None, None) {
+            return;
+        }
+        for word in metres_le.chunks_exact_mut(4) {
+            let depth = f64::from(f32::from_le_bytes((&*word).try_into().expect("four bytes")));
+            if far.is_some_and(|far| depth > far) {
+                word.copy_from_slice(&f32::INFINITY.to_le_bytes());
+            } else if near.is_some_and(|near| depth < near) {
+                word.copy_from_slice(&f32::NEG_INFINITY.to_le_bytes());
+            }
+        }
+    }
+
+    /// Ask the worker to exit without waiting for it; [`Self::retire`] waits.
+    pub(crate) fn begin_retire(&mut self) {
+        if let Some(client) = &mut self.client {
+            client.request_shutdown();
+        }
     }
 
     /// Retire the worker outside a latency-sensitive step. A hard kernel stall

@@ -3,7 +3,7 @@
 #![cfg(feature = "gpu")]
 use glam::{DQuat, DVec3};
 use gz_render_frame::WorldPose;
-use gz_renderer::{BoxVisual, RenderError, Renderer, Snapshot};
+use gz_renderer::{BoxVisual, RenderError, Renderer, Snapshot, Texture};
 use std::time::Duration;
 
 fn retire_cancelled(renderer: &mut Renderer) {
@@ -100,7 +100,7 @@ fn software_box_snapshot_and_cancellation() {
         Err(RenderError::SnapshotBusy)
     ));
     let mut invalid = snapshot.clone();
-    invalid.visuals = vec![snapshot.visuals[0].clone(); 129];
+    invalid.visuals = vec![snapshot.visuals[0].clone(); gz_renderer::MAX_VISUALS + 1];
     assert!(matches!(
         renderer.set_snapshot(&invalid),
         Err(RenderError::InvalidIds)
@@ -338,15 +338,6 @@ fn calibrated_camera_projects_boxes_and_enforces_clip_planes() {
         let frame = image(&mut renderer);
         assert_ne!(&frame.rgba[center..center + 4], &[255, 0, 0, 255]);
     }
-    let wrong_size = Calibration::new(CameraConfig {
-        width: 65,
-        ..config
-    })
-    .unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_snapshot(&snapshot, wrong_size, camera_pose),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
     let unchanged = image(&mut renderer);
     assert_eq!(
         (unchanged.epoch, unchanged.time),
@@ -692,24 +683,15 @@ fn software_metric_depth_uses_actual_geometry_and_preserves_readback_lifecycle()
     assert_eq!(first.metres[63], f32::INFINITY);
     assert_eq!(first.metres[25 * 64 + 29], f32::INFINITY);
 
-    // Invalid near geometry must leave a real, requested frame deliverable.
+    // An invalid scene must leave a real, requested frame deliverable.
     request_metric_depth(&mut renderer);
     assert!(renderer.readback_in_flight());
-    let wrong_size = Calibration::new(CameraConfig {
-        width: 65,
-        ..calibration.config()
-    })
-    .unwrap();
+    let mut invalid = scene.clone();
+    invalid.epoch += 1;
+    invalid.visuals[0].id = 0;
     assert!(matches!(
-        renderer.set_calibrated_depth_snapshot(&scene, wrong_size, camera),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
-    let mut near = scene.clone();
-    near.epoch += 1;
-    near.visuals[0].pose.translation = origin;
-    assert!(matches!(
-        renderer.set_calibrated_depth_snapshot(&near, calibration, camera),
-        Err(RenderError::DepthNearClip)
+        renderer.set_calibrated_depth_snapshot(&invalid, calibration, camera),
+        Err(RenderError::InvalidIds)
     ));
     assert!(matches!(
         renderer.request_readback(),
@@ -842,6 +824,7 @@ fn software_cylinder_side_endcap_rotation_and_box_occlusion_are_real_pixels() {
         time: Duration::from_millis(2),
         origin,
         visuals: vec![PrimitiveVisual::Box(cube.clone())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, calibration, camera)
@@ -1079,6 +1062,7 @@ fn software_spheres_preserve_silhouette_occlusion_origin_and_shape_round_trip() 
             PrimitiveVisual::Box(backdrop.clone()),
             PrimitiveVisual::Box(near_box.clone()),
         ],
+        lighting: None,
     };
     // A rejected sphere must preserve an actual asynchronous box frame and stamp.
     renderer.request_readback().unwrap();
@@ -1140,7 +1124,7 @@ fn software_spheres_preserve_silhouette_occlusion_origin_and_shape_round_trip() 
         match visual {
             PrimitiveVisual::Box(v) => v.pose.translation -= origin,
             PrimitiveVisual::Sphere(v) => v.pose.translation -= origin,
-            PrimitiveVisual::Cylinder(_) | PrimitiveVisual::Ellipsoid(_) => unreachable!(),
+            _ => unreachable!(),
         }
     }
     let local_camera = WorldPose {
@@ -1160,7 +1144,7 @@ fn software_spheres_preserve_silhouette_occlusion_origin_and_shape_round_trip() 
         let pose = match visual {
             PrimitiveVisual::Box(v) => &mut v.pose,
             PrimitiveVisual::Sphere(v) => &mut v.pose,
-            PrimitiveVisual::Cylinder(_) | PrimitiveVisual::Ellipsoid(_) => unreachable!(),
+            _ => unreachable!(),
         };
         pose.translation = spin * pose.translation;
         pose.rotation = spin * pose.rotation;
@@ -1319,6 +1303,7 @@ fn software_ellipsoids_preserve_axis_silhouette_occlusion_and_exact_old_frames()
             PrimitiveVisual::Box(backdrop.clone()),
             PrimitiveVisual::Box(near_box.clone()),
         ],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, calibration, camera)
@@ -1432,7 +1417,7 @@ fn software_ellipsoids_preserve_axis_silhouette_occlusion_and_exact_old_frames()
         match visual {
             PrimitiveVisual::Box(v) => v.pose.translation -= origin,
             PrimitiveVisual::Ellipsoid(v) => v.pose.translation -= origin,
-            PrimitiveVisual::Sphere(_) | PrimitiveVisual::Cylinder(_) => unreachable!(),
+            _ => unreachable!(),
         }
     }
     let local_camera = WorldPose {
@@ -1452,7 +1437,7 @@ fn software_ellipsoids_preserve_axis_silhouette_occlusion_and_exact_old_frames()
         let pose = match visual {
             PrimitiveVisual::Box(v) => &mut v.pose,
             PrimitiveVisual::Ellipsoid(v) => &mut v.pose,
-            PrimitiveVisual::Sphere(_) | PrimitiveVisual::Cylinder(_) => unreachable!(),
+            _ => unreachable!(),
         };
         pose.translation = spin * pose.translation;
         pose.rotation = spin * pose.rotation;
@@ -1708,6 +1693,7 @@ fn software_primitive_depth_matches_finite_meshes_and_preserves_modes_and_old_fr
             PrimitiveVisual::Box(backdrop.clone()),
             PrimitiveVisual::Box(occluder.clone()),
         ],
+        lighting: None,
     };
     // Independently create the pinned meshes, never clone installed GPU assets.
     let cube = Cuboid::new(1., 1., 1.).mesh().build();
@@ -1775,6 +1761,7 @@ fn software_primitive_depth_matches_finite_meshes_and_preserves_modes_and_old_fr
             PrimitiveVisual::Cylinder(v) => &mut v.pose,
             PrimitiveVisual::Sphere(v) => &mut v.pose,
             PrimitiveVisual::Ellipsoid(v) => &mut v.pose,
+            PrimitiveVisual::Plane(_) | PrimitiveVisual::Mesh(_) => unreachable!(),
         };
         pose.translation = offset + turn * pose.translation;
         pose.rotation = turn * pose.rotation;
@@ -1913,4 +1900,174 @@ fn software_primitive_depth_matches_finite_meshes_and_preserves_modes_and_old_fr
             .iter()
             .all(|v| *v == f32::INFINITY)
     );
+}
+
+#[test]
+fn surfaces_before_the_near_plane_read_minus_infinity_and_those_behind_the_camera_nothing() {
+    use gz_render_frame::camera::Calibration;
+    use gz_renderer::{PrimitiveSnapshot, PrimitiveVisual};
+    let mut renderer = Renderer::new().unwrap();
+    let calibration = Calibration::from_horizontal_fov(64, 64, 1.0, 1.0, 10.0).unwrap();
+    let camera = WorldPose {
+        translation: DVec3::ZERO,
+        rotation: DQuat::IDENTITY,
+    };
+    let cube = |id, [x, y, z]: [f64; 3], size| {
+        PrimitiveVisual::Box(BoxVisual {
+            id,
+            pose: WorldPose {
+                translation: DVec3::new(x, y, z),
+                rotation: DQuat::IDENTITY,
+            },
+            size,
+            color: [1.0, 0.0, 0.0],
+        })
+    };
+    let snapshot = PrimitiveSnapshot {
+        epoch: 1,
+        time: Duration::ZERO,
+        origin: DVec3::ZERO,
+        visuals: vec![
+            // A wall whose left half hides behind a box 0.95 m away.
+            cube(1, [4.0, 0.0, 0.0], DVec3::new(2.0, 20.0, 2.0)),
+            cube(2, [1.2, 1.0, 0.0], DVec3::new(0.5, 2.0, 0.2)),
+            cube(3, [-3.0, 0.0, 0.0], DVec3::ONE),
+            // The camera is inside this one.
+            cube(4, [0.0; 3], DVec3::splat(0.2)),
+            // Below, 0.85 m away, and above, exactly on the near plane.
+            cube(5, [0.86, 1.0, -0.2], DVec3::new(0.02, 2.0, 0.1)),
+            cube(6, [1.01, 1.0, 0.25], DVec3::new(0.02, 2.0, 0.1)),
+        ],
+        lighting: None,
+    };
+    renderer
+        .set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, camera)
+        .unwrap();
+    let frame = 'frame: {
+        for _ in 0..500 {
+            match renderer.request_rgbd_readback() {
+                Ok(()) | Err(RenderError::NotReady | RenderError::Busy) => {}
+                Err(error) => panic!("request failed: {error}"),
+            }
+            renderer.update().unwrap();
+            if let Some(frame) = renderer.take_rgbd_frame().unwrap() {
+                break 'frame frame;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("readback did not complete");
+    };
+    let at = |row: usize, column: usize| {
+        let pixel = row * 64 + column;
+        let color: [u8; 4] = frame.rgba[pixel * 4..][..4].try_into().unwrap();
+        (frame.metres[pixel], color)
+    };
+    let (sky, background) = at(0, 32);
+    assert_eq!(sky, f32::INFINITY);
+    let (wall, red) = at(32, 50);
+    assert!((wall - 3.0).abs() < 1e-4, "{wall}");
+    assert_eq!(red, [255, 0, 0, 255]);
+    assert_eq!(at(32, 10), (f32::NEG_INFINITY, background));
+    assert_eq!(at(17, 10), (f32::NEG_INFINITY, background));
+    // Between the near boxes, and through the nearest one, shows the wall.
+    for row in [22, 45] {
+        assert!((at(row, 10).0 - 3.0).abs() < 1e-4, "{:?}", at(row, 10));
+    }
+}
+
+#[test]
+fn meshes_that_cannot_be_drawn_are_refused() {
+    use gz_renderer::{MeshVisual, PrimitiveSnapshot, PrimitiveVisual};
+    let mut renderer = Renderer::new().unwrap();
+    let corners = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    for (vertices, triangles) in [
+        (&corners[..], &[][..]),
+        (&corners[..], &[[0, 1, 3]][..]),
+        (
+            &[[0.0; 3], [1e39, 0.0, 0.0], [0.0, 1.0, 0.0]][..],
+            &[[0, 1, 2]][..],
+        ),
+    ] {
+        assert!(matches!(
+            renderer.add_mesh(vertices, triangles),
+            Err(RenderError::InvalidMesh)
+        ));
+    }
+    let mut other = Renderer::new().unwrap();
+    let mesh = other.add_mesh(&corners, &[[0, 1, 2]]).unwrap();
+    let pose = WorldPose {
+        translation: DVec3::ZERO,
+        rotation: DQuat::IDENTITY,
+    };
+    let snapshot = PrimitiveSnapshot {
+        epoch: 1,
+        time: Duration::ZERO,
+        origin: DVec3::ZERO,
+        visuals: vec![PrimitiveVisual::Mesh(MeshVisual {
+            id: 1,
+            pose,
+            mesh,
+            scale: DVec3::ONE,
+            color: [1.0; 3],
+        })],
+        lighting: None,
+    };
+    let calibration =
+        gz_render_frame::camera::Calibration::from_horizontal_fov(64, 64, 1.0, 1.0, 10.0).unwrap();
+    // This renderer has no mesh.
+    assert!(matches!(
+        renderer.set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, pose),
+        Err(RenderError::InvalidMesh)
+    ));
+    other
+        .set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, pose)
+        .unwrap();
+}
+
+#[test]
+fn many_large_meshes_fit_the_buffers_of_the_device() {
+    let mut renderer = Renderer::new().unwrap();
+    let triangles = vec![[0, 1, 2]; 2_000_000];
+    for _ in 0..12 {
+        renderer
+            .add_mesh(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], &triangles)
+            .unwrap();
+        renderer.update().unwrap();
+    }
+}
+
+#[test]
+fn textures_that_cannot_be_drawn_are_refused() {
+    let mut renderer = Renderer::new().unwrap();
+    for (size, bytes) in [
+        ([0, 1], 0),
+        ([1, 0], 0),
+        ([1, 1], 3),
+        ([2, 1], 4),
+        ([1, 1 << 30], 4),
+    ] {
+        assert!(
+            matches!(
+                renderer.add_image(size, vec![0; bytes]),
+                Err(RenderError::InvalidImage)
+            ),
+            "{size:?}"
+        );
+    }
+    let first = renderer.add_image([1, 1], vec![255; 4]).unwrap();
+    let second = renderer.add_image([1, 1], vec![255; 4]).unwrap();
+    let corners = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let add = |renderer: &mut Renderer, image, coordinates: &[[f32; 2]]| {
+        let texture = Texture { image, coordinates };
+        renderer.add_textured_mesh(&corners, &[[0, 1, 2]], Some(texture))
+    };
+    assert!(add(&mut renderer, second, &[[0.0; 2]; 3]).is_ok());
+    for coordinates in [&[[0.0; 2]; 2][..], &[[0.0, f32::NAN]; 3]] {
+        let refused = add(&mut renderer, first, coordinates);
+        assert!(matches!(refused, Err(RenderError::InvalidMesh)));
+    }
+    // This renderer has no image.
+    let mut other = Renderer::new().unwrap();
+    let refused = add(&mut other, first, &[[0.0; 2]; 3]);
+    assert!(matches!(refused, Err(RenderError::InvalidMesh)));
 }

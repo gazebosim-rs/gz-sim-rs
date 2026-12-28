@@ -29,6 +29,43 @@ fn permanent_shader_failures_are_distinct_from_pending_imports() {
 }
 
 #[test]
+fn a_gpu_without_depth_clip_control_refuses_only_shadows() {
+    let mut renderer = Renderer::new().unwrap();
+    renderer.has_shadows = false;
+    let mut show = |casts_shadows| {
+        let sun = Light {
+            kind: LightKind::Directional {
+                direction: [0.0, 0.0, -1.0],
+                casts_shadows,
+            },
+            diffuse: [1.0; 3],
+            specular: [0.0; 3],
+        };
+        renderer.set_calibrated_rgbd_primitive_snapshot(
+            &PrimitiveSnapshot {
+                epoch: 1,
+                time: Duration::ZERO,
+                origin: DVec3::ZERO,
+                visuals: Vec::new(),
+                lighting: Some(Lighting {
+                    ambient: [0.0; 3],
+                    background: [0.0; 3],
+                    lights: vec![sun],
+                    surfaces: Vec::new(),
+                }),
+            },
+            Calibration::from_horizontal_fov(64, 64, 1.0, 0.1, 10.0).unwrap(),
+            WorldPose {
+                translation: DVec3::ZERO,
+                rotation: glam::DQuat::IDENTITY,
+            },
+        )
+    };
+    assert!(matches!(show(true), Err(RenderError::NoShadows)));
+    show(false).unwrap();
+}
+
+#[test]
 fn invalid_shader_fails_the_renderer() {
     use bevy::render::render_resource::{RenderPipelineDescriptor, VertexState};
     let mut renderer = Renderer::new().unwrap();
@@ -675,19 +712,6 @@ fn directional_install_is_atomic_and_retires_owned_entity() {
     assert!(matches!(
         renderer.set_calibrated_directional_snapshot(
             &snapshot,
-            Calibration::new(CameraConfig {
-                width: 65,
-                ..config
-            })
-            .unwrap(),
-            snapshot.visuals[0].pose,
-            &light,
-        ),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
-    assert!(matches!(
-        renderer.set_calibrated_directional_snapshot(
-            &snapshot,
             Calibration::new(config).unwrap(),
             WorldPose {
                 rotation: glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
@@ -778,73 +802,34 @@ fn depth_calibration() -> Calibration {
 #[test]
 fn depth_unprojects_actual_reverse_z_to_axial_metres_and_preserves_background() {
     let calibration = depth_calibration();
-    let projection = calibration.render_projection();
-    let inverse = projection.as_dmat4().inverse();
+    let projection = depth::rendered(calibration).unwrap().render_projection();
+    let decoder = depth::Decoder::new(calibration).unwrap();
     let z = projection.project_point3(Vec3::new(0., 0., -3.)).z;
     let raw = z.to_le_bytes().repeat(64 * 64);
-    let metres = depth::decode(&raw, inverse).unwrap();
+    let metres = decoder.decode(&raw).unwrap();
     assert_eq!(metres.len(), 64 * 64);
     assert!(metres.iter().all(|value| (*value - 3.).abs() < 1e-4));
-    let empty = depth::decode(&0_f32.to_le_bytes().repeat(64 * 64), inverse).unwrap();
+    let empty = decoder
+        .decode(&0_f32.to_le_bytes().repeat(64 * 64))
+        .unwrap();
     assert!(empty.iter().all(|value| *value == f32::INFINITY));
-    let near = depth::decode(&1_f32.to_le_bytes().repeat(64 * 64), inverse).unwrap();
-    assert!(near.iter().all(|value| (*value - 0.1).abs() < 1e-6));
+    let seen_at = |distance: f32| {
+        let z = projection.project_point3(Vec3::new(0., 0., -distance)).z;
+        decoder.decode(&z.to_le_bytes().repeat(64 * 64)).unwrap()[0]
+    };
+    assert!((seen_at(0.1001) - 0.1001).abs() < 1e-6);
+    assert_eq!(seen_at(0.0999), f32::NEG_INFINITY);
+    assert_eq!(seen_at(0.09), f32::NEG_INFINITY);
     assert!(matches!(
-        depth::decode(&raw[..raw.len() - 1], inverse),
+        decoder.decode(&raw[..raw.len() - 1]),
         Err(RenderError::ReadbackFailed)
     ));
     for invalid in [f32::NAN, f32::INFINITY, -0.1, 1.1] {
         assert!(matches!(
-            depth::decode(&invalid.to_le_bytes().repeat(64 * 64), inverse),
+            decoder.decode(&invalid.to_le_bytes().repeat(64 * 64)),
             Err(RenderError::ReadbackFailed)
         ));
     }
-    assert!(matches!(
-        depth::decode(&raw, glam::DMat4::NAN),
-        Err(RenderError::ReadbackFailed)
-    ));
-}
-
-#[test]
-fn depth_near_admission_checks_oriented_boxes_before_touching_renderer_state() {
-    let calibration = depth_calibration();
-    let camera = WorldPose {
-        translation: DVec3::splat(1e12),
-        rotation: glam::DQuat::IDENTITY,
-    };
-    let mut snapshot = Snapshot {
-        epoch: 1,
-        time: Duration::ZERO,
-        origin: camera.translation,
-        visuals: vec![BoxVisual {
-            id: 1,
-            pose: WorldPose {
-                translation: camera.translation + DVec3::new(3., 0., 0.),
-                rotation: glam::DQuat::IDENTITY,
-            },
-            size: DVec3::splat(1.),
-            color: [1., 0., 0.],
-        }],
-    };
-    depth::validate_near(&snapshot, calibration, camera).unwrap();
-    snapshot.visuals[0].pose.translation = camera.translation;
-    assert!(matches!(
-        depth::validate_near(&snapshot, calibration, camera),
-        Err(RenderError::DepthNearClip)
-    ));
-    snapshot.visuals[0].pose.translation = camera.translation + DVec3::new(1., 0., 0.);
-    snapshot.visuals[0].size = DVec3::new(0.1, 4., 0.1);
-    depth::validate_near(&snapshot, calibration, camera).unwrap();
-    snapshot.visuals[0].pose.rotation = glam::DQuat::from_rotation_z(std::f64::consts::FRAC_PI_2);
-    assert!(matches!(
-        depth::validate_near(&snapshot, calibration, camera),
-        Err(RenderError::DepthNearClip)
-    ));
-    snapshot.visuals[0].size.x = f64::NAN;
-    assert!(matches!(
-        depth::validate_near(&snapshot, calibration, camera),
-        Err(RenderError::InvalidVisual)
-    ));
 }
 
 #[test]
@@ -933,7 +918,7 @@ fn depth_admission_and_missing_resources_preserve_single_slot_ownership() {
         .pixels
         .clone();
     let mut excessive = snapshot.clone();
-    excessive.visuals = (0..=MAX_OBJECTS)
+    excessive.visuals = (0..=MAX_VISUALS)
         .map(|index| BoxVisual {
             id: index as u64 + 1,
             pose: WorldPose {
@@ -1071,29 +1056,6 @@ fn depth_completed_failures_retire_but_poison_keeps_the_slot_owned() {
     ));
 }
 
-#[test]
-fn depth_rejects_finite_unprojection_that_is_not_forward() {
-    let raw = 1_f32.to_le_bytes().repeat(64 * 64);
-    assert!(matches!(
-        depth::decode(&raw, glam::DMat4::IDENTITY),
-        Err(RenderError::ReadbackFailed)
-    ));
-    let snapshot = Snapshot {
-        epoch: 0,
-        time: Duration::ZERO,
-        origin: DVec3::ZERO,
-        visuals: vec![],
-    };
-    let invalid = WorldPose {
-        translation: DVec3::ZERO,
-        rotation: glam::DQuat::from_xyzw(0., 0., 0., 0.),
-    };
-    assert!(matches!(
-        depth::validate_near(&snapshot, depth_calibration(), invalid),
-        Err(RenderError::Pose(_))
-    ));
-}
-
 fn primitive_calibration() -> Calibration {
     Calibration::from_horizontal_fov(64, 64, std::f64::consts::FRAC_PI_2, 0.1, 100.0).unwrap()
 }
@@ -1158,6 +1120,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
         time: Duration::from_millis(2),
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Cylinder(primitive_cylinder())],
+        lighting: None,
     };
     let assert_unchanged = |renderer: &Renderer| {
         assert!(renderer.cylinder_mesh.is_none());
@@ -1250,15 +1213,8 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
         );
         assert_unchanged(&renderer);
     }
-    let wrong =
-        Calibration::from_horizontal_fov(32, 64, std::f64::consts::FRAC_PI_2, 0.1, 100.0).unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_primitive_snapshot(&valid, wrong, camera),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
-    assert_unchanged(&renderer);
     let mut full = valid.clone();
-    full.visuals = (1_u64..=129)
+    full.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| {
             if id.is_multiple_of(2) {
                 PrimitiveVisual::Box(BoxVisual {
@@ -1284,7 +1240,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
     renderer
         .set_calibrated_primitive_snapshot(&full, calibration, camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
         before_meshes + 1
@@ -1325,6 +1281,7 @@ fn unit_cylinder_axis_caps_and_shape_replacement_reuse_bounded_meshes() {
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Cylinder(cylinder)],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera)
@@ -1508,6 +1465,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     let unchanged = |r: &Renderer| {
         assert!(r.sphere_mesh.is_none() && r.cylinder_mesh.is_none());
@@ -1588,13 +1546,6 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
         );
         unchanged(&renderer);
     }
-    let wrong =
-        Calibration::from_horizontal_fov(32, 64, std::f64::consts::FRAC_PI_2, 0.1, 20.0).unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_primitive_snapshot(&valid, wrong, camera),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
-    unchanged(&renderer);
     let bad_camera = WorldPose {
         rotation: glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
         ..camera
@@ -1605,7 +1556,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
     ));
     unchanged(&renderer);
     let mut full = valid.clone();
-    full.visuals = (1_u64..=129)
+    full.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| match id % 3 {
             0 => PrimitiveVisual::Box(BoxVisual {
                 id,
@@ -1632,7 +1583,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
     renderer
         .set_calibrated_primitive_snapshot(&full, primitive_calibration(), camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
         meshes + 2
@@ -1660,6 +1611,7 @@ fn unit_uv_sphere_and_three_shape_replacements_keep_selected_mesh_and_asset_boun
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera)
@@ -1843,6 +1795,7 @@ fn sphere_snapshot_busy_depth_and_cancelled_slot_keep_their_original_ownership()
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     assert!(matches!(
         renderer.set_calibrated_primitive_snapshot(&sphere, primitive_calibration(), camera),
@@ -1995,6 +1948,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Ellipsoid(primitive_ellipsoid())],
+        lighting: None,
     };
     for axis in 0..3 {
         for radius in [
@@ -2024,11 +1978,11 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
             unchanged(&renderer);
         }
     }
-    for fault in 0..8 {
+    for fault in 0..7 {
         let mut ellipsoid = primitive_ellipsoid();
         let mut invalid = valid.clone();
         let mut selected_camera = camera;
-        let mut calibration = primitive_calibration();
+        let calibration = primitive_calibration();
         match fault {
             0 => ellipsoid.id = 0,
             1 => invalid
@@ -2038,17 +1992,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
             3 => ellipsoid.color[1] = 1.01,
             4 => ellipsoid.pose.rotation = glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
             5 => ellipsoid.pose.translation.x = f64::NAN,
-            6 => selected_camera.rotation = glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
-            _ => {
-                calibration = gz_render_frame::camera::Calibration::from_horizontal_fov(
-                    32,
-                    64,
-                    std::f64::consts::FRAC_PI_2,
-                    0.1,
-                    20.0,
-                )
-                .unwrap()
-            }
+            _ => selected_camera.rotation = glam::DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
         }
         invalid.visuals[0] = PrimitiveVisual::Ellipsoid(ellipsoid);
         assert!(
@@ -2059,7 +2003,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
         unchanged(&renderer);
     }
     let mut mixed = valid.clone();
-    mixed.visuals = (1..=129)
+    mixed.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| match id % 4 {
             0 => PrimitiveVisual::Box(BoxVisual {
                 id,
@@ -2090,7 +2034,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
     renderer
         .set_calibrated_primitive_snapshot(&mixed, primitive_calibration(), camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert!(!renderer.pending.as_ref().unwrap().valid);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
@@ -2116,6 +2060,7 @@ fn ellipsoid_first_reuses_sphere_mesh_and_axis_scale_through_all_replacements() 
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Ellipsoid(primitive_ellipsoid())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera)
@@ -2263,6 +2208,7 @@ fn ellipsoid_busy_depth_and_buffered_retirement_preserve_single_capture_ownershi
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Ellipsoid(primitive_ellipsoid())],
+        lighting: None,
     };
     assert!(matches!(
         renderer.set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera),
@@ -2325,7 +2271,7 @@ fn ellipsoid_busy_depth_and_buffered_retirement_preserve_single_capture_ownershi
 }
 
 #[test]
-fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_policy() {
+fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
     let mut renderer = Renderer::new().unwrap();
     let camera = WorldPose {
         translation: DVec3::ZERO,
@@ -2337,6 +2283,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_p
         time: Duration::from_millis(3),
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_depth_snapshot(&scene, calibration, camera)
@@ -2429,7 +2376,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_p
         renderer.set_calibrated_primitive_depth_snapshot(&scene, calibration, camera),
         Err(RenderError::InvalidIds)
     ));
-    scene.visuals = (1..=129)
+    scene.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| {
             let mut v = primitive_sphere();
             v.id = id;
@@ -2440,11 +2387,6 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_p
         renderer.set_calibrated_primitive_depth_snapshot(&scene, calibration, camera),
         Err(RenderError::InvalidIds)
     ));
-    let wrong_size = Calibration::from_horizontal_fov(32, 64, 1.0, 0.1, 100.).unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_primitive_depth_snapshot(&original, wrong_size, camera),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
     let invalid_camera = WorldPose {
         translation: DVec3::splat(f64::NAN),
         ..camera
@@ -2454,17 +2396,6 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_p
             .set_calibrated_primitive_depth_snapshot(&original, calibration, invalid_camera)
             .is_err()
     );
-    // An enclosing OBB can intersect the near plane even when a curved primitive's
-    // visible curved patch would be safe: retain the old conservative policy.
-    let mut near = primitive_ellipsoid();
-    near.pose.translation = DVec3::new(0.5, 0., 0.);
-    near.radii = DVec3::new(0.1, 1.0, 0.1);
-    near.pose.rotation = glam::DQuat::from_rotation_z(std::f64::consts::FRAC_PI_4);
-    scene.visuals = vec![PrimitiveVisual::Ellipsoid(near)];
-    assert!(matches!(
-        renderer.set_calibrated_primitive_depth_snapshot(&scene, calibration, camera),
-        Err(RenderError::DepthNearClip)
-    ));
     assert!(renderer.pending.as_ref().unwrap().valid && renderer.depth_calibration.is_some());
     assert_eq!(renderer.stamp, Some((original.epoch, original.time)));
     renderer.snapshot_dirty = true;
@@ -2474,7 +2405,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_p
     ));
     assert!(renderer.pending.as_ref().unwrap().valid);
     renderer.snapshot_dirty = false;
-    scene.visuals = (1..=128)
+    scene.visuals = (1..=MAX_VISUALS as u64)
         .map(|id| {
             let mut v = primitive_sphere();
             v.id = id;
@@ -2484,7 +2415,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_p
     renderer
         .set_calibrated_primitive_depth_snapshot(&scene, calibration, camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert!(!renderer.pending.as_ref().unwrap().valid);
     assert!(renderer.take_frame().unwrap().is_none());
     assert!(!renderer.readback_in_flight());
@@ -2508,6 +2439,7 @@ fn primitive_depth_selected_meshes_and_rgb_transitions_keep_three_asset_ownershi
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_depth_snapshot(&scene, calibration, camera)
@@ -2634,6 +2566,7 @@ fn rgbd_admission_is_effect_free_and_the_real_dual_copy_retains_one_shared_slot(
         time: Duration::from_millis(17),
         origin: DVec3::ZERO,
         visuals: vec![],
+        lighting: None,
     };
     let pose = WorldPose {
         translation: DVec3::ZERO,
@@ -2652,32 +2585,19 @@ fn rgbd_admission_is_effect_free_and_the_real_dual_copy_retains_one_shared_slot(
         assert!(!renderer.rgbd_snapshot);
         assert_eq!(renderer.dimensions(), [64, 64]);
     }
-    // These scalar calibrations are valid; R11's narrower paired mode must
-    // refuse them without changing the accepted renderer state.
-    for case in 0..2 {
-        let mut bad = config;
-        match case {
-            0 => {
-                bad.width = 320;
-                bad.height = 240;
-            }
-            1 => bad.skew = 0.25,
-            _ => unreachable!(),
-        }
-        let result = renderer.set_calibrated_rgbd_primitive_snapshot(
-            &snapshot,
-            Calibration::new(bad).unwrap(),
-            pose,
-        );
-        if case == 0 {
-            assert!(matches!(result, Err(RenderError::InvalidCameraDimensions)));
-        } else {
-            assert!(matches!(result, Err(RenderError::NoRgbdSnapshot)));
-        }
-        assert!(renderer.stamp.is_none());
-        assert!(!renderer.rgbd_snapshot);
-        assert_eq!(renderer.dimensions(), [64, 64]);
-    }
+    // Skew is valid for one camera; R11's narrower paired mode must
+    // refuse it without changing the accepted renderer state.
+    let mut skewed = config;
+    skewed.skew = 0.25;
+    let result = renderer.set_calibrated_rgbd_primitive_snapshot(
+        &snapshot,
+        Calibration::new(skewed).unwrap(),
+        pose,
+    );
+    assert!(matches!(result, Err(RenderError::NoRgbdSnapshot)));
+    assert!(renderer.stamp.is_none());
+    assert!(!renderer.rgbd_snapshot);
+    assert_eq!(renderer.dimensions(), [64, 64]);
     renderer
         .set_calibrated_rgbd_primitive_snapshot(&snapshot, depth_calibration(), pose)
         .unwrap();
@@ -2801,9 +2721,10 @@ fn rgbd_texture_admission_rejects_wrong_native_format_extent_and_copy_usage_befo
             &color,
             &depth,
             (0, Duration::ZERO),
-            calibration
+            calibration,
+            [0; 4]
         ),
-        Err(RenderError::InvalidCameraDimensions)
+        Err(RenderError::NotReady)
     ));
     for (format, width, height, samples, usage) in [
         (TextureFormat::Rgba8Unorm, 64, 64, 1, usage),
@@ -2832,7 +2753,8 @@ fn rgbd_texture_admission_rejects_wrong_native_format_extent_and_copy_usage_befo
                 &invalid,
                 &depth,
                 (0, Duration::ZERO),
-                depth_calibration()
+                depth_calibration(),
+                [0; 4]
             ),
             Err(RenderError::NotReady)
         ));
@@ -2845,7 +2767,8 @@ fn rgbd_texture_admission_rejects_wrong_native_format_extent_and_copy_usage_befo
             &color,
             &invalid_depth,
             (0, Duration::ZERO),
-            depth_calibration()
+            depth_calibration(),
+            [0; 4]
         ),
         Err(RenderError::NotReady)
     ));

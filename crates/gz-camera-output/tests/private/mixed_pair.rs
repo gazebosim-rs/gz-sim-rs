@@ -49,7 +49,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
     let source = mixed_xml();
     let settings = settings();
     let options = options();
-    let prepared = prepare_mixed_pair(&load(&source), &options, &settings).unwrap();
+    let prepared = prepare_pair_kind(&load(&source), &options, &settings, PairKind::Mixed).unwrap();
     assert_eq!(prepared.len(), 2);
     assert!(prepared[0].binding.id < prepared[1].binding.id);
     assert_eq!(
@@ -66,7 +66,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
     );
     for homogeneous in [pair_xml(), depth_pair_xml()] {
         assert!(matches!(
-            prepare_mixed_pair(&load(&homogeneous), &options, &settings),
+            prepare_pair_kind(&load(&homogeneous), &options, &settings, PairKind::Mixed),
             Err(CameraServerError::Camera(
                 CameraOutputError::MixedCameraKinds
             ))
@@ -86,7 +86,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
         ),
     ] {
         assert!(matches!(
-            prepare_mixed_pair(&load(&rejected), &options, &settings),
+            prepare_pair_kind(&load(&rejected), &options, &settings, PairKind::Mixed),
             Err(CameraServerError::Camera(
                 CameraOutputError::MixedCameraCount
             ))
@@ -101,16 +101,16 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
         let mut remapped = super::options();
         remapped.add_topic_remap(from, to).unwrap();
         assert!(matches!(
-            prepare_mixed_pair(&load(&source), &remapped, &settings),
-            Err(CameraServerError::Camera(
-                CameraOutputError::DuplicateTopics
-            ))
+            prepare_pair_kind(&load(&source), &remapped, &settings, PairKind::Mixed),
+            Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
         ));
     }
     let second = source.find("<model name=\"robot_b\"").unwrap();
     let invalid_topic = source[..second].to_owned()
         + &source[second..].replacen("/m71/depth/image", "invalid**", 1);
-    assert!(prepare_mixed_pair(&load(&invalid_topic), &options, &settings).is_err());
+    assert!(
+        prepare_pair_kind(&load(&invalid_topic), &options, &settings, PairKind::Mixed).is_err()
+    );
     for fault in 0..5 {
         let mut sim = load(&source);
         let mut cameras = sim
@@ -144,11 +144,11 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
                 else {
                     unreachable!("loaded camera metadata");
                 };
-                camera.image_width = 32;
+                camera.image_width = 4097;
             }
             _ => unreachable!(),
         }
-        assert!(prepare_mixed_pair(&sim, &options, &settings).is_err());
+        assert!(prepare_pair_kind(&sim, &options, &settings, PairKind::Mixed).is_err());
         assert_eq!((sim.elapsed(), sim.epoch()), (Duration::ZERO, 0));
     }
 }
@@ -205,7 +205,6 @@ fn explicit_mixed_admission_precedes_io_and_old_constructors_still_refuse_it() {
         CameraServer::new,
         CameraServer::new_pair,
         CameraServer::new_depth_pair,
-        CameraServer::new_with_server_session,
     ] {
         assert!(matches!(
             constructor(
@@ -233,7 +232,7 @@ fn mixed_info_only_keeps_independent_rates_and_no_renderer_even_when_paused() {
     let mut sim = load(&mixed_xml());
     sim.set_paused(true);
     let mut app = mixed_application(sim, &settings, true);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let world = app.server().zenoh_session();
     assert_eq!(app.pair.as_ref().unwrap().session.zid(), world.zid());
     assert!(!app.pair.as_ref().unwrap().owns_session);
@@ -251,7 +250,7 @@ fn mixed_info_only_keeps_independent_rates_and_no_renderer_even_when_paused() {
                 .unwrap()
         })
         .collect();
-    for id in ids {
+    for id in ids.clone() {
         demand(&mut app, id, (false, true));
     }
     for refusal in [
@@ -337,7 +336,7 @@ fn either_mixed_image_owner_busy_or_failed_cannot_starve_its_peer() {
         let mut sim = load(&mixed_xml());
         sim.set_paused(false);
         let mut app = mixed_application(sim, &settings, false);
-        let ids = app.pair_ids.unwrap();
+        let ids = app.pair_ids.clone().unwrap();
         let session = app.pair.as_ref().unwrap().session.clone();
         let image_topic = if selected == 0 {
             "/m71/rgb/image"
@@ -447,8 +446,8 @@ fn shared_mixed_removal_and_loaded_reset_preserve_exact_id_type_intent() {
         },
     );
     let mut app = mixed_application(sim, &settings, true);
-    let ids = app.pair_ids.unwrap();
-    let kinds = app.pair_sensor_kinds;
+    let ids = app.pair_ids.clone().unwrap();
+    let kinds = app.pair_sensor_kinds.clone();
     let world = app.server().zenoh_session();
     removal.store(ids[0], Ordering::Release);
     app.tick(&settings).unwrap();
@@ -481,12 +480,12 @@ fn shared_mixed_removal_and_loaded_reset_preserve_exact_id_type_intent() {
         ),
         (1, Duration::ZERO)
     );
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(app.pair_sensor_kinds, kinds);
     assert_eq!(app.pair_kind, PairKind::Mixed);
     assert!(!world.is_closed());
     assert!(!app.pair.as_ref().unwrap().owns_session);
-    for id in ids {
+    for id in ids.clone() {
         assert!(app.camera_worker_diagnostics(id).is_none());
     }
     let subscribers: Vec<_> = ["/m71/rgb/camera_info", "/m71/depth/camera_info"]
@@ -498,7 +497,7 @@ fn shared_mixed_removal_and_loaded_reset_preserve_exact_id_type_intent() {
                 .unwrap()
         })
         .collect();
-    for id in ids {
+    for id in ids.clone() {
         demand(&mut app, id, (false, true));
     }
     let reset = app.tick(&settings).unwrap();
@@ -589,8 +588,8 @@ fn mixed_drift_closed_session_and_failed_reset_never_enroll_a_different_family()
             );
         }
         let mut app = mixed_application(sim, &settings, true);
-        let ids = app.pair_ids;
-        let kinds = app.pair_sensor_kinds;
+        let ids = app.pair_ids.clone();
+        let kinds = app.pair_sensor_kinds.clone();
         let world = app.server().zenoh_session();
         if fault == 2 {
             world.close().wait().unwrap();
@@ -612,8 +611,8 @@ fn mixed_drift_closed_session_and_failed_reset_never_enroll_a_different_family()
         app.shutdown();
     }
     let mut app = mixed_application(load(&mixed_xml()), &settings, true);
-    let ids = app.pair_ids;
-    let kinds = app.pair_sensor_kinds;
+    let ids = app.pair_ids.clone();
+    let kinds = app.pair_sensor_kinds.clone();
     let world = app.server().zenoh_session();
     assert!(app.server_mut().apply_local_control(WorldControl {
         pause: true,
@@ -728,7 +727,8 @@ fn partial_mixed_install_retires_first_publisher_without_closing_world_io() {
     let mut simulation = load(&mixed_xml());
     simulation.set_paused(true);
     let options = options();
-    let mut prepared = prepare_mixed_pair(&simulation, &options, &settings).unwrap();
+    let mut prepared =
+        prepare_pair_kind(&simulation, &options, &settings, PairKind::Mixed).unwrap();
     let ids = [prepared[0].binding.id, prepared[1].binding.id];
     let first_key = prepared[0].config.image_key.clone();
     // Complete public preflight succeeded; only the second private installation
@@ -750,7 +750,13 @@ fn partial_mixed_install_retires_first_publisher_without_closing_world_io() {
     ));
     assert!(!shared.is_closed());
     assert_eq!(camera_tokens(&shared, &first_key), 0);
-    let prepared = prepare_mixed_pair(server.simulation(), server.options(), &settings).unwrap();
+    let prepared = prepare_pair_kind(
+        server.simulation(),
+        server.options(),
+        &settings,
+        PairKind::Mixed,
+    )
+    .unwrap();
     let pair =
         install_pair_with_session(server.simulation(), prepared, shared.clone(), false).unwrap();
     assert_eq!(camera_tokens(&shared, &first_key), 1);

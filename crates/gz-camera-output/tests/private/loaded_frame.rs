@@ -63,6 +63,7 @@ fn configuration() -> CameraOutputConfig {
         origin: [1_000_000_000.0, 0.0, 0.0],
         frame_id: "operator_override".into(),
         image_key: "@/loaded-frame@/image".into(),
+        depth_key: None,
         info_key: "@/loaded-frame@/info".into(),
         worker_path: "/nonexistent/worker".into(),
         max_message_bytes: NonZeroUsize::new(16 * 1024 * 1024).unwrap(),

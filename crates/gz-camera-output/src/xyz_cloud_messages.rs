@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! CPU-only organized XYZ messages for the explicit 64 by 64 cloud mode.
+//! CPU-only organized XYZ messages for the explicit cloud mode.
 
 use crate::camera_messages::{CameraMessageError, IntrinsicValues};
 use gz_sim_proto::msgs::{
@@ -10,10 +10,7 @@ use gz_sim_proto::msgs::{
 };
 use std::time::Duration;
 
-const WIDTH: u32 = 64;
-const HEIGHT: u32 = 64;
-const DEPTH_BYTES: usize = 64 * 64 * 4;
-const XYZ_BYTES: usize = 64 * 64 * 12;
+const SIZE: [u32; 2] = [64, 64];
 
 /// Convert one complete axial-depth plane to Gazebo sensor-local XYZ metres:
 /// +X forward, +Y left, +Z up. Pixel centers use the acquisition's calibration.
@@ -30,7 +27,21 @@ pub fn xyz_cloud_packet(
     sequence: u64,
     intrinsics: IntrinsicValues,
 ) -> Result<PointCloudPacked, CameraMessageError> {
-    if metres_le.len() != DEPTH_BYTES {
+    xyz_cloud_packet_at_size(metres_le, acquisition, frame_id, sequence, intrinsics, SIZE)
+}
+
+/// [`xyz_cloud_packet`] for an image of any supported size.
+pub fn xyz_cloud_packet_at_size(
+    metres_le: &[u8],
+    acquisition: Duration,
+    frame_id: &str,
+    sequence: u64,
+    intrinsics: IntrinsicValues,
+    [width, height]: [u32; 2],
+) -> Result<PointCloudPacked, CameraMessageError> {
+    if !gz_sensors::supports_image_size(width, height)
+        || metres_le.len() != (width * height * 4) as usize
+    {
         return Err(CameraMessageError::InvalidDepthFrame);
     }
     let IntrinsicValues { fx, fy, cx, cy } = intrinsics;
@@ -41,24 +52,24 @@ pub fn xyz_cloud_packet(
         sec: i64::try_from(acquisition.as_secs()).map_err(|_| CameraMessageError::TimeRange)?,
         nsec: acquisition.subsec_nanos() as i32,
     };
-    let mut data = Vec::with_capacity(XYZ_BYTES);
+    let mut data = Vec::with_capacity(metres_le.len() * 3);
     let mut is_dense = true;
     for (index, word) in metres_le.chunks_exact(4).enumerate() {
         let depth = f32::from_le_bytes(word.try_into().expect("four-byte chunk"));
-        if depth.is_nan() || depth <= 0.0 {
-            return Err(CameraMessageError::InvalidDepthFrame);
-        }
-        if depth == f32::INFINITY {
+        if depth.is_infinite() {
             // Do not multiply infinity by a zero pixel-ray component.
             is_dense = false;
             for _ in 0..3 {
-                data.extend_from_slice(&f32::INFINITY.to_le_bytes());
+                data.extend_from_slice(word);
             }
             continue;
         }
+        if depth.is_nan() || depth <= 0.0 {
+            return Err(CameraMessageError::InvalidDepthFrame);
+        }
         let depth = f64::from(depth);
-        let column = (index % WIDTH as usize) as f64 + 0.5;
-        let row = (index / WIDTH as usize) as f64 + 0.5;
+        let column = (index % width as usize) as f64 + 0.5;
+        let row = (index / width as usize) as f64 + 0.5;
         let point = [depth, -(column - cx) * depth / fx, -(row - cy) * depth / fy];
         for coordinate in point {
             let narrowed = coordinate as f32;
@@ -92,11 +103,11 @@ pub fn xyz_cloud_packet(
                 count: 1,
             })
             .collect(),
-        width: WIDTH,
-        height: HEIGHT,
+        width,
+        height,
         is_bigendian: false,
         point_step: 12,
-        row_step: 768,
+        row_step: width * 12,
         data,
         is_dense,
     })
@@ -113,11 +124,41 @@ pub fn xyz_rgb_cloud_packet(
     sequence: u64,
     intrinsics: IntrinsicValues,
 ) -> Result<PointCloudPacked, CameraMessageError> {
-    if rgba.len() != DEPTH_BYTES {
+    xyz_rgb_cloud_packet_at_size(
+        rgba,
+        metres_le,
+        acquisition,
+        frame_id,
+        sequence,
+        intrinsics,
+        SIZE,
+    )
+}
+
+/// [`xyz_rgb_cloud_packet`] for an image of any supported size.
+pub fn xyz_rgb_cloud_packet_at_size(
+    rgba: &[u8],
+    metres_le: &[u8],
+    acquisition: Duration,
+    frame_id: &str,
+    sequence: u64,
+    intrinsics: IntrinsicValues,
+    [width, height]: [u32; 2],
+) -> Result<PointCloudPacked, CameraMessageError> {
+    if !gz_sensors::supports_image_size(width, height)
+        || rgba.len() != (width * height * 4) as usize
+    {
         return Err(CameraMessageError::InvalidFrame);
     }
-    let mut packet = xyz_cloud_packet(metres_le, acquisition, frame_id, sequence, intrinsics)?;
-    let mut data = Vec::with_capacity(64 * 64 * 15);
+    let mut packet = xyz_cloud_packet_at_size(
+        metres_le,
+        acquisition,
+        frame_id,
+        sequence,
+        intrinsics,
+        [width, height],
+    )?;
+    let mut data = Vec::with_capacity((width * height * 15) as usize);
     for (point, color) in packet.data.chunks_exact(12).zip(rgba.chunks_exact(4)) {
         data.extend_from_slice(point);
         data.extend_from_slice(&color[..3]);
@@ -132,7 +173,7 @@ pub fn xyz_rgb_cloud_packet(
     }
     packet.data = data;
     packet.point_step = 15;
-    packet.row_step = 960;
+    packet.row_step = width * 15;
     Ok(packet)
 }
 

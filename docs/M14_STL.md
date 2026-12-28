@@ -14,8 +14,8 @@ does not establish a passing candidate or acceptance.
 An SDF mesh may name a local lowercase `.stl` file, relative to its local SDF
 source or through an existing admitted file URI. The bounded ASCII path and
 canonical resource-directory/symlink rules remain in force. Network and Fuel
-resolution, submesh selection/recentering, optimization/decomposition and embedded
-color/attribute payloads are outside this increment. No original source or remote
+resolution, submesh selection/recentering, optimization/decomposition and the colors
+of a visual are outside this increment. No original source or remote
 resource is rewritten or downloaded.
 
 `gz-assets` uses pinned maintained `stl_io` 0.11.0 triangle iteration. The eager
@@ -24,17 +24,22 @@ with at most 262144 triangles and 131072 unique vertices. Indices are constructe
 incrementally from exact f32 coordinate bits with signed zero normalized; no
 approximate welding, count-based reservation, face deletion or topology repair
 occurs. Repeated vertices do not consume the unique-vertex budget. All coordinates
-and supplied normals must be finite. Every triangle must have representable,
+and supplied normals must be finite. Except in a collision, as said below, every triangle must have representable,
 nonzero f64 area before and after positive finite SDF scale.
 
-Binary STL must have exactly `84 + 50 * triangle_count` bytes and zero attribute
-words. Binary headers are arbitrary, including headers starting `solid `. A
+Binary STL must have exactly `84 + 50 * triangle_count` bytes and, except
+in a collision, zero attribute words. Binary headers are arbitrary, including headers starting `solid `. A
 bounded decoder-only copy masks the ignored first header byte to select the
 maintained binary reader after exact-length validation; original bytes are
 unchanged. Other inputs use the maintained ASCII facet grammar, with a resource
 limit of 2048 bytes per line and one `endsolid` as the last nonblank line. This
 envelope closes the upstream reader's stop-at-first-terminator behavior, refusing
 trailing/concatenated documents rather than ignoring them. Empty geometry refuses.
+
+A collision needs only the shape, so `mesh::load` ignores attribute words. It also leaves
+out triangles of which two corners are one point, if what is left of them is an edge of
+another triangle; a mesh with one elsewhere is refused. The web viewer refuses a visual that
+has them. A camera leaves out every triangle without area.
 
 STL coordinates are Z-up, with units supplied by the file/SDF scale convention;
 the format itself declares no units. Scale applies exactly once. The existing
@@ -45,7 +50,7 @@ Other backend capabilities do not change merely because another format decodes.
 
 ## Maintained viewer and immutable resources
 
-Collision loading and visualization share `gz_assets::mesh::decode_stl`.
+Collision loading and visualization share one decoder.
 The CLI asset boundary calls `stl_visual_glb` and captures one self-contained
 generated `.stl.glb` route per canonical source document. Captured model metadata
 retains the original STL URI and scale. Multiple visual instances share the

@@ -53,7 +53,8 @@ mod scheduled_link_force;
 pub use apply_link_wrench::{
     APPLY_LINK_WRENCH_CAPACITY, ApplyLinkWrenchConfiguration, ApplyLinkWrenchError,
     ApplyLinkWrenchMode, apply_link_wrench_active, clear_apply_link_wrench,
-    discard_apply_link_wrenches, queue_apply_link_wrench,
+    discard_apply_link_wrenches, drop_persistent_link_wrenches, pending_link_wrench_clears,
+    queue_apply_link_wrench,
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,
@@ -127,7 +128,9 @@ mod payload_carry;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
 pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
+mod world_create;
 mod world_spawn;
+pub use world_create::{CreateError, ModelResources, ModelSource, create_model};
 pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_template};
 mod imu_lifecycle;
 mod imu_reference;
@@ -209,7 +212,8 @@ fn centered(translation: [f64; 3]) -> bool {
     translation.into_iter().all(|v| v.abs() <= POSE_TOLERANCE)
 }
 
-fn identity(pose: Transform) -> bool {
+fn identity(pose: impl Into<WorldPose>) -> bool {
+    let pose = pose.into();
     centered(pose.translation)
         && centered([pose.rotation[0], pose.rotation[1], pose.rotation[2]])
         && (pose.rotation[3].abs() - 1.0).abs() <= POSE_TOLERANCE
@@ -248,6 +252,14 @@ impl WorldPhysics {
     }
 }
 
+/// The real-time factor a loaded world's physics profile declares, or 1 without one.
+pub fn declared_real_time_factor(sim: &Simulation) -> f64 {
+    sim.world()
+        .get_resource::<WorldPhysics>()
+        .and_then(WorldPhysics::selected)
+        .map_or(1.0, |physics| physics.real_time_factor)
+}
+
 /// Owned visual/lidar metadata. Rendering and lidar effects are separate systems.
 #[derive(Component, Debug, Clone)]
 pub struct VisualProperties(pub sdformat::VisualProperties);
@@ -265,6 +277,10 @@ pub struct CollisionDensity(pub f64);
 /// Editing it does not activate rendering or issue native light commands.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WorldLight(pub Box<sdformat::Light>);
+
+/// The `<scene>` of the loaded world, or its defaults.
+#[derive(Resource, Debug, Clone)]
+pub struct WorldScene(pub sdformat::Scene);
 
 /// Parsed visual geometry, shared with the reset blueprint; not a collision shape.
 /// Editing this metadata does not reconfigure physics or load rendering assets.
@@ -288,7 +304,7 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
     value == u32::MAX || value & !0x0FFF_FFFF == 0
 }
 
-/// Whether RGB/depth metadata uses the admitted 64×64 or scalar 320×240 target.
+/// Whether an RGB, depth or RGBD camera can be rendered.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     let Some(camera) = sensor.camera() else {
@@ -296,25 +312,24 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     };
     matches!(
         sensor.effective_type(),
-        Some(sdformat::SensorType::Camera | sdformat::SensorType::DepthCamera)
+        Some(
+            sdformat::SensorType::Camera
+                | sdformat::SensorType::DepthCamera
+                | sdformat::SensorType::RgbdCamera
+        )
     ) && !sensor.visualize
         && !sensor.enable_metrics
         && sensor.plugins.is_empty()
         && sensor.extensions.is_empty()
-        && matches!(
-            (camera.image_width, camera.image_height),
-            (64, 64) | (320, 240)
-        )
+        && gz_sensors::supports_image_size(camera.image_width, camera.image_height)
         && camera.pixel_format == sdformat::CameraPixelFormat::RgbInt8
         && camera.anti_aliasing == 4
         && !camera.triggered
         && !camera.save_frames
-        && camera.image_noise == sdformat::Noise::default()
+        && has_no_noise(&camera.image_noise)
         && camera.distortion == sdformat::CameraDistortion::default()
         && camera.pose == sdformat::Pose::default()
         && supports_camera_visibility_bits(camera.visibility_mask)
-        && !camera.has_depth_near_clip
-        && !camera.has_depth_far_clip
         && !camera.has_segmentation_type
         && !camera.has_bounding_box_type
         && (!camera.lens.has_intrinsics || {
@@ -339,6 +354,14 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
         && camera.far_clip.is_finite()
         && camera.near_clip > 0.0
         && camera.far_clip > camera.near_clip
+}
+
+/// Images take only the mean and deviation of Gaussian noise, as upstream.
+fn has_no_noise(noise: &sdformat::Noise) -> bool {
+    match noise.kind {
+        sdformat::NoiseKind::Gaussian => noise.mean == 0.0 && noise.stddev == 0.0,
+        _ => *noise == sdformat::Noise::default(),
+    }
 }
 
 /// Construction metadata. Editing it does not reconfigure an installed backend.
@@ -740,6 +763,9 @@ pub struct WorldRuntimeOptions<'a> {
     pub sdf_default_friction: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
+    /// Where to find meshes with a `model://` or `package://` URI. The resolver finds only
+    /// included models.
+    pub mesh_resources: Option<&'a gz_assets::LocalResources>,
     /// SDF plugins the application implements; they load instead of failing admission.
     pub plugin_claims: Option<&'a PluginClaims>,
 }
@@ -804,6 +830,20 @@ fn load_world_with_automatic_owner(
         world_name,
         "per-point Coulomb friction requires local Rapier or local multi-fidelity",
     )?;
+    let sdf = sdformat::load_str(xml, source, resolver)?;
+    let (sim, _) = load_parsed_world(sdf, world_name, options, runtime, clock, named_imu_streams)?;
+    Ok(sim)
+}
+
+/// Returns the document too. The options must be ones that the callers admit.
+fn load_parsed_world(
+    mut sdf: Sdf,
+    world_name: &str,
+    options: WorldLoadOptions<'_>,
+    runtime: WorldRuntimeOptions<'_>,
+    clock: Option<(UpdateInfo, bool)>,
+    named_imu_streams: bool,
+) -> Result<(Simulation, Sdf), LoadError> {
     let gpu_adapter = runtime.gpu_adapter;
     let WorldLoadOptions {
         step: step_override,
@@ -827,13 +867,15 @@ fn load_world_with_automatic_owner(
         world_name,
         "gpu-batch engine requires the gpu-batch Cargo feature",
     )?;
-    let mut sdf = sdformat::load_str(xml, source, resolver)?;
     sdf.validate_non_frame_poses()?;
     let world_index = sdf
         .worlds
         .iter()
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
+    if let Some(resources) = runtime.mesh_resources {
+        resources.locate_meshes(&mut sdf.worlds[world_index].models);
+    }
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
@@ -1062,6 +1104,8 @@ fn load_world_with_automatic_owner(
         ));
     }
     sim.world_mut().insert_resource(Gravity(world.gravity));
+    sim.world_mut()
+        .insert_resource(WorldScene(world.scene.clone()));
     #[cfg(feature = "gpu-batch")]
     if let Some(plan) = gpu_plan {
         gpu_scene::install_loaded(&mut sim, plan, &context.links, gpu_worker)?;
@@ -1187,7 +1231,7 @@ fn load_world_with_automatic_owner(
     joint_posture::install(&mut sim, joint_postures, &sdf, &sdf.worlds[world_index])?;
     scheduled_link_force::install(&mut sim, force_schedule)?;
     apply_link_wrench::install(&mut sim);
-    Ok(sim)
+    Ok((sim, sdf))
 }
 
 fn retain_camera_sensors(
@@ -1308,6 +1352,16 @@ fn spawn_surface_link(
     } else {
         backend.spawn_link(spec, rotation, Some(inertia))
     }
+}
+
+/// As `<allow_auto_disable>false` asks.
+fn keep_body_awake(backend: &mut PhysicsBackend, body: BodyId) -> Result<(), PhysicsError> {
+    if let Some(native) = backend.downcast_mut::<MultiFidelityBackend>() {
+        native.keep_body_awake(body)?;
+    } else if let Some(native) = backend.downcast_mut::<RapierBackend>() {
+        native.keep_body_awake(body)?;
+    }
+    Ok(())
 }
 
 fn build_model(
@@ -1857,11 +1911,7 @@ fn build_model(
                         && model.joints.is_empty()
                         && backend.is_dynamic(id) == Some(true)
                     {
-                        if let Some(native) = backend.downcast_mut::<MultiFidelityBackend>() {
-                            native.keep_body_awake(id)?;
-                        } else if let Some(native) = backend.downcast_mut::<RapierBackend>() {
-                            native.keep_body_awake(id)?;
-                        }
+                        keep_body_awake(backend, id)?;
                     }
                     if !model.joints.is_empty() || (top_level && model.links.len() > 1) {
                         let group = sim

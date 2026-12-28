@@ -42,14 +42,10 @@ The renderer keeps authoritative poses, f64 origin subtraction, explicit camera
 calibration, default opaque material/no-world-light policy, 128 total visuals,
 131072-byte IPC messages and one shared RGB/depth capture/readback slot.
 
-The near restriction is deliberately conservative. Every oriented corner of each
-primitive's enclosing box must be strictly beyond the near plane: cylinder local
-XYZ dimensions `(2r,2r,L)`, sphere `(2r,2r,2r)`, ellipsoid `(2rx,2ry,2rz)`.
-The old oriented-box guard is unchanged. A safe curved surface can therefore be
-refused if its enclosing box crosses near; there is no analytic near-range or
-native negative-infinity claim. The image renders the actual meshes, not those
-bounds. The stored depth attachment is single-sample Depth32Float with COPY_SRC.
-All fallible validation precedes renderer state/cancellation changes.
+A surface between 0.9 of the near distance and the near plane reads negative infinity,
+and one that is nearer or behind the camera is not seen. The image renders the actual meshes. The stored depth
+attachment is single-sample Depth32Float with COPY_SRC. All fallible validation
+precedes renderer state/cancellation changes.
 
 Existing consumed SDF dimension normalization is unchanged. Canonical semiaxes,
 radii, lengths and doubled dimensions must remain finite, positive and narrow to

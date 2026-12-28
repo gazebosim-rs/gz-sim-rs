@@ -11,6 +11,8 @@ zenoh.workspace = true
 uuid.workspace = true
 bevy_ecs.workspace = true
 gz-sim-proto.workspace = true
+gz-assets = { path = "../gz-assets" }
+gz-sensors = { path = "../gz-sensors" }
 gz-render-client = { path = "../gz-render-client" }
 gz-render-protocol = { path = "../gz-render-protocol" }
 gz-render-scene = { path = "../gz-render-scene", default-features = false }

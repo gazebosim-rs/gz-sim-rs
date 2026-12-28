@@ -19,11 +19,76 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `gz-render-worker` is also a library: an application that embeds the simulator can build
+  the program of its cameras from `gz_render_worker::run`.
+- `/world/<name>/set_physics` sets the real-time factor a world runs at (part of
+  FW8). It refuses another step size or gravity, which cannot change in a run.
+  An embedder paces by `Server::real_time_factor`.
+- `/world/<name>/create` and `/world/<name>/create_multiple` add models from SDF to a
+  running world, as upstream's `UserCommands` (part of FW8). The reply says whether they
+  were created, and why not. See [HEADLESS.md](docs/HEADLESS.md) for which models can be.
+  An embedder calls `Server::create_model`.
+- `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
+  while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
+  whether they were put there; upstream's says only that the request was queued.
+  Models with joints or sensors are refused.
+- Input logs (part of FW16 and FW20): `gz-sim-rs WORLD --server --record-inputs FILE`
+  writes each input that changes a world with the step it took effect on, and
+  `--replay-inputs FILE` applies them on those steps again. An embedder uses
+  `Server::record_inputs`, `take_recorded_inputs` and `schedule_input`. See
+  [INPUT_LOG.md](docs/INPUT_LOG.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- An RGBD camera may have a `<depth_camera><clip>`, and a camera Gaussian noise without
+  mean and deviation, which adds nothing. Robot descriptions often have both.
+- Cameras show an OBJ mesh visual without a `<material>` in the materials of its file, as
+  Gazebo does. It used to end the run.
+- Collada (`.dae`) meshes load for collisions and in cameras, there also in the materials of
+  their files.
+- Cameras show the diffuse texture of Collada and OBJ meshes, from a PNG or JPEG file.
+- Collisions of meshes leave out also triangles whose three corners are on one line, if an edge
+  of another triangle or two of its own cover it.
+- A collision or visual mesh may have a `model://` or `package://` URI, found on the
+  resource paths as included models are. The meshes of an included Fuel model come from the cache.
+  Applications pass `WorldRuntimeOptions::mesh_resources`.
 
 Changed:
 
+- Worlds with cameras can be edited: `/create`, `/create_multiple`, `/set_pose`,
+  `/set_pose_vector` and their functions on `Server` no longer refuse them, nor do payloads
+  and welds. `CameraServer` refuses to create a model that its cameras could not show; other
+  owners of camera output do so with `Server::add_create_check`. `Error::CameraWorldEdit` is gone.
+- A created model may name meshes on the resource paths. `Server::set_resources` takes
+  `ModelResources`.
+- A world runs up to 16 RGB and depth cameras of any mix and size, not only one or
+  two of one kind, each in its own renderer process. `CameraServer::new_with_server_session`
+  and `Server::with_external_cameras` take them, and `--camera-worker` needs no
+  `--camera-mixed-pair` for one of each.
+- `<sensor type="rgbd_camera">` renders: `<topic>/image`, `<topic>/depth_image` and
+  `<topic>/camera_info`, the images of one render. Its `<topic>/points` is not served.
+  `CameraOutputConfig` gains `depth_key`.
+- Cameras render worlds with up to 4,096 visuals, not only 128.
+- Cameras render worlds with lights, which used to end the run: directional lights with
+  shadows, point and spot lights, the `<scene>`'s ambient light and background, and the
+  diffuse, specular and emissive color of materials, in the colors of Gazebo with Ogre 2.
+  See [AUTOMATIC_CAMERA.md](docs/AUTOMATIC_CAMERA.md#lights-and-materials).
+- Cameras render plane visuals, from their front only.
+- Cameras render mesh visuals: local glTF, STL and OBJ files, in the diffuse color of the
+  visual's `<material>`. `SnapshotError` is no longer `Copy`.
+- Depth and RGBD cameras render worlds with visuals behind them or before their near
+  plane, which used to end the run. As in Gazebo, a surface between 0.9 of the near
+  distance and the near plane reads `-inf`, and what is nearer is not seen. `RenderError::DepthNearClip` is gone.
+- RGB and depth cameras, alone, as a pair or synchronized with a point cloud, take
+  images of any size with sides up to 4,096 and at most 4,000,000 pixels, not only
+  64×64 and 320×240. Pixels leave the render worker as raw bytes, protocol version
+  10: rebuild `gz-render-worker` with the simulator. A `ZENOH_CONFIG` that states the
+  drop waits must state [those of camera worlds](docs/ZENOH_IO.md#supported-tcp-candidate).
+- An STL collision mesh may have attribute words, such as colors, and triangles with two
+  equal corners on an edge of another triangle. Both are ignored; the web viewer still
+  refuses a visual that has them.
+- An OBJ collision mesh may name materials (`mtllib`, `usemtl`) and have triangles with
+  two equal corners on an edge of another, as exporters write them. Both are ignored;
+  the web viewer still refuses a visual that has them.
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same

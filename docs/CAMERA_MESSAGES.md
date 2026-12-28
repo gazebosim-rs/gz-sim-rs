@@ -3,7 +3,7 @@
 The existing 64 by 64 RGB/depth paths select visuals by nonzero visibility-flags
 and camera-mask intersection. Low 28 bits plus the existing u32::MAX default are
 supported; other reserved-bit values are refused. All world visuals and the
-128-visual limit are validated before filtering. The generic snapshot path keeps
+4,096-visual limit are validated before filtering. The generic snapshot path keeps
 its strict default-visibility and box-only contract. Empty selected images are
 real existing-background RGB [43, 44, 47]/+INF depth acquisitions under demand,
 not no-demand shortcuts. The background is pinned Bevy default Source, with actual
@@ -78,7 +78,8 @@ frame into RGB and constructs monocular CameraInfo from caller-supplied finite
 intrinsics. The caller supplies the acquisition time, frame ID and image sequence.
 The functions do not schedule sampling, advertise topics, start a worker or
 perform GPU work. They reject invalid frame lengths, timestamps and intrinsics
-before allocating message data. Image output has 192-byte rows and strips alpha;
+before allocating message data. The `_at_size` functions take any
+[supported size](CAMERA_CALIBRATION.md#image-sizes). Image output strips alpha;
 CameraInfo uses zero plumb-bob distortion, shared fx/fy/cx/cy with zero projection
 translation, and identity rectification.
 

@@ -47,6 +47,7 @@ pub enum Warning {
 /// URI maps precede cwd; other roots follow it. Include lookup does not implicitly
 /// search the including file's directory. URI suffixes retain native literal `%`.
 /// Canonical file URLs are source identities, not a URL-decoding lookup policy.
+#[derive(Debug)]
 pub struct LocalResources {
     cwd: PathBuf,
     roots: Vec<PathBuf>,
@@ -123,14 +124,15 @@ impl LocalResources {
         Ok(Resource { canonical_uri, xml })
     }
 
-    pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
+    /// The local file or directory that a URI such as `model://robot/meshes/arm.stl` names.
+    pub fn find(&self, uri: &str) -> Option<PathBuf> {
         // Native lookup treats every failed stat as a nonmatching candidate.
         for (prefix, roots) in &self.uri_paths {
             if let Some(suffix) = uri.strip_prefix(prefix) {
                 for root in roots {
                     let path = append(&self.cwd.join(root), suffix);
                     if fs::metadata(&path).is_ok() {
-                        return self.read_path(&path);
+                        return Some(path);
                     }
                 }
             }
@@ -139,17 +141,54 @@ impl LocalResources {
         let direct = Path::new(suffix)
             .is_absolute()
             .then(|| PathBuf::from(suffix));
-        let candidates = std::iter::once(append(&self.cwd, suffix))
+        std::iter::once(append(&self.cwd, suffix))
             .chain(direct)
             .chain(
                 self.roots
                     .iter()
                     .map(|root| append(&self.cwd.join(root), suffix)),
-            );
-        for path in candidates {
-            if fs::metadata(&path).is_ok() {
-                return self.read_path(&path);
+            )
+            .find(|path| fs::metadata(path).is_ok())
+    }
+
+    /// Point each mesh of these models that has a `model://` or `package://` URI, or the URL
+    /// of a file in a cached Fuel model, to the local file. One that is not found stays as
+    /// it is.
+    pub fn locate_meshes(&self, models: &mut [sdformat::Model]) {
+        for model in models {
+            self.locate_meshes(&mut model.models);
+            for link in &mut model.links {
+                let collisions = link.collisions.iter_mut().map(|c| &mut c.geometry);
+                let visuals = link.visuals.iter_mut().filter_map(|v| v.geometry.as_mut());
+                for geometry in collisions.chain(visuals) {
+                    if let sdformat::Geometry::Mesh(mesh) = geometry
+                        && let Some(path) = self.mesh_file(&mesh.uri)
+                        && let Some(uri) = unresolved_source(&path)
+                    {
+                        // SDF of no file can name such a mesh, but no other file.
+                        mesh.source.uri.clone_from(&uri);
+                        mesh.uri = uri;
+                    }
+                }
             }
+        }
+    }
+
+    fn mesh_file(&self, uri: &str) -> Option<PathBuf> {
+        if is_resource(uri) {
+            return self.find(uri);
+        }
+        // Fuel gives a model it installs such URLs in place of its `model://` URIs.
+        let (model, file) = uri.split_once("/files/")?;
+        let client = self.fuel.as_ref()?;
+        let id = client.parse(model, ResourceKind::Model).ok()?;
+        let path = client.cached(ResourceKind::Model, &id)?.join(file);
+        path.is_file().then_some(path)
+    }
+
+    pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
+        if let Some(path) = self.find(uri) {
+            return self.read_path(&path);
         }
         if let Some(client) = &self.fuel {
             let scheme = uri.split_once("://").map_or("", |(scheme, _)| scheme);
@@ -224,6 +263,20 @@ fn canonical_source(path: &Path) -> Result<(PathBuf, String), AssetError> {
         .map_err(|_| AssetError::RelativeBase)?
         .into();
     Ok((canonical, uri))
+}
+
+/// Whether the resource paths are to have it: `model://`, or `package://` from ROS.
+fn is_resource(uri: &str) -> bool {
+    uri.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("model") || scheme.eq_ignore_ascii_case("package")
+    })
+}
+
+/// A file's URL that keeps a symlink in its place, for the checks on what it points to.
+fn unresolved_source(path: &Path) -> Option<String> {
+    let directory = fs::canonicalize(path.parent()?).ok()?;
+    let url = url::Url::from_file_path(directory.join(path.file_name()?));
+    Some(url.ok()?.into())
 }
 
 // Gazebo concatenates even absolute-looking suffixes; Path::join discards the root.

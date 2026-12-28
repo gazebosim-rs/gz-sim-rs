@@ -265,7 +265,7 @@ fn camera_worker_and_calibration_errors_fail_before_a_successful_run() {
     let directory = tempfile::tempdir().unwrap();
     let worker = directory.path().join("absent-worker");
     assert!(CAMERA.contains("<width>64</width>"));
-    let invalid = CAMERA.replacen("<width>64</width>", "<width>32</width>", 1);
+    let invalid = CAMERA.replacen("<width>64</width>", "<width>4097</width>", 1);
     let rejected = command(
         &invalid,
         Some(&worker),
@@ -284,7 +284,7 @@ fn camera_worker_and_calibration_errors_fail_before_a_successful_run() {
         rejected.stderr,
         b"default::rig::body::camera: unsupported non-IMU sensors\n"
     );
-    // Dimensions are checked by Scene admission. Keep the same admitted 64x64
+    // Dimensions are checked by Scene admission. Keep the same admitted
     // metadata for a separate render-calibration refusal: this near clip is
     // finite, normal and positive in f64, but narrows to zero in f32.
     assert!(CAMERA.contains("<near>0.1</near>"));
@@ -724,7 +724,7 @@ fn actual_image_interest_bounds_silent_worker_backpressure_and_propagates_spawn_
             assert!(
                 stderr
                     .lines()
-                    .any(|line| line.starts_with("renderer client: Io(")
+                    .any(|line| line.contains("camera: renderer client: Io(")
                         && line.contains("NotFound")),
                 "{stderr}"
             );
@@ -830,14 +830,21 @@ fn cli_two_camera_path_preserves_single_and_headless_refusal() {
             .replace("/m63/b/", "/m63/c/")
             + "</world>"),
     );
-    let refused = command(&third, Some(&worker), &args);
-    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
-    assert!(refused.stdout.is_empty());
-    assert!(!worker.exists());
     let depth = source.replacen("type=\"camera\"", "type=\"depth_camera\"", 1);
-    let refused = command(&depth, Some(&worker), &args);
+    for more in [&third, &depth] {
+        let output = command(more, Some(&worker), &args);
+        assert!(output.status.success(), "{output:?}");
+        assert!(!worker.exists());
+    }
+    let shared = source.replace("/m63/b/", "/m63/a/");
+    assert_ne!(shared, source);
+    let refused = command(&shared, Some(&worker), &args);
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(refused.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("/m63/a/"),
+        "{refused:?}"
+    );
     assert!(!worker.exists());
 }
 
@@ -1011,9 +1018,9 @@ fn cli_primitive_depth_keeps_all_static_poses_and_worker_lazy_without_demand() {
 
 #[cfg(feature = "rgb-camera")]
 #[test]
-fn cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds() {
+fn cli_two_depth_cameras_keep_workers_lazy_and_refuse_unowned_or_too_many_cameras() {
     if isolation::child(
-        "cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds",
+        "cli_two_depth_cameras_keep_workers_lazy_and_refuse_unowned_or_too_many_cameras",
         45,
     ) {
         return;
@@ -1045,19 +1052,25 @@ fn cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds() 
     assert_ne!(mixed, source);
     let start = source.find("<model name=\"rig_b\">").unwrap();
     let end = start + source[start..].find("</model>").unwrap() + "</model>".len();
-    let third = source.replace(
-        "</world>",
-        &(source[start..end]
-            .replace("rig_b", "rig_c")
-            .replace("/m69/b/", "/m69/c/")
-            + "</world>"),
-    );
-    for refused in [&mixed, &third] {
-        let result = command(refused, Some(&worker), &args);
-        assert_eq!(result.status.code(), Some(1), "{result:?}");
-        assert!(result.stdout.is_empty());
+    let with_more = |count: usize| {
+        let more: String = (0..count)
+            .map(|index| {
+                source[start..end]
+                    .replace("rig_b", &format!("rig_more_{index}"))
+                    .replace("/m69/b/", &format!("/m69/more_{index}/"))
+            })
+            .collect();
+        source.replace("</world>", &(more + "</world>"))
+    };
+    for accepted in [&mixed, &with_more(1)] {
+        let result = command(accepted, Some(&worker), &args);
+        assert!(result.status.success(), "{result:?}");
         assert!(!worker.exists());
     }
+    let refused = command(&with_more(15), Some(&worker), &args);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(refused.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("at most 16 rendered cameras"));
     let metadata = source.replace(SENSORS, "");
     assert_ne!(metadata, source);
     for configured in [None, Some(worker.as_path())] {
@@ -1584,8 +1597,9 @@ fn mixed_camera_opt_in_preserves_default_refusal_and_lazy_workers() {
         Some(&worker),
         &["--server", "--run", "--iterations", "3"],
     );
-    assert_eq!(default.status.code(), Some(1), "{default:?}");
-    assert!(default.stdout.is_empty());
+    assert!(default.status.success(), "{default:?}");
+    assert_eq!(default.stdout, output.stdout);
+    assert!(!worker.exists());
     let missing = command(source, None, &args);
     assert_eq!(missing.status.code(), Some(2), "{missing:?}");
     assert!(String::from_utf8_lossy(&missing.stderr).contains("--camera-worker"));
@@ -1948,9 +1962,10 @@ fn synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_bef
         "<horizontal_fov>1.2</horizontal_fov>",
         1,
     );
-    let dimensions = source.replace(
+    let dimensions = source.replacen(
         "<width>64</width><height>64</height>",
         "<width>320</width><height>240</height>",
+        1,
     );
     let no_intent = source.replace(SENSORS, "");
     for bad in [

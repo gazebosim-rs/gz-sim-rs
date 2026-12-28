@@ -59,7 +59,7 @@ impl Fixture {
         ] {
             config.insert_json5(path, value).unwrap();
         }
-        let server = Server::with_zenoh_config(
+        let mut server = Server::with_zenoh_config(
             sim,
             "default",
             gz_sim_server::ServerOptions {
@@ -83,6 +83,8 @@ impl Fixture {
             enabled.then_some(&sdf),
         )
         .unwrap();
+        // As an application has it.
+        server.add_create_check(bridge.check("default"));
         Self {
             server,
             bridge,
@@ -407,6 +409,8 @@ fn real_socket_spawn_state_remove_mesh_alias_reset_and_reconnect_keep_current_id
         fixture
             .bridge
             .assets
+            .lock()
+            .unwrap()
             .as_ref()
             .unwrap()
             .uri(mesh_id + 3, &mesh_definition)
@@ -446,6 +450,8 @@ fn real_socket_spawn_state_remove_mesh_alias_reset_and_reconnect_keep_current_id
         fixture
             .bridge
             .assets
+            .lock()
+            .unwrap()
             .as_ref()
             .unwrap()
             .uri(reset_alias, &mesh_definition)
@@ -463,6 +469,8 @@ fn real_socket_spawn_state_remove_mesh_alias_reset_and_reconnect_keep_current_id
         fixture
             .bridge
             .assets
+            .lock()
+            .unwrap()
             .as_ref()
             .unwrap()
             .uri(reset_alias, &mesh_definition)
@@ -472,6 +480,8 @@ fn real_socket_spawn_state_remove_mesh_alias_reset_and_reconnect_keep_current_id
         fixture
             .bridge
             .assets
+            .lock()
+            .unwrap()
             .as_ref()
             .unwrap()
             .uri(original_mesh["id"].as_u64().unwrap(), &mesh_definition)
@@ -976,7 +986,8 @@ fn declared_mesh_alias_refusals_leave_captured_resource_native_state_and_ids_unt
             },
         )
         .unwrap();
-    let assets = fixture.bridge.assets.as_ref().unwrap();
+    let assets = fixture.bridge.assets.lock().unwrap();
+    let assets = assets.as_ref().unwrap();
     let uri = assets.uri(source, &mesh).unwrap();
     let native_before = native(fixture.server.simulation());
     let next = next_entity_id(fixture.server.simulation().world()).unwrap();
