@@ -869,11 +869,13 @@ fn cameras_show_models_that_are_created_moved_and_removed() {
     app.server_mut().remove_editable_model(model).unwrap();
 
     // What cameras cannot show is refused, and they go on.
+    std::fs::write(package.join("a.obj"), "f 1 2 3\n").unwrap();
     std::fs::write(package.join("broken.obj"), "f 1 2 3\n").unwrap();
     std::fs::write(package.join("unlit.obj"), obj.replace("a.mtl", "unlit.mtl")).unwrap();
     std::fs::write(package.join("unlit.mtl"), "newmtl a\nKe 1 1 1\n").unwrap();
     for (visual, why) in [
         (mesh("none.obj"), "no resource path has"),
+        (mesh("a.obj"), "a.obj: "),
         (mesh("broken.obj"), "broken.obj: "),
         (mesh("unlit.obj"), "glows"),
         ("<capsule/>".into(), "unsupported"),
@@ -901,6 +903,14 @@ fn cameras_show_models_that_are_created_moved_and_removed() {
 #[test]
 fn a_model_with_more_visuals_than_a_camera_shows_is_not_created() {
     let (_session, endpoint) = observer();
+    // Of two materials.
+    let root = tempfile::tempdir().unwrap();
+    let package = root.path().join("boxes");
+    std::fs::create_dir(&package).unwrap();
+    let obj = "mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl a\nf 1 3 2\nf 1 2 4\nusemtl b\nf 1 4 3\nf 2 3 4\n";
+    std::fs::write(package.join("a.obj"), obj).unwrap();
+    std::fs::write(package.join("a.mtl"), "newmtl a\nnewmtl b\n").unwrap();
+    let mesh = "<mesh><uri>package://boxes/a.obj</uri></mesh>";
     let mut source = world(&[("rgbd_camera", [64, 64])]);
     let visual = |index: usize| {
         format!(
@@ -911,12 +921,18 @@ fn a_model_with_more_visuals_than_a_camera_shows_is_not_created() {
     let more: String = (2..4096).map(visual).collect();
     source.insert_str(source.find("<visual").unwrap(), &more);
     let (mut app, _) = application(&source, &endpoint).unwrap();
-    let mut create = || {
-        let model = loose("loose", "<sphere><radius>0.1</radius></sphere>");
+    let resources =
+        gz_assets::LocalResources::new("/".into(), vec![root.path().to_owned()], 4096).unwrap();
+    app.server_mut().set_resources(resources);
+    let mut create = |visual: &str| {
+        let model = loose("loose", visual);
         let source = gz_sim_scene::ModelSource::Sdf(&model);
         app.server_mut().create_model(source, None, true, None)
     };
-    create().unwrap();
-    let error = create().unwrap_err().to_string();
+    let error = create(mesh).unwrap_err().to_string();
+    assert!(error.contains("further materials"), "{error}");
+    let sphere = "<sphere><radius>0.1</radius></sphere>";
+    create(sphere).unwrap();
+    let error = create(sphere).unwrap_err().to_string();
     assert!(error.contains("visuals"), "{error}");
 }

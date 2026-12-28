@@ -35,8 +35,10 @@ The create services add a model from `sdf` or `sdf_filename`, with `name`, `pose
 sensors or plugins; a collision that is not a mesh must be at the origin of the link.
 The engine must support its SDF as in a loaded world. The world must record no inputs,
 and a reset removes the model. With `--web-viewer` or cameras, a model is also refused
-if these cannot show the world with it, for which its meshes are read once more. A mesh
-may have a `model://` or `package://` URI on the resource paths. With `--record-scene`,
+if these cannot show the world with it, for which its meshes and their images are read once more, between two steps. Mesh files
+must stay as they are until the run ends, since cameras read them again when a new
+subscriber comes; one that is gone by then ends the run. A mesh may have a `model://` or
+`package://` URI on the resource paths. With `--record-scene`,
 its visuals enlarge every later frame, and the run ends when the recording reaches 64
 MiB. Names like `runtime_7` are those of models that a browser adds, and are refused. A
 refusal has the reason as `error` in the header of its reply. Whoever can reach the
