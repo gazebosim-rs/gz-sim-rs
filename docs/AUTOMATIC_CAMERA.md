@@ -55,6 +55,8 @@ textures of the file are not used. The web viewer refuses a mesh visual that has
 The renderer of each camera reads a file when it first sees it, and again when it starts
 again, as after a reset. A file that cannot be read ends the run with its name.
 
+A world with cameras may have 4,096 visuals.
+
 ## Lights and materials
 
 If the world has a `<light>`, color images are lit as Gazebo's with the Ogre 2 engine, and

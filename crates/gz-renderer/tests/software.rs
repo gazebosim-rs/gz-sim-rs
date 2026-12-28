@@ -100,7 +100,7 @@ fn software_box_snapshot_and_cancellation() {
         Err(RenderError::SnapshotBusy)
     ));
     let mut invalid = snapshot.clone();
-    invalid.visuals = vec![snapshot.visuals[0].clone(); 129];
+    invalid.visuals = vec![snapshot.visuals[0].clone(); gz_renderer::MAX_VISUALS + 1];
     assert!(matches!(
         renderer.set_snapshot(&invalid),
         Err(RenderError::InvalidIds)

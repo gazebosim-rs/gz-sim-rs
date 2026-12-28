@@ -57,7 +57,8 @@ pub use surface::{Light, LightKind, Lighting, MAX_LIGHTS, Reach, Surface};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
-const MAX_OBJECTS: usize = 128;
+/// The most visuals in a snapshot.
+pub const MAX_VISUALS: usize = 4096;
 // Concurrent wgpu Vulkan instance creation crashes with an installed NVIDIA ICD
 // even when that ICD has no usable device. Keep our own creation serialized.
 static VULKAN_INIT: Mutex<()> = Mutex::new(());
@@ -610,7 +611,7 @@ impl Renderer {
             visuals: snapshot
                 .visuals
                 .iter()
-                .take(MAX_OBJECTS + 1)
+                .take(MAX_VISUALS + 1)
                 .cloned()
                 .map(PrimitiveVisual::Box)
                 .collect(),
@@ -631,7 +632,7 @@ impl Renderer {
             Some(lighting) => Some((lighting, surface::prepare(lighting, snapshot.origin)?)),
             None => None,
         };
-        if snapshot.visuals.len() > MAX_OBJECTS {
+        if snapshot.visuals.len() > MAX_VISUALS {
             return Err(RenderError::InvalidIds);
         }
         let mut ids = BTreeSet::new();

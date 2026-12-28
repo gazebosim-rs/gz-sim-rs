@@ -399,6 +399,19 @@ fn depths(bytes: &[u8]) -> Vec<f32> {
 }
 
 #[test]
+fn a_camera_shows_the_last_of_many_visuals() {
+    let shape = "<box><size>0.4 0.6 0.8</size></box>";
+    let last = visual("0.1 0.5 0.2 0 0 0 1", shape);
+    // They are behind the camera.
+    let hidden = |index: usize| {
+        visual(&format!("{} 0 0 0 0 0 1", -10 - index as i64), shape)
+            .replace("shape", &format!("shape_{index}"))
+    };
+    let many: String = (0..1000).map(hidden).collect();
+    assert!(rgbd_view(&(many + &last)).unwrap() == rgbd_view(&last).unwrap());
+}
+
+#[test]
 fn the_lights_of_the_world_shade_its_images() {
     let view = |light: &str| {
         let scene =

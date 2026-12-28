@@ -390,6 +390,11 @@ impl Meshes {
     }
 }
 
+const _: () = {
+    assert!(gz_renderer::MAX_VISUALS == gz_render_protocol::MAX_VISUALS);
+    assert!(gz_renderer::MAX_LIGHTS == gz_render_protocol::MAX_LIGHTS);
+};
+
 fn to_renderer(lighting: gz_render_protocol::Lighting) -> gz_renderer::Lighting {
     use gz_render_protocol::LightKind as Wire;
     use gz_renderer::LightKind;
