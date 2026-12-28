@@ -793,6 +793,7 @@ fn shape_snapshot() -> Request {
         origin,
         visuals,
         camera,
+        lighting: None,
     }
 }
 #[test]
@@ -896,6 +897,7 @@ fn mixed_shape_wire_keeps_visual_count_and_all_finite_value_guards() {
             origin,
             visuals,
             camera,
+            ..
         } = &mut request
         else {
             unreachable!()
@@ -1262,6 +1264,7 @@ fn depth_shape_snapshot() -> Request {
         origin,
         visuals,
         camera,
+        ..
     } = ellipsoid_shape_snapshot()
     else {
         unreachable!()
@@ -1570,6 +1573,7 @@ fn every_snapshot_keeps_its_target_metadata_across_the_wire_and_controls_have_no
                     origin: [0.0; 3],
                     visuals: vec![],
                     camera: camera.clone(),
+                    lighting: None,
                 },
                 target,
             ),
@@ -1690,6 +1694,7 @@ fn rgbd_snapshot() -> Request {
         origin,
         visuals,
         camera,
+        ..
     } = shape_snapshot()
     else {
         unreachable!()
@@ -1700,6 +1705,7 @@ fn rgbd_snapshot() -> Request {
         origin,
         visuals,
         camera,
+        lighting: None,
     }
 }
 
@@ -1750,6 +1756,7 @@ fn rgbd_wire_rejects_skewed_offset_nonfinite_or_overfull_snapshots() {
             origin,
             visuals,
             camera,
+            ..
         } = &mut request
         {
             match case {

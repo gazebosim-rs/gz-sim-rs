@@ -226,6 +226,7 @@ fn both_planes_of_one_render_fill_images_of_any_size() {
                 })
                 .collect(),
             camera,
+            lighting: None,
         });
         assert_eq!(worker.next(), Reply::SnapshotAccepted { request_id: id });
         worker.send(Request::Capture { request_id: id });

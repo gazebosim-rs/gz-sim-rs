@@ -3,17 +3,20 @@
 //! On-demand bounded box snapshots and calibrated RGB/depth primitive snapshots.
 //!
 //! This is a derived snapshot, not an SDF material or sensor implementation.
-//! Supported materials supply an opaque diffuse RGB color; other shading and
-//! shadow behavior is outside this renderer slice.
+//! Supported materials are opaque and untextured. Without lights in the world,
+//! only their diffuse color shows.
 
 use glam::{DQuat, DVec3};
 use gz_render_frame::camera::{Calibration, CameraConfig};
 use gz_render_frame::{WorldPose as RenderWorldPose, to_render_pose};
-use gz_render_protocol::{Geometry, Request, ShapeVisual, Stamp, Visual};
+use gz_render_protocol::{
+    Geometry, Light, LightKind, Lighting, MAX_LIGHTS, Reach, Request, ShapeVisual, Stamp, Surface,
+    Visual,
+};
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     CameraSensor, EntityKind, VisualGeometry, VisualMaterial, VisualProperties, WorldLight,
-    WorldPose, supports_camera_sensor, supports_camera_visibility_bits,
+    WorldPose, WorldScene, supports_camera_sensor, supports_camera_visibility_bits,
 };
 
 const MAX_VISUALS: usize = 128;
@@ -131,19 +134,14 @@ pub fn extract_camera(
     // Only an actual calibrated RGB/depth camera admits curved primitives.
     // Missing cameras retain visual validation's original error ordering;
     // generic extract() below remains box-only.
-    let calibrated_shapes = entity_by_id(world, sensor_id)
+    let content = entity_by_id(world, sensor_id)
         .and_then(|entity| world.get::<CameraSensor>(entity))
-        .is_some_and(|sensor| {
-            matches!(
-                sensor.0.effective_type(),
-                Some(
-                    sdformat::SensorType::Camera
-                        | sdformat::SensorType::DepthCamera
-                        | sdformat::SensorType::RgbdCamera
-                )
-            )
+        .map_or(Content::Boxes, |sensor| match sensor.0.effective_type() {
+            Some(sdformat::SensorType::Camera | sdformat::SensorType::RgbdCamera) => Content::Color,
+            Some(sdformat::SensorType::DepthCamera) => Content::Depth,
+            _ => Content::Boxes,
         });
-    let visibility_mask = if calibrated_shapes {
+    let visibility_mask = if content != Content::Boxes {
         entity_by_id(world, sensor_id)
             .filter(|entity| world.get::<EntityKind>(*entity) == Some(&EntityKind::Sensor))
             .and_then(|entity| world.get::<CameraSensor>(entity))
@@ -152,8 +150,8 @@ pub fn extract_camera(
     } else {
         None
     };
-    let (stamp, visuals) =
-        extract_visuals(sim, request_id, origin, calibrated_shapes, visibility_mask)?;
+    let (stamp, visuals, lighting) =
+        extract_visuals(sim, request_id, origin, content, visibility_mask)?;
     let entity = entity_by_id(world, sensor_id).ok_or(SnapshotError::MissingCamera(sensor_id))?;
     let entity = world.entity(entity);
     if entity.get::<EntityKind>() != Some(&EntityKind::Sensor) {
@@ -204,6 +202,7 @@ pub fn extract_camera(
             origin,
             visuals,
             camera,
+            lighting,
         }
     } else if sensor.0.effective_type() == Some(sdformat::SensorType::DepthCamera) {
         if curved {
@@ -223,13 +222,14 @@ pub fn extract_camera(
                 camera,
             }
         }
-    } else if curved {
+    } else if curved || lighting.is_some() {
         Request::CalibratedShapeSnapshot {
             request_id,
             stamp,
             origin,
             visuals,
             camera,
+            lighting,
         }
     } else {
         Request::CalibratedSnapshot {
@@ -255,7 +255,7 @@ pub fn extract(
     request_id: u64,
     origin: [f64; 3],
 ) -> Result<Request, SnapshotError> {
-    let (stamp, visuals) = extract_visuals(sim, request_id, origin, false, None)?;
+    let (stamp, visuals, _) = extract_visuals(sim, request_id, origin, Content::Boxes, None)?;
     let request = Request::Snapshot {
         request_id,
         stamp,
@@ -284,13 +284,118 @@ fn box_visuals(visuals: Vec<ShapeVisual>) -> Vec<Visual> {
         .collect()
 }
 
+type Extracted = (Stamp, Vec<ShapeVisual>, Option<Box<Lighting>>);
+
+/// What an image shows of a scene.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Content {
+    /// Boxes in their plain color.
+    Boxes,
+    /// Every shape, whatever its light and the way it reflects it.
+    Depth,
+    /// Every shape in its plain color, or lit if the world has lights.
+    Color,
+}
+
+fn rgb([r, g, b, _]: [f32; 4]) -> [f32; 3] {
+    [r, g, b]
+}
+
+fn valid_colors(colors: &[[f32; 3]]) -> bool {
+    let mut values = colors.as_flattened().iter();
+    values.all(|value| value.is_finite() && *value >= 0.0)
+}
+
+/// The lights of the world, unless it has none or `content` does not show them.
+fn extract_lighting(sim: &Simulation, content: Content) -> Result<Option<Lighting>, SnapshotError> {
+    let world = sim.world();
+    let mut lights = Vec::new();
+    for entity in world.iter_entities() {
+        let kind = entity.get::<EntityKind>();
+        let light = entity.get::<WorldLight>();
+        if light.is_none() && kind != Some(&EntityKind::Light) {
+            if kind == Some(&EntityKind::LightVisual) && content == Content::Boxes {
+                return Err(SnapshotError::UnsupportedLighting);
+            }
+            continue;
+        }
+        match (content, light, entity.get::<WorldPose>()) {
+            (Content::Depth, ..) => {}
+            (Content::Color, Some(light), Some(pose)) => lights.push((entity.id(), light, pose)),
+            _ => return Err(SnapshotError::UnsupportedLighting),
+        }
+    }
+    if lights.is_empty() {
+        return Ok(None);
+    }
+    lights.sort_unstable_by_key(|(entity, ..)| *entity);
+    let lights = lights
+        .into_iter()
+        .filter(|(_, light, _)| light.0.light_on)
+        .map(|(_, light, pose)| {
+            scene_light(&light.0, pose).ok_or(SnapshotError::UnsupportedLighting)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let scene = world.get_resource::<WorldScene>();
+    let scene = scene.map(|scene| scene.0.clone()).unwrap_or_default();
+    let lighting = Lighting {
+        ambient: rgb(scene.ambient),
+        background: rgb(scene.background),
+        lights,
+        surfaces: Vec::new(),
+    };
+    if lighting.lights.len() > MAX_LIGHTS || !valid_colors(&[lighting.ambient, lighting.background])
+    {
+        return Err(SnapshotError::UnsupportedLighting);
+    }
+    Ok(Some(lighting))
+}
+
+fn scene_light(light: &sdformat::Light, pose: &WorldPose) -> Option<Light> {
+    let intensity = light.intensity as f32;
+    let color = |color| rgb(color).map(|value| value * intensity);
+    let direction = || {
+        let direction = DVec3::from(light.direction).try_normalize()?;
+        Some((DQuat::from_array(pose.rotation) * direction).to_array())
+    };
+    let position = pose.translation;
+    let reach = Reach {
+        range: light.attenuation_range,
+        linear: light.linear_attenuation_factor,
+        quadratic: light.quadratic_attenuation_factor,
+    };
+    let casts_shadows = light.cast_shadows;
+    let kind = match light.light_type {
+        sdformat::LightType::Directional => LightKind::Directional {
+            direction: direction()?,
+            casts_shadows,
+        },
+        _ if casts_shadows => return None,
+        sdformat::LightType::Point => LightKind::Point { position, reach },
+        sdformat::LightType::Spot => LightKind::Spot {
+            position,
+            reach,
+            direction: direction()?,
+            inner_angle: light.spot_inner_angle,
+            outer_angle: light.spot_outer_angle,
+            falloff: light.spot_falloff,
+        },
+    };
+    let light = Light {
+        kind,
+        diffuse: color(light.diffuse),
+        specular: color(light.specular),
+    };
+    valid_colors(&[light.diffuse, light.specular]).then_some(light)
+}
+
 fn extract_visuals(
     sim: &Simulation,
     request_id: u64,
     origin: [f64; 3],
-    calibrated_shapes: bool,
+    content: Content,
     visibility_mask: Option<u32>,
-) -> Result<(Stamp, Vec<ShapeVisual>), SnapshotError> {
+) -> Result<Extracted, SnapshotError> {
     if sim.is_faulted() {
         return Err(SnapshotError::Faulted);
     }
@@ -298,16 +403,9 @@ fn extract_visuals(
         return Err(SnapshotError::InvalidRequest);
     }
     let world = sim.world();
+    let lighting = extract_lighting(sim, content)?;
     let mut visuals = Vec::new();
     for entity in world.iter_entities() {
-        if entity.contains::<WorldLight>()
-            || matches!(
-                entity.get::<EntityKind>(),
-                Some(EntityKind::Light | EntityKind::LightVisual)
-            )
-        {
-            return Err(SnapshotError::UnsupportedLighting);
-        }
         if entity.get::<EntityKind>() != Some(&EntityKind::Visual) {
             continue;
         }
@@ -331,7 +429,7 @@ fn extract_visuals(
         let mut rotation = DQuat::from_array(pose.rotation);
         let (geometry, dimensions) = match geometry.0.as_ref() {
             sdformat::Geometry::Box { size } => (Geometry::Box { size: *size }, *size),
-            sdformat::Geometry::Cylinder { radius, length } if calibrated_shapes => {
+            sdformat::Geometry::Cylinder { radius, length } if content != Content::Boxes => {
                 let diameter = 2.0 * radius;
                 if [*radius, *length, diameter].iter().any(|value| {
                     !value.is_finite() || !(*value as f32).is_finite() || *value as f32 <= 0.0
@@ -346,7 +444,7 @@ fn extract_visuals(
                     [diameter, *length, diameter],
                 )
             }
-            sdformat::Geometry::Sphere { radius } if calibrated_shapes => {
+            sdformat::Geometry::Sphere { radius } if content != Content::Boxes => {
                 let diameter = 2.0 * radius;
                 if [*radius, diameter].iter().any(|value| {
                     !value.is_finite() || !(*value as f32).is_finite() || *value as f32 <= 0.0
@@ -355,7 +453,7 @@ fn extract_visuals(
                 }
                 (Geometry::Sphere { radius: *radius }, [diameter; 3])
             }
-            sdformat::Geometry::Ellipsoid { radii } if calibrated_shapes => {
+            sdformat::Geometry::Ellipsoid { radii } if content != Content::Boxes => {
                 let dimensions = radii.map(|radius| 2.0 * radius);
                 if radii.iter().chain(&dimensions).any(|value| {
                     !value.is_finite() || !(*value as f32).is_finite() || *value as f32 <= 0.0
@@ -364,14 +462,14 @@ fn extract_visuals(
                 }
                 (Geometry::Ellipsoid { radii: *radii }, dimensions)
             }
-            sdformat::Geometry::Plane { normal, size } if calibrated_shapes => {
+            sdformat::Geometry::Plane { normal, size } if content != Content::Boxes => {
                 let normal = DVec3::from(*normal)
                     .try_normalize()
                     .ok_or(SnapshotError::InvalidVisual(id))?;
                 rotation *= DQuat::from_rotation_arc(DVec3::Z, normal);
                 (Geometry::Plane { size: *size }, [size[0], size[1], 1.0])
             }
-            sdformat::Geometry::Mesh(mesh) if calibrated_shapes => {
+            sdformat::Geometry::Mesh(mesh) if content != Content::Boxes => {
                 let path = gz_assets::mesh::local_path(mesh)
                     .map_err(|error| {
                         SnapshotError::UnsupportedMesh(id, format!("{}: {error}", mesh.uri))
@@ -389,20 +487,34 @@ fn extract_visuals(
             Some(_) => !supports_camera_visibility_bits(properties.0.visibility_flags),
             None => properties.0.visibility_flags != u32::MAX,
         };
-        if properties.0.transparency != 0.0
-            || !properties.0.cast_shadows
-            || unsupported_visibility
-            || material.ambient != black
-            || material.specular != black
-            || material.emissive != black
-            || material.shininess != 0.0
-            || material.render_order != 0.0
+        let unsupported_shading = material.render_order != 0.0
             || !material.lighting
             || material.double_sided
             || material.shader != sdformat::ShaderType::Pixel
             || !material.normal_map.is_empty()
             || material.script.is_some()
-            || material.pbr.is_some()
+            || material.pbr.is_some();
+        let unsupported_color = match content {
+            Content::Depth => false,
+            // As in Gazebo, the ambient color and the shininess change nothing.
+            Content::Color => {
+                let colors = [material.specular, material.emissive];
+                unsupported_shading
+                    || lighting.is_none() && material.emissive != black
+                    || !valid_colors(&colors.map(rgb))
+            }
+            Content::Boxes => {
+                unsupported_shading
+                    || !properties.0.cast_shadows
+                    || material.ambient != black
+                    || material.specular != black
+                    || material.emissive != black
+                    || material.shininess != 0.0
+            }
+        };
+        if properties.0.transparency != 0.0
+            || unsupported_visibility
+            || unsupported_color
             || material.diffuse[3] != 1.0
             || material.diffuse[..3]
                 .iter()
@@ -433,23 +545,33 @@ fn extract_visuals(
                 translation: pose.translation,
                 rotation: rotation.to_array(),
                 geometry,
-                color: [
-                    material.diffuse[0],
-                    material.diffuse[1],
-                    material.diffuse[2],
-                ],
+                color: rgb(material.diffuse),
             },
             properties.0.visibility_flags,
+            Surface {
+                id,
+                specular: rgb(material.specular),
+                emissive: rgb(material.emissive),
+                casts_shadows: properties.0.cast_shadows,
+            },
         ));
     }
     // The complete world has passed validation and the global bound before
     // camera-specific selection; hidden data cannot bypass either admission.
-    let mut visuals: Vec<_> = visuals
-        .into_iter()
-        .filter(|(_, flags)| visibility_mask.is_none_or(|mask| *flags & mask != 0))
-        .map(|(visual, _)| visual)
-        .collect();
-    visuals.sort_unstable_by_key(|visual| visual.id);
+    visuals.retain(|(_, flags, _)| visibility_mask.is_none_or(|mask| *flags & mask != 0));
+    visuals.sort_unstable_by_key(|(visual, ..)| visual.id);
+    let lighting = lighting.map(|mut lighting| {
+        let surfaces = visuals.iter().map(|(.., surface)| surface.clone());
+        lighting.surfaces = surfaces
+            .filter(|surface| {
+                surface.specular != [0.0; 3]
+                    || surface.emissive != [0.0; 3]
+                    || !surface.casts_shadows
+            })
+            .collect();
+        Box::new(lighting)
+    });
+    let visuals = visuals.into_iter().map(|(visual, ..)| visual).collect();
     let elapsed = sim.elapsed();
     Ok((
         Stamp {
@@ -458,5 +580,6 @@ fn extract_visuals(
             nanoseconds: elapsed.subsec_nanos(),
         },
         visuals,
+        lighting,
     ))
 }

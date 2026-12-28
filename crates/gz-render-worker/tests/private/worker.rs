@@ -571,6 +571,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
                 origin,
                 visuals: visuals.clone(),
                 camera: camera.clone(),
+                lighting: None,
             }
         };
         let WorkerRequest::Snapshot {
@@ -579,6 +580,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
             origin: got_origin,
             visuals: WorkerVisuals::Shapes(got),
             camera: Some(got_camera),
+            lighting: None,
             kind: got_kind,
         } = wire.into()
         else {
@@ -611,6 +613,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
         origin: got_origin,
         visuals: WorkerVisuals::Boxes(got),
         camera: Some(got_camera),
+        lighting: None,
         kind: CaptureKind::Depth,
     } = wire.into()
     else {
@@ -657,6 +660,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
         origin: [4., 3., 2.],
         visuals: visuals.clone(),
         camera: camera.clone(),
+        lighting: None,
     };
     let WorkerRequest::Snapshot {
         request_id,
@@ -664,6 +668,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
         origin,
         visuals: WorkerVisuals::Shapes(actual),
         camera: Some(actual_camera),
+        lighting: None,
         kind,
     } = request.into()
     else {

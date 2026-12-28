@@ -294,6 +294,7 @@ fn loaded_rgb_cylinder_geometry_preserves_boxes_material_and_origin_contract() {
         origin,
         camera,
         visuals,
+        ..
     } = extract_camera(&sim, id, 9, [0.0; 3]).unwrap()
     else {
         panic!("required RGB shape snapshot");

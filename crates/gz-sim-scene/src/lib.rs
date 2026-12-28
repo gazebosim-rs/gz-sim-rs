@@ -266,6 +266,10 @@ pub struct CollisionDensity(pub f64);
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WorldLight(pub Box<sdformat::Light>);
 
+/// The `<scene>` of the loaded world, or its defaults.
+#[derive(Resource, Debug, Clone)]
+pub struct WorldScene(pub sdformat::Scene);
+
 /// Parsed visual geometry, shared with the reset blueprint; not a collision shape.
 /// Editing this metadata does not reconfigure physics or load rendering assets.
 #[derive(Component, Debug, Clone)]
@@ -1063,6 +1067,8 @@ fn load_world_with_automatic_owner(
         ));
     }
     sim.world_mut().insert_resource(Gravity(world.gravity));
+    sim.world_mut()
+        .insert_resource(WorldScene(world.scene.clone()));
     #[cfg(feature = "gpu-batch")]
     if let Some(plan) = gpu_plan {
         gpu_scene::install_loaded(&mut sim, plan, &context.links, gpu_worker)?;

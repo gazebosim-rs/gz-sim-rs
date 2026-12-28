@@ -769,6 +769,7 @@ fn synchronized_curved_scene_preserves_authored_geometry_origin_and_calibrated_c
         origin: actual_origin,
         visuals,
         camera,
+        ..
     } = request
     else {
         panic!("curved paired snapshot required")

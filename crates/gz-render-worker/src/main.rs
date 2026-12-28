@@ -38,6 +38,7 @@ enum WorkerRequest {
         origin: [f64; 3],
         visuals: WorkerVisuals,
         camera: Option<Box<Camera>>,
+        lighting: Option<Box<gz_render_protocol::Lighting>>,
         kind: CaptureKind,
     },
     Capture {
@@ -62,6 +63,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: None,
+                lighting: None,
                 kind: CaptureKind::Rgba,
             },
             Request::CalibratedSnapshot {
@@ -76,6 +78,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: Some(camera),
+                lighting: None,
                 kind: CaptureKind::Rgba,
             },
             Request::CalibratedDepthSnapshot {
@@ -90,6 +93,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: Some(camera),
+                lighting: None,
                 kind: CaptureKind::Depth,
             },
             Request::CalibratedShapeSnapshot {
@@ -98,12 +102,14 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals,
                 camera,
+                lighting,
             } => Self::Snapshot {
                 request_id,
                 stamp,
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
+                lighting,
                 kind: CaptureKind::Rgba,
             },
             Request::CalibratedDepthShapeSnapshot {
@@ -118,6 +124,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
+                lighting: None,
                 kind: CaptureKind::Depth,
             },
             Request::CalibratedRgbdShapeSnapshot {
@@ -126,12 +133,14 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals,
                 camera,
+                lighting,
             } => Self::Snapshot {
                 request_id,
                 stamp,
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
+                lighting,
                 kind: CaptureKind::Rgbd,
             },
             Request::Capture { request_id } => Self::Capture { request_id },
@@ -381,6 +390,69 @@ impl Meshes {
     }
 }
 
+fn to_renderer(lighting: gz_render_protocol::Lighting) -> gz_renderer::Lighting {
+    use gz_render_protocol::LightKind as Wire;
+    use gz_renderer::LightKind;
+    let to_reach = |reach: gz_render_protocol::Reach| gz_renderer::Reach {
+        range: reach.range,
+        linear: reach.linear,
+        quadratic: reach.quadratic,
+    };
+    let to_kind = |kind| match kind {
+        Wire::Directional {
+            direction,
+            casts_shadows,
+        } => LightKind::Directional {
+            direction: direction.into(),
+            casts_shadows,
+        },
+        Wire::Point { position, reach } => LightKind::Point {
+            position: position.into(),
+            reach: to_reach(reach),
+        },
+        Wire::Spot {
+            position,
+            reach,
+            direction,
+            inner_angle,
+            outer_angle,
+            falloff,
+        } => LightKind::Spot {
+            position: position.into(),
+            reach: to_reach(reach),
+            direction: direction.into(),
+            inner_angle,
+            outer_angle,
+            falloff,
+        },
+    };
+    gz_renderer::Lighting {
+        ambient: lighting.ambient,
+        background: lighting.background,
+        lights: lighting
+            .lights
+            .into_iter()
+            .map(|light| gz_renderer::Light {
+                kind: to_kind(light.kind),
+                diffuse: light.diffuse,
+                specular: light.specular,
+            })
+            .collect(),
+        surfaces: lighting
+            .surfaces
+            .into_iter()
+            .map(|surface| {
+                let extra = gz_renderer::Surface {
+                    specular: surface.specular,
+                    emissive: surface.emissive,
+                    casts_shadows: surface.casts_shadows,
+                };
+                (surface.id, extra)
+            })
+            .collect(),
+    }
+}
+
 fn snapshot_reply(
     request_id: u64,
     stamp: Stamp,
@@ -550,6 +622,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         origin,
                         visuals,
                         camera,
+                        lighting,
                         kind,
                     } => {
                         if request_id <= last_snapshot_id {
@@ -667,6 +740,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             }
                                         })
                                         .collect(),
+                                    lighting: lighting.map(|lighting| to_renderer(*lighting)),
                                 }),
                             ),
                         };
