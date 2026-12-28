@@ -51,6 +51,36 @@ struct Binding {
 // link, and its collisions and visuals, at least one of each. Sensors, nested models and joint endpoints
 // are excluded even when an actuator is currently inactive. No callbacks are run.
 fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
+    let target = one_link(world, id)?;
+    let local = world.get::<LocalPose>(target.link).expect("one link").0;
+    let visuals = target
+        .attached
+        .iter()
+        .filter(|(entity, _)| world.get::<EntityKind>(*entity) == Some(&EntityKind::Visual))
+        .filter_map(|(entity, _)| world.get::<VisualGeometry>(*entity));
+    let mut visual = false;
+    for geometry in visuals {
+        visual = true;
+        let editable = match geometry.0.as_ref() {
+            Geometry::Box { .. } | Geometry::Sphere { .. } | Geometry::Mesh(_) => true,
+            Geometry::Cylinder { .. } | Geometry::Capsule { .. } => world
+                .get_resource::<PhysicsBackend>()
+                .and_then(|b| b.downcast_ref::<MultiFidelityBackend>())
+                .is_some(),
+            _ => false,
+        };
+        if !editable {
+            return Err(WorldEditError::UnsupportedModel);
+        }
+    }
+    if !visual || !identity(local) {
+        return Err(WorldEditError::UnsupportedModel);
+    }
+    Ok(target)
+}
+
+/// As [`binding`], of a link that may be off the model's origin, with any visuals or none.
+fn one_link(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     let unsupported = || WorldEditError::UnsupportedModel;
     let model = entity_by_id(world, id).ok_or_else(unsupported)?;
     let parent = world
@@ -69,45 +99,23 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     let link = children[0];
     let local = world.get::<LocalPose>(link).ok_or_else(unsupported)?.0;
     if world.get::<EntityKind>(link) != Some(&EntityKind::Link)
-        || !identity(Transform {
-            translation: local.translation,
-            rotation: local.rotation,
-        })
         || world.get::<ChildOf>(link).map(ChildOf::parent) != Some(model)
     {
         return Err(unsupported());
     }
     if let Some(anchor) = world.get::<ModelAnchor>(model)
         && (entity_by_id(world, anchor.link) != Some(link)
-            || anchor.link_to_model.translation != [0.0; 3]
-            || anchor.link_to_model.rotation != [0.0, 0.0, 0.0, 1.0])
+            || !identity(local.compose(anchor.link_to_model)))
     {
         return Err(unsupported());
     }
     let descendants = world.get::<Children>(link).ok_or_else(unsupported)?;
     let mut collision = false;
-    let mut visual = false;
     let mut attached = Vec::with_capacity(descendants.len());
     for entity in descendants.iter() {
         match world.get::<EntityKind>(entity) {
             Some(EntityKind::Collision) => collision = true,
-            Some(EntityKind::Visual) => {
-                visual = true;
-                let geometry = world
-                    .get::<VisualGeometry>(entity)
-                    .ok_or_else(unsupported)?;
-                let editable = match geometry.0.as_ref() {
-                    Geometry::Box { .. } | Geometry::Sphere { .. } | Geometry::Mesh(_) => true,
-                    Geometry::Cylinder { .. } | Geometry::Capsule { .. } => world
-                        .get_resource::<PhysicsBackend>()
-                        .and_then(|b| b.downcast_ref::<MultiFidelityBackend>())
-                        .is_some(),
-                    _ => false,
-                };
-                if !editable {
-                    return Err(unsupported());
-                }
-            }
+            Some(EntityKind::Visual) if world.entity(entity).contains::<VisualGeometry>() => {}
             _ => return Err(unsupported()),
         }
         if world.get::<ChildOf>(entity).map(ChildOf::parent) != Some(link)
@@ -134,7 +142,7 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
                 .0,
         ));
     }
-    if !collision || !visual {
+    if !collision {
         return Err(unsupported());
     }
     if world.get::<LocalPose>(model).is_none()
@@ -219,6 +227,16 @@ pub(super) fn admitted_entities(world: &World, id: u64) -> Result<[Entity; 4], W
         target.attached[0].0,
         target.attached[1].0,
     ])
+}
+
+/// The model with public id `id`, its link, and what is on that.
+pub(super) fn one_link_entities(world: &World, id: u64) -> Result<Vec<Entity>, WorldEditError> {
+    let target = one_link(world, id)?;
+    let attached = target.attached.into_iter().map(|(entity, _)| entity);
+    Ok([target.model, target.link]
+        .into_iter()
+        .chain(attached)
+        .collect())
 }
 
 /// Project the admitted model's visual for bounded presentation preflight.

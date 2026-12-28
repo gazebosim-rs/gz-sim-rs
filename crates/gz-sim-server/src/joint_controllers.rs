@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Sixteen bounded Double inputs on at most eight admitted loaded controller chains.
 use super::*;
+use crate::Input;
 use crate::joint_controller_io::{Endpoint, Lease, Setup};
 use bevy_ecs::prelude::ChildOf;
 use gz_sim_scene::{
@@ -744,7 +745,14 @@ impl Controllers {
                     continue;
                 };
                 match gz_sim_scene::set_joint_controller_command(sim, stream.identity, value) {
-                    Ok(()) => counters.joint_controller_commands_applied += 1,
+                    Ok(()) => {
+                        counters.joint_controller_commands_applied += 1;
+                        let input = Input::JointController {
+                            controller: stream.identity,
+                            command: value,
+                        };
+                        crate::inputs::record(sim, input);
+                    }
                     Err(JointControllerCommandError::InvalidCommand) => {
                         counters.joint_controller_messages_rejected += 1
                     }

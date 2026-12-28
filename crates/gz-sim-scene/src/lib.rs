@@ -53,7 +53,8 @@ mod scheduled_link_force;
 pub use apply_link_wrench::{
     APPLY_LINK_WRENCH_CAPACITY, ApplyLinkWrenchConfiguration, ApplyLinkWrenchError,
     ApplyLinkWrenchMode, apply_link_wrench_active, clear_apply_link_wrench,
-    discard_apply_link_wrenches, queue_apply_link_wrench,
+    discard_apply_link_wrenches, drop_persistent_link_wrenches, pending_link_wrench_clears,
+    queue_apply_link_wrench,
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,
@@ -127,7 +128,9 @@ mod payload_carry;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
 pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
+mod world_create;
 mod world_spawn;
+pub use world_create::{CreateError, ModelSource, create_model};
 pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_template};
 mod imu_lifecycle;
 mod imu_reference;
@@ -209,7 +212,8 @@ fn centered(translation: [f64; 3]) -> bool {
     translation.into_iter().all(|v| v.abs() <= POSE_TOLERANCE)
 }
 
-fn identity(pose: Transform) -> bool {
+fn identity(pose: impl Into<WorldPose>) -> bool {
+    let pose = pose.into();
     centered(pose.translation)
         && centered([pose.rotation[0], pose.rotation[1], pose.rotation[2]])
         && (pose.rotation[3].abs() - 1.0).abs() <= POSE_TOLERANCE
@@ -246,6 +250,14 @@ impl WorldPhysics {
     pub fn selected(&self) -> Option<&sdformat::Physics> {
         self.profiles.first()
     }
+}
+
+/// The real-time factor a loaded world's physics profile declares, or 1 without one.
+pub fn declared_real_time_factor(sim: &Simulation) -> f64 {
+    sim.world()
+        .get_resource::<WorldPhysics>()
+        .and_then(WorldPhysics::selected)
+        .map_or(1.0, |physics| physics.real_time_factor)
 }
 
 /// Owned visual/lidar metadata. Rendering and lidar effects are separate systems.
@@ -815,6 +827,20 @@ fn load_world_with_automatic_owner(
         world_name,
         "per-point Coulomb friction requires local Rapier or local multi-fidelity",
     )?;
+    let sdf = sdformat::load_str(xml, source, resolver)?;
+    let (sim, _) = load_parsed_world(sdf, world_name, options, runtime, clock, named_imu_streams)?;
+    Ok(sim)
+}
+
+/// Returns the document too. The options must be ones that the callers admit.
+fn load_parsed_world(
+    mut sdf: Sdf,
+    world_name: &str,
+    options: WorldLoadOptions<'_>,
+    runtime: WorldRuntimeOptions<'_>,
+    clock: Option<(UpdateInfo, bool)>,
+    named_imu_streams: bool,
+) -> Result<(Simulation, Sdf), LoadError> {
     let gpu_adapter = runtime.gpu_adapter;
     let WorldLoadOptions {
         step: step_override,
@@ -838,7 +864,6 @@ fn load_world_with_automatic_owner(
         world_name,
         "gpu-batch engine requires the gpu-batch Cargo feature",
     )?;
-    let mut sdf = sdformat::load_str(xml, source, resolver)?;
     sdf.validate_non_frame_poses()?;
     let world_index = sdf
         .worlds
@@ -1200,7 +1225,7 @@ fn load_world_with_automatic_owner(
     joint_posture::install(&mut sim, joint_postures, &sdf, &sdf.worlds[world_index])?;
     scheduled_link_force::install(&mut sim, force_schedule)?;
     apply_link_wrench::install(&mut sim);
-    Ok(sim)
+    Ok((sim, sdf))
 }
 
 fn retain_camera_sensors(
@@ -1321,6 +1346,16 @@ fn spawn_surface_link(
     } else {
         backend.spawn_link(spec, rotation, Some(inertia))
     }
+}
+
+/// As `<allow_auto_disable>false` asks.
+fn keep_body_awake(backend: &mut PhysicsBackend, body: BodyId) -> Result<(), PhysicsError> {
+    if let Some(native) = backend.downcast_mut::<MultiFidelityBackend>() {
+        native.keep_body_awake(body)?;
+    } else if let Some(native) = backend.downcast_mut::<RapierBackend>() {
+        native.keep_body_awake(body)?;
+    }
+    Ok(())
 }
 
 fn build_model(
@@ -1870,11 +1905,7 @@ fn build_model(
                         && model.joints.is_empty()
                         && backend.is_dynamic(id) == Some(true)
                     {
-                        if let Some(native) = backend.downcast_mut::<MultiFidelityBackend>() {
-                            native.keep_body_awake(id)?;
-                        } else if let Some(native) = backend.downcast_mut::<RapierBackend>() {
-                            native.keep_body_awake(id)?;
-                        }
+                        keep_body_awake(backend, id)?;
                     }
                     if !model.joints.is_empty() || (top_level && model.links.len() > 1) {
                         let group = sim

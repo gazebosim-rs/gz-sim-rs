@@ -21,6 +21,22 @@ Added:
   topics are not served yet.
 - `gz-render-worker` is also a library: an application that embeds the simulator can build
   the program of its cameras from `gz_render_worker::run`.
+- `/world/<name>/set_physics` sets the real-time factor a world runs at (part of
+  FW8). It refuses another step size or gravity, which cannot change in a run.
+  An embedder paces by `Server::real_time_factor`.
+- `/world/<name>/create` and `/world/<name>/create_multiple` add models from SDF to a
+  running world, as upstream's `UserCommands` (part of FW8). The reply says whether they
+  were created, and why not. See [HEADLESS.md](docs/HEADLESS.md) for which models can be.
+  An embedder calls `Server::create_model`.
+- `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
+  while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
+  whether they were put there; upstream's says only that the request was queued.
+  Models with joints or sensors are refused.
+- Input logs (part of FW16 and FW20): `gz-sim-rs WORLD --server --record-inputs FILE`
+  writes each input that changes a world with the step it took effect on, and
+  `--replay-inputs FILE` applies them on those steps again. An embedder uses
+  `Server::record_inputs`, `take_recorded_inputs` and `schedule_input`. See
+  [INPUT_LOG.md](docs/INPUT_LOG.md).
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
 - An RGBD camera may have a `<depth_camera><clip>`, and a camera Gaussian noise without

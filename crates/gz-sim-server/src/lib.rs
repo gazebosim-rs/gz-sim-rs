@@ -12,6 +12,7 @@ mod apply_link_wrench;
 mod apply_link_wrench_io;
 mod contact;
 mod contact_io;
+mod create;
 mod diff_drive;
 mod diff_drive_io;
 mod force_io;
@@ -21,6 +22,7 @@ mod forces;
 #[cfg(feature = "gpu-batch")]
 pub mod gpu_control;
 mod imu_io;
+mod inputs;
 mod joint_controller_io;
 mod joint_controllers;
 mod joint_state;
@@ -40,8 +42,11 @@ mod poses;
 mod rates;
 mod removals;
 mod reset;
+mod set_physics;
+mod set_pose;
 mod world_io;
 
+pub use inputs::{Input, InvalidInput, TimedInput};
 pub use options::{ServerOptions, SetupError, as_valid_topic};
 
 use bevy_ecs::entity::Entity;
@@ -156,6 +161,12 @@ pub enum Error {
     #[error(transparent)]
     WorldEdit(#[from] gz_sim_scene::WorldEditError),
     #[error(transparent)]
+    Create(#[from] gz_sim_scene::CreateError),
+    #[error("{0}")]
+    CreateRequest(&'static str),
+    #[error("the world cannot have the model: {0}")]
+    CreateCheck(String),
+    #[error(transparent)]
     WorldRemove(#[from] gz_sim_scene::RemoveError),
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
@@ -242,6 +253,14 @@ pub struct Counters {
     pub interest_failures: u64,
     pub pose_failures: u64,
     pub invalid_pose_frames: u64,
+    pub physics_set: u64,
+    pub physics_requests_rejected: u64,
+    pub scheduled_inputs_applied: u64,
+    pub scheduled_inputs_rejected: u64,
+    pub models_created: u64,
+    pub create_requests_rejected: u64,
+    pub poses_set: u64,
+    pub pose_requests_rejected: u64,
     pub removals_queued: u64,
     pub removals_rejected: u64,
     pub removals_completed: u64,
@@ -1420,6 +1439,14 @@ pub struct Server {
     pose_rate: poses::PublicationRate,
     interest_policy: InterestPolicy,
     removals: removals::Removals,
+    create_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    /// Finds what created models name.
+    resources: Box<dyn sdformat::ResourceResolver + Send>,
+    create_checks: Vec<create::Check>,
+    pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    real_time_factor: f64,
+    scheduled_inputs: inputs::Scheduled,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
@@ -1705,10 +1732,28 @@ impl Server {
             ),
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
-        let removals = removals::Removals::new(world_io.removal_inputs([
-            world_key(&format!("/world/{world_name}/remove"))?,
-            world_key(&format!("/world/{world_name}/remove/blocking"))?,
-        ])?);
+        let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
+        let [
+            remove,
+            remove_blocking,
+            create_requests,
+            pose_requests,
+            physics_requests,
+        ] = world_io.service_inputs([
+            vec![(service("remove")?, "gz.msgs.Entity")],
+            vec![(service("remove/blocking")?, "gz.msgs.Entity")],
+            vec![
+                (service("create")?, "gz.msgs.EntityFactory"),
+                (service("create_multiple")?, "gz.msgs.EntityFactory_V"),
+            ],
+            vec![
+                (service("set_pose")?, "gz.msgs.Pose"),
+                (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+            ],
+            vec![(service("set_physics")?, "gz.msgs.Physics")],
+        ])?;
+        let removals = removals::Removals::new([remove, remove_blocking]);
+        let real_time_factor = gz_sim_scene::declared_real_time_factor(&simulation);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()
@@ -1928,6 +1973,13 @@ impl Server {
             pose_rate: poses::PublicationRate::default(),
             interest_policy: InterestPolicy::default(),
             removals,
+            create_requests,
+            resources: Box::new(sdformat::NoResources),
+            create_checks: Vec::new(),
+            pose_requests,
+            physics_requests,
+            real_time_factor,
+            scheduled_inputs: inputs::Scheduled::default(),
             rates,
             forces,
             diff_drive,
@@ -2065,6 +2117,15 @@ impl Server {
         template: &gz_sim_scene::ModelTemplate,
         pose: gz_sim_scene::WorldPose,
     ) -> Result<u64, Error> {
+        self.admit_spawn()?;
+        Ok(gz_sim_scene::spawn_model_template(
+            &mut self.simulation,
+            template,
+            pose,
+        )?)
+    }
+
+    fn admit_spawn(&self) -> Result<(), Error> {
         self.admit_world_edit()?;
         if !gz_sim_scene::apply_link_wrench_active(&self.simulation)
             && self
@@ -2075,11 +2136,7 @@ impl Server {
         {
             return Err(Error::ApplyLinkWrenchReactivation);
         }
-        Ok(gz_sim_scene::spawn_model_template(
-            &mut self.simulation,
-            template,
-            pose,
-        )?)
+        Ok(())
     }
 
     /// Explicit world-state replacement, separate from controller actuation.
@@ -2318,8 +2375,12 @@ impl Server {
         if self.reset_failed {
             return Err(Error::ResetStreams);
         }
+        self.apply_scheduled_inputs();
         if self.pending_reset {
+            let (epoch, time) = (self.simulation.epoch(), self.simulation.elapsed());
             self.prepared_reset = Some(self.reset_scene()?);
+            let input = Input::Reset;
+            inputs::record_at(&mut self.simulation, TimedInput { epoch, time, input });
         }
         Ok(())
     }
@@ -2380,6 +2441,7 @@ impl Server {
         let info = if let Some(info) = self.prepared_reset.take() {
             info
         } else {
+            inputs::record_clears(&mut self.simulation);
             self.simulation.tick()?
         };
         let real = if resetting {
@@ -2554,6 +2616,9 @@ impl Server {
         }
         self.removals
             .poll(&self.world_io, self.command_budget, &mut self.counters)?;
+        self.poll_create()?;
+        self.poll_set_pose()?;
+        self.poll_set_physics()?;
         if let Some(forces) = &mut self.forces {
             forces.poll(
                 &mut self.simulation,
@@ -2570,6 +2635,8 @@ impl Server {
         }
         self.poll_diff_drive()?;
         self.poll_joint_controllers()?;
+        // Where those over the wire take effect.
+        self.apply_scheduled_inputs();
         Ok(info)
     }
 
