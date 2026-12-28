@@ -247,6 +247,8 @@ pub enum RenderError {
     InvalidMesh,
     #[error("a light, or the color of a lit surface, is invalid")]
     InvalidLight,
+    #[error("this GPU cannot render shadows: its driver has no depth clip control")]
+    NoShadows,
     #[error("a readback is already in flight")]
     Busy,
     #[error("the previous snapshot has not reached a renderer update")]
@@ -361,6 +363,7 @@ pub struct Renderer {
     loaded_meshes: Vec<Handle<Mesh>>,
     visuals: BTreeMap<u64, VisualEntity>,
     lit: surface::LitScene,
+    has_shadows: bool,
     light: Option<(u64, Entity)>,
     stamp: Option<(u64, Duration)>,
     pending: Option<Pending>,
@@ -390,10 +393,11 @@ impl Renderer {
         let adapter =
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
         let info = adapter.get_info();
+        // Without it, Bevy's shadow maps lose large shapes.
+        let shadows = adapter.features() & wgpu::Features::DEPTH_CLIP_CONTROL;
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                // Without it, Bevy's shadow maps lose large shapes.
-                required_features: wgpu::Features::DEPTH_CLIP_CONTROL,
+                required_features: shadows,
                 ..default()
             }))?;
         let max_buffer = device.limits().max_buffer_size;
@@ -489,6 +493,7 @@ impl Renderer {
             loaded_meshes: Vec::new(),
             visuals: BTreeMap::new(),
             lit: default(),
+            has_shadows: !shadows.is_empty(),
             light: None,
             stamp: None,
             pending: None,
@@ -635,6 +640,9 @@ impl Renderer {
             Some(lighting) => Some((lighting, surface::prepare(lighting, snapshot.origin)?)),
             None => None,
         };
+        if !self.has_shadows && lighting.as_ref().is_some_and(|(_, l)| l.casts_shadows()) {
+            return Err(RenderError::NoShadows);
+        }
         if snapshot.visuals.len() > MAX_OBJECTS {
             return Err(RenderError::InvalidIds);
         }

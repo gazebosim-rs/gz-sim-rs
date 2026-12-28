@@ -490,6 +490,45 @@ fn shadows_fall_as_in_gazebo() {
         "no shadow of the box"
     );
 
+    // One in its view, which it then sees.
+    let mut between = scene(Some(lit(vec![sun(1.0, true)])));
+    between.visuals.push(PrimitiveVisual::Box(BoxVisual {
+        id: 4,
+        pose: at(2.0, 0.0, 1.5),
+        size: DVec3::splat(0.5),
+        color: [0.0, 0.0, 1.0],
+    }));
+    let blue = |image: &[u8]| image.chunks(4).filter(|p| p[2] > p[0].max(p[1])).count();
+    for (visible, seen) in [(false, false), (true, true), (false, false)] {
+        between.lighting.as_mut().unwrap().surfaces = vec![Surface {
+            id: 4,
+            visible,
+            ..PLAIN
+        }];
+        assert_eq!(blue(&image(&mut renderer, &between)) > 1000, seen);
+        if !seen {
+            assert_eq!(blue(&image(&mut renderer, &between)), 0);
+        }
+    }
+
+    // Ten suns in one place are one that is ten times as bright.
+    let tenth = directional(0.08, SUN, true);
+    let one = Light {
+        specular: [0.0; 3],
+        ..directional(0.8, SUN, true)
+    };
+    let ten = vec![
+        Light {
+            specular: [0.0; 3],
+            ..tenth
+        };
+        10
+    ];
+    let one = image(&mut renderer, &scene(Some(lit(vec![one]))));
+    let ten = image(&mut renderer, &scene(Some(lit(ten))));
+    let far_off = one.iter().zip(&ten).filter(|(a, b)| a.abs_diff(**b) > 1);
+    assert_eq!(far_off.count(), 0);
+
     // Behind the ball far away: 200 m is in the last part of the shadow map.
     let mut far = scene(Some(lit(vec![directional(0.8, [0.0, 1.0, -1.0], true)])));
     far.visuals = vec![

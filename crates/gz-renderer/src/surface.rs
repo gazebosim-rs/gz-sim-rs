@@ -81,6 +81,12 @@ pub(super) struct Prepared {
     lights: [GpuLight; MAX_LIGHTS],
 }
 
+impl Prepared {
+    pub(super) fn casts_shadows(&self) -> bool {
+        self.lights.iter().any(|light| light.casts_shadows != 0)
+    }
+}
+
 pub(super) fn prepare(lighting: &Lighting, origin: DVec3) -> Result<Prepared, RenderError> {
     let color = |color: &[f32; 3]| color.iter().all(|c| c.is_finite() && *c >= 0.0);
     let own = [lighting.ambient, lighting.background];

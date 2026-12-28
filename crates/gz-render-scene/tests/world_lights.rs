@@ -209,6 +209,36 @@ fn a_camera_refuses_lights_it_cannot_show_by_name() {
             "its color or intensity is negative or not finite"
         )
     );
+    let reach = |range, quadratic| {
+        format!(
+            "<attenuation><range>{range}</range><linear>0</linear><constant>1</constant><quadratic>{quadratic}</quadratic></attenuation>"
+        )
+    };
+    for (range, quadratic) in [("1e39", "0"), ("5", "1e39")] {
+        assert_eq!(
+            refused(&light("point", &reach(range, quadratic))),
+            (
+                name("point"),
+                "its range, attenuation or falloff is negative or too large"
+            )
+        );
+    }
+    // Too short for the renderer to tell from none.
+    let dark = camera_lighting(&light("point", &reach("1e-50", "0")));
+    assert_eq!(dark.unwrap().unwrap().lights, []);
+}
+
+#[test]
+fn a_camera_refuses_a_scene_with_an_invalid_ambient_light() {
+    let (mut sim, id) = camera_scene(&light("point", ""));
+    sim.world_mut()
+        .resource_mut::<gz_sim_scene::WorldScene>()
+        .0
+        .ambient[0] = -1.0;
+    assert_eq!(
+        extract_camera(&sim, id, 1, [0.; 3]),
+        Err(SnapshotError::InvalidScene)
+    );
 }
 
 #[test]
