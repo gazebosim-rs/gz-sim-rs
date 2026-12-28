@@ -288,3 +288,52 @@ fn semantic_joint_frame_axis_and_rotated_world_variants_preserve_the_constraint(
     let expected = glam::DQuat::from_rotation_z(0.7) * glam::DVec3::from_array(a.translation);
     assert!((expected - glam::DVec3::from_array(b.translation)).length() < 1e-10);
 }
+
+#[test]
+fn sdf_joint_friction_holds_a_lift_and_an_arm_until_a_load_exceeds_it() {
+    let link = |name: &str, x: f64| {
+        format!(
+            "<link name='{name}'><pose>{x} 0 0 0 0 0</pose><inertial><mass>2</mass></inertial>\
+             <collision name='c'><geometry><box><size>0.1 0.1 0.1</size></box></geometry>\
+             </collision></link>"
+        )
+    };
+    let joint = |child: &str, kind: &str, at: f64, axis: &str, friction: f64| {
+        format!(
+            "<joint name='{child}_joint' type='{kind}'><pose>{at} 0 0 0 0 0</pose>\
+             <parent>post</parent><child>{child}</child><axis><xyz>{axis}</xyz><dynamics>\
+             <friction>{friction}</friction></dynamics></axis></joint>"
+        )
+    };
+    // Gravity pulls the plate with 20 N and the arm, 0.5 m from its hinge, with 10 N·m.
+    let falling = |friction: [f64; 2]| {
+        let xml = format!(
+            "<sdf version='1.12'><world name='default'><gravity>0 0 -10</gravity>\
+             <model name='robot'>{}<joint name='mount' type='fixed'><parent>world</parent>\
+             <child>post</child></joint>{}{}{}{}</model></world></sdf>",
+            link("post", 0.),
+            link("plate", 1.),
+            joint("plate", "prismatic", 0., "0 0 -1", friction[0]),
+            link("arm", -1.),
+            joint("arm", "revolute", -0.5, "0 1 0", friction[1]),
+        );
+        let mut sim = load(&xml, PhysicsEngine::MultiFidelity).unwrap();
+        sim.step_exact(100).unwrap();
+        ["plate", "arm"].map(|child| {
+            let joint = named(&sim, &format!("default::robot::{child}_joint"));
+            let sample = sim.world().get::<JointSample>(joint).unwrap();
+            sample.state.velocity.abs()
+        })
+    };
+    // The arm's inertia about its hinge is 1 + 2 · 0.5² kg·m².
+    for (friction, expected) in [
+        ([0., 0.], [1.0, 1. / 1.5]),
+        ([5., 4.], [0.75, 0.6 / 1.5]),
+        ([30., 15.], [0.0, 0.0]),
+    ] {
+        let actual = falling(friction);
+        for (actual, expected) in actual.into_iter().zip(expected) {
+            assert!((actual - expected).abs() < 3e-3, "{friction:?}: {actual}");
+        }
+    }
+}

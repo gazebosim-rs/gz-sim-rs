@@ -67,6 +67,14 @@ impl RobotSpring {
 }
 
 impl Construction {
+    /// A row that constrains nothing yet, on the joint's frames.
+    pub(super) fn free_row(self) -> GenericJointBuilder {
+        GenericJointBuilder::new(JointAxesMask::empty())
+            .local_frame1(self.frame1)
+            .local_frame2(self.frame2)
+            .contacts_enabled(false)
+    }
+
     pub(super) fn insert_spring(
         self,
         world: &mut PhysicsWorld,
@@ -75,10 +83,8 @@ impl Construction {
     ) -> Option<ImpulseJointHandle> {
         let spring = self.spring?;
         let axis = self.motor_axis();
-        let row = GenericJointBuilder::new(JointAxesMask::empty())
-            .local_frame1(self.frame1)
-            .local_frame2(self.frame2)
-            .contacts_enabled(false)
+        let row = self
+            .free_row()
             .motor_model(axis, MotorModel::ForceBased)
             .motor_position(axis, spring.reference, spring.stiffness, spring.damping);
         Some(world.insert_impulse_joint(parent, child, row))
@@ -86,6 +92,14 @@ impl Construction {
 }
 
 impl RapierBackend {
+    pub(super) fn joint_bodies(&self, joint: Construction) -> (RigidBodyHandle, RigidBodyHandle) {
+        let parent = joint.parent.map_or_else(
+            || self.joints.anchor.expect("world joint anchor"),
+            |parent| self.bodies[&parent].0,
+        );
+        (parent, self.bodies[&joint.child].0)
+    }
+
     /// Installs an independent passive constraint row. Active efforts and motors
     /// remain independently bounded and can be replaced without clearing it.
     pub fn add_robot_joint_with_spring(
@@ -102,14 +116,14 @@ impl RapierBackend {
         let id = self.add_robot_joint(parent, child, anchor, joint)?;
         let record = self.joints.records.get_mut(&id).expect("new robot joint");
         record.initial.spring = Some(spring);
-        let parent = parent.map_or_else(
-            || self.joints.anchor.expect("world joint anchor"),
-            |p| self.bodies[&p].0,
-        );
-        record.spring =
-            record
-                .initial
-                .insert_spring(&mut self.world, parent, self.bodies[&child].0);
+        let initial = record.initial;
+        let (parent, child) = self.joint_bodies(initial);
+        let row = initial.insert_spring(&mut self.world, parent, child);
+        self.joints
+            .records
+            .get_mut(&id)
+            .expect("new robot joint")
+            .spring = row;
         Ok(id)
     }
 }

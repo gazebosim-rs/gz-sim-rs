@@ -1977,6 +1977,18 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Set the Coulomb friction of a revolute (N·m) or prismatic (N) robot joint,
+    /// before the first step.
+    pub fn set_robot_joint_friction(
+        &mut self,
+        id: JointId,
+        friction: f64,
+    ) -> Result<(), PhysicsError> {
+        self.solver
+            .set_robot_joint_friction(id, friction)
+            .map_err(engine_error)
+    }
+
     pub fn add_robot_joint_with_spring(
         &mut self,
         parent: Option<BodyId>,
