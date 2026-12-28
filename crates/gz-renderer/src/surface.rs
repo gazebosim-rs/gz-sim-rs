@@ -4,82 +4,18 @@
 use super::*;
 use bevy::{
     asset::UntypedAssetId,
+    camera::visibility::RenderLayers,
     light::{CascadeShadowConfigBuilder, NotShadowCaster},
-    pbr::{Material, MaterialPlugin},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{Material, MaterialPipeline, MaterialPipelineKey, MaterialPlugin},
     reflect::TypePath,
-    render::render_resource::{AsBindGroup, ShaderType},
+    render::render_resource::{
+        AsBindGroup, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+    },
     shader::ShaderRef,
 };
-use std::f64::consts::TAU;
-
-/// The most lights in a scene.
-pub const MAX_LIGHTS: usize = 16;
-
-/// The lights of a scene and what its visuals do with them. Colors are linear.
-#[derive(Debug, Clone, Default)]
-pub struct Lighting {
-    pub ambient: [f32; 3],
-    pub background: [f32; 3],
-    /// Up to [`MAX_LIGHTS`].
-    pub lights: Vec<Light>,
-    /// By the ID of a visual. A visual that is missing has the default surface.
-    pub surfaces: BTreeMap<u64, Surface>,
-}
-
-/// What a surface has besides its diffuse color.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Surface {
-    pub specular: [f32; 3],
-    pub emissive: [f32; 3],
-    pub casts_shadows: bool,
-}
-
-impl Default for Surface {
-    fn default() -> Self {
-        Self {
-            specular: [0.0; 3],
-            emissive: [0.0; 3],
-            casts_shadows: true,
-        }
-    }
-}
-
-/// A light in Gazebo world axes. Colors include its intensity.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Light {
-    pub kind: LightKind,
-    pub diffuse: [f32; 3],
-    pub specular: [f32; 3],
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum LightKind {
-    Directional {
-        direction: DVec3,
-        casts_shadows: bool,
-    },
-    Point {
-        position: DVec3,
-        reach: Reach,
-    },
-    Spot {
-        position: DVec3,
-        reach: Reach,
-        direction: DVec3,
-        /// Radians from side to side, of the full light and of all light.
-        inner_angle: f64,
-        outer_angle: f64,
-        falloff: f64,
-    },
-}
-
-/// How light fades with distance.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Reach {
-    pub range: f64,
-    pub linear: f64,
-    pub quadratic: f64,
-}
+use gz_render_protocol::MAX_SHADOW_LIGHTS;
+use std::f64::consts::PI;
 
 #[derive(ShaderType, Debug, Clone, Copy, Default, PartialEq)]
 struct GpuLight {
@@ -112,11 +48,25 @@ pub(super) struct SurfaceMaterial {
     surface: GpuSurface,
 }
 
+/// How far from the camera shadows show, as in Gazebo.
+const SHADOW_DISTANCE: f32 = 500.0;
+
 const SHADER: &str = "embedded://gz_renderer/surface.wesl";
 
 impl Material for SurfaceMaterial {
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
+    }
+
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // Also of the shadow maps: as in Gazebo, the back of a plane casts none.
+        descriptor.primitive.cull_mode = Some(Face::Back);
+        Ok(())
     }
 }
 
@@ -133,28 +83,32 @@ pub(super) struct Prepared {
 
 pub(super) fn prepare(lighting: &Lighting, origin: DVec3) -> Result<Prepared, RenderError> {
     let color = |color: &[f32; 3]| color.iter().all(|c| c.is_finite() && *c >= 0.0);
-    let surfaces = lighting.surfaces.values();
+    let own = [lighting.ambient, lighting.background];
+    let of_surfaces = lighting
+        .surfaces
+        .iter()
+        .flat_map(|s| [s.specular, s.emissive]);
+    let of_lights = lighting.lights.iter().flat_map(|l| [l.diffuse, l.specular]);
+    let mut lights = [GpuLight::default(); MAX_LIGHTS];
     if lighting.lights.len() > MAX_LIGHTS
-        || ![lighting.ambient, lighting.background].iter().all(color)
-        || !surfaces
-            .flat_map(|s| [s.specular, s.emissive])
+        || !own
+            .into_iter()
+            .chain(of_surfaces)
+            .chain(of_lights)
             .all(|c| color(&c))
     {
         return Err(RenderError::InvalidLight);
     }
-    let mut lights = [GpuLight::default(); MAX_LIGHTS];
     for (to, light) in lights.iter_mut().zip(&lighting.lights) {
         *to = gpu_light(light, origin).ok_or(RenderError::InvalidLight)?;
-        let finite = [to.position, to.direction, to.diffuse, to.specular]
-            .iter()
-            .all(|v| v.is_finite());
-        let factors = [to.range, to.linear, to.quadratic, to.cone_scale, to.falloff];
-        if !finite || !color(&light.diffuse) || !color(&light.specular) {
-            return Err(RenderError::InvalidLight);
-        }
+        let factors = [to.range, to.linear, to.quadratic, to.falloff];
         if !factors.iter().all(|v| v.is_finite() && *v >= 0.0) {
             return Err(RenderError::InvalidLight);
         }
+    }
+    let casting = lights.iter().filter(|light| light.casts_shadows != 0);
+    if casting.count() > MAX_SHADOW_LIGHTS {
+        return Err(RenderError::InvalidLight);
     }
     Ok(Prepared {
         count: lighting.lights.len() as u32,
@@ -163,14 +117,14 @@ pub(super) fn prepare(lighting: &Lighting, origin: DVec3) -> Result<Prepared, Re
 }
 
 fn gpu_light(light: &Light, origin: DVec3) -> Option<GpuLight> {
-    let place = |position, origin| {
+    let place = |position: DVec3, origin| {
         let pose = WorldPose {
             translation: position,
             rotation: glam::DQuat::IDENTITY,
         };
         Some(to_render_pose(pose, origin).ok()?.translation)
     };
-    let along = |direction: DVec3| place(direction.try_normalize()?, DVec3::ZERO);
+    let along = |direction: [f64; 3]| place(DVec3::from(direction).try_normalize()?, DVec3::ZERO);
     let common = GpuLight {
         diffuse: light.diffuse.into(),
         specular: light.specular.into(),
@@ -179,12 +133,12 @@ fn gpu_light(light: &Light, origin: DVec3) -> Option<GpuLight> {
         cone_scale: 1.0,
         ..default()
     };
-    let at = |position, reach: &Reach| {
+    let at = |position: [f64; 3], reach: &Reach| {
         if reach.range as f32 <= 0.0 {
             return None;
         }
         Some(GpuLight {
-            position: place(position, origin)?,
+            position: place(position.into(), origin)?,
             has_position: 1,
             range: reach.range as f32,
             linear: reach.linear as f32,
@@ -210,14 +164,15 @@ fn gpu_light(light: &Light, origin: DVec3) -> Option<GpuLight> {
             outer_angle,
             falloff,
         } => {
-            if !(0.0 <= *inner_angle && inner_angle < outer_angle && *outer_angle <= TAU) {
+            if !(0.0 <= *inner_angle && inner_angle <= outer_angle && *outer_angle <= PI) {
                 return None;
             }
             let [inner, outer] = [inner_angle, outer_angle].map(|angle| (angle / 2.0).cos());
             Some(GpuLight {
                 direction: along(*direction)?,
                 cos_outer: outer as f32,
-                cone_scale: (1.0 / (inner - outer)) as f32,
+                // Equal angles give a cone with a hard edge.
+                cone_scale: (1.0 / (inner - outer).max(1e-9)) as f32,
                 falloff: *falloff as f32,
                 ..at(*position, reach)?
             })
@@ -259,12 +214,16 @@ impl LitScene {
         world.insert_resource(ClearColor(Color::linear_rgb(r, g, b)));
         self.show_shadows(world, &prepared);
         let mut old = std::mem::take(&mut self.visuals);
+        let surfaces: BTreeMap<_, _> = lighting.surfaces.iter().map(|s| (s.id, s)).collect();
         for shape in shapes {
-            let extra = lighting
-                .surfaces
-                .get(&shape.id)
-                .copied()
-                .unwrap_or_default();
+            let plain = Surface {
+                id: shape.id,
+                specular: [0.0; 3],
+                emissive: [0.0; 3],
+                casts_shadows: true,
+                visible: true,
+            };
+            let extra = surfaces.get(&shape.id).copied().unwrap_or(&plain);
             let diffuse = Vec3::from(shape.color);
             let surface = GpuSurface {
                 diffuse,
@@ -310,6 +269,7 @@ impl LitScene {
             } else {
                 entity.insert(NotShadowCaster);
             }
+            entity.insert(RenderLayers::layer(usize::from(!extra.visible)));
             self.visuals.insert(shape.id, visual);
         }
         for visual in old.into_values() {
@@ -336,7 +296,13 @@ impl LitScene {
                         shadow_maps_enabled: true,
                         ..default()
                     },
-                    CascadeShadowConfigBuilder::default().build(),
+                    CascadeShadowConfigBuilder {
+                        maximum_distance: SHADOW_DISTANCE,
+                        ..default()
+                    }
+                    .build(),
+                    // The camera sees only the first.
+                    RenderLayers::from_layers(&[0, 1]),
                     Transform::from_rotation(Quat::from_rotation_arc(Vec3::NEG_Z, *direction)),
                 ))
                 .id()

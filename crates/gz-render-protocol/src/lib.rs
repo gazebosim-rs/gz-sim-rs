@@ -8,8 +8,9 @@ const MAX_MESSAGE: usize = 1 << 20;
 /// Linux allows no longer path.
 const MAX_PATH: usize = 4096;
 const MAX_VISUALS: usize = 128;
-/// The most lights in a snapshot.
+/// The most lights in a snapshot, and of those the most that cast shadows.
 pub const MAX_LIGHTS: usize = 16;
+pub const MAX_SHADOW_LIGHTS: usize = 10;
 const PIXELS: usize = 64 * 64 * 4;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -103,6 +104,8 @@ pub struct Surface {
     pub specular: [f32; 3],
     pub emissive: [f32; 3],
     pub casts_shadows: bool,
+    /// Without it, the image shows only the shadow of the visual.
+    pub visible: bool,
 }
 /// A light in Gazebo world axes. Colors include its intensity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -127,7 +130,7 @@ pub enum LightKind {
         position: [f64; 3],
         reach: Reach,
         direction: [f64; 3],
-        /// Radians from side to side, of the full light and of all light.
+        /// Radians from side to side, up to half a turn, of the full light and of all light.
         inner_angle: f64,
         outer_angle: f64,
         falloff: f64,

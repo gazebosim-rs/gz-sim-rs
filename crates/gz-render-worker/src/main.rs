@@ -390,69 +390,6 @@ impl Meshes {
     }
 }
 
-fn to_renderer(lighting: gz_render_protocol::Lighting) -> gz_renderer::Lighting {
-    use gz_render_protocol::LightKind as Wire;
-    use gz_renderer::LightKind;
-    let to_reach = |reach: gz_render_protocol::Reach| gz_renderer::Reach {
-        range: reach.range,
-        linear: reach.linear,
-        quadratic: reach.quadratic,
-    };
-    let to_kind = |kind| match kind {
-        Wire::Directional {
-            direction,
-            casts_shadows,
-        } => LightKind::Directional {
-            direction: direction.into(),
-            casts_shadows,
-        },
-        Wire::Point { position, reach } => LightKind::Point {
-            position: position.into(),
-            reach: to_reach(reach),
-        },
-        Wire::Spot {
-            position,
-            reach,
-            direction,
-            inner_angle,
-            outer_angle,
-            falloff,
-        } => LightKind::Spot {
-            position: position.into(),
-            reach: to_reach(reach),
-            direction: direction.into(),
-            inner_angle,
-            outer_angle,
-            falloff,
-        },
-    };
-    gz_renderer::Lighting {
-        ambient: lighting.ambient,
-        background: lighting.background,
-        lights: lighting
-            .lights
-            .into_iter()
-            .map(|light| gz_renderer::Light {
-                kind: to_kind(light.kind),
-                diffuse: light.diffuse,
-                specular: light.specular,
-            })
-            .collect(),
-        surfaces: lighting
-            .surfaces
-            .into_iter()
-            .map(|surface| {
-                let extra = gz_renderer::Surface {
-                    specular: surface.specular,
-                    emissive: surface.emissive,
-                    casts_shadows: surface.casts_shadows,
-                };
-                (surface.id, extra)
-            })
-            .collect(),
-    }
-}
-
 fn snapshot_reply(
     request_id: u64,
     stamp: Stamp,
@@ -740,7 +677,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             }
                                         })
                                         .collect(),
-                                    lighting: lighting.map(|lighting| to_renderer(*lighting)),
+                                    lighting: lighting.map(|lighting| *lighting),
                                 }),
                             ),
                         };

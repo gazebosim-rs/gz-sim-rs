@@ -10,8 +10,8 @@ use glam::{DQuat, DVec3};
 use gz_render_frame::camera::{Calibration, CameraConfig};
 use gz_render_frame::{WorldPose as RenderWorldPose, to_render_pose};
 use gz_render_protocol::{
-    Geometry, Light, LightKind, Lighting, MAX_LIGHTS, Reach, Request, ShapeVisual, Stamp, Surface,
-    Visual,
+    Geometry, Light, LightKind, Lighting, MAX_LIGHTS, MAX_SHADOW_LIGHTS, Reach, Request,
+    ShapeVisual, Stamp, Surface, Visual,
 };
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
@@ -45,9 +45,11 @@ pub enum SnapshotError {
     MissingCamera(u64),
     #[error("camera sensor {0} has unsupported or invalid calibration")]
     InvalidCamera(u64),
-    #[error(
-        "the renderer does not support the lights of the world: it shows up to 16, and shadows of directional ones only"
-    )]
+    #[error("light {0} cannot be rendered: {1}")]
+    UnsupportedLight(String, &'static str),
+    #[error("the ambient light and background of the scene must be finite and not negative")]
+    InvalidScene,
+    #[error("a snapshot of boxes cannot show the lights of the world")]
     UnsupportedLighting,
 }
 
@@ -324,7 +326,7 @@ fn extract_lighting(sim: &Simulation, content: Content) -> Result<Option<Lightin
         match (content, light, entity.get::<WorldPose>()) {
             (Content::Depth, ..) => {}
             (Content::Color, Some(light), Some(pose)) => {
-                lights.push((entity.get::<EntityId>(), light, pose))
+                lights.push((entity.get::<EntityId>(), &light.0, pose));
             }
             _ => return Err(SnapshotError::UnsupportedLighting),
         }
@@ -333,35 +335,62 @@ fn extract_lighting(sim: &Simulation, content: Content) -> Result<Option<Lightin
         return Ok(None);
     }
     lights.sort_unstable_by_key(|(id, ..)| id.map(|id| id.get()));
-    let lights = lights
-        .into_iter()
-        .filter(|(_, light, _)| light.0.light_on)
-        .map(|(_, light, pose)| {
-            scene_light(&light.0, pose).ok_or(SnapshotError::UnsupportedLighting)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let scene = world.get_resource::<WorldScene>();
-    let scene = scene.map(|scene| scene.0.clone()).unwrap_or_default();
-    let lighting = Lighting {
-        ambient: rgb(scene.ambient),
-        background: rgb(scene.background),
-        lights,
+    let mut lighting = Lighting {
+        ambient: [0.0; 3],
+        background: [0.0; 3],
+        lights: Vec::new(),
         surfaces: Vec::new(),
     };
-    if lighting.lights.len() > MAX_LIGHTS || !valid_colors(&[lighting.ambient, lighting.background])
-    {
-        return Err(SnapshotError::UnsupportedLighting);
+    if let Some(WorldScene(scene)) = world.get_resource() {
+        lighting.ambient = rgb(scene.ambient);
+        lighting.background = rgb(scene.background);
+    }
+    if !valid_colors(&[lighting.ambient, lighting.background]) {
+        return Err(SnapshotError::InvalidScene);
+    }
+    let mut shadows = 0;
+    for (_, light, pose) in lights {
+        let refused = |reason| SnapshotError::UnsupportedLight(light.name.clone(), reason);
+        if !light.light_on || is_dark(light) {
+            continue;
+        }
+        if lighting.lights.len() == MAX_LIGHTS {
+            return Err(refused("the world has more than 16"));
+        }
+        shadows += usize::from(light.cast_shadows);
+        if shadows > MAX_SHADOW_LIGHTS {
+            return Err(refused("more than 10 cast shadows"));
+        }
+        lighting
+            .lights
+            .push(scene_light(light, pose).map_err(refused)?);
     }
     Ok(Some(lighting))
 }
 
-fn scene_light(light: &sdformat::Light, pose: &WorldPose) -> Option<Light> {
+/// Whether Gazebo shows nothing of a light with this range and cone.
+fn is_dark(light: &sdformat::Light) -> bool {
+    let (inner, outer) = (light.spot_inner_angle, light.spot_outer_angle);
+    match light.light_type {
+        sdformat::LightType::Directional => false,
+        sdformat::LightType::Point => light.attenuation_range <= 0.0,
+        sdformat::LightType::Spot => {
+            light.attenuation_range <= 0.0
+                || outer <= 0.0
+                || inner > outer
+                || outer > std::f64::consts::PI
+        }
+    }
+}
+
+fn scene_light(light: &sdformat::Light, pose: &WorldPose) -> Result<Light, &'static str> {
     let intensity = light.intensity as f32;
     let color = |color| rgb(color).map(|value| value * intensity);
     let direction = || {
         let direction = DVec3::from(light.direction).try_normalize()?;
         Some((DQuat::from_array(pose.rotation) * direction).to_array())
     };
+    let undirected = "it has no direction";
     let position = pose.translation;
     let reach = Reach {
         range: light.attenuation_range,
@@ -371,15 +400,15 @@ fn scene_light(light: &sdformat::Light, pose: &WorldPose) -> Option<Light> {
     let casts_shadows = light.cast_shadows;
     let kind = match light.light_type {
         sdformat::LightType::Directional => LightKind::Directional {
-            direction: direction()?,
+            direction: direction().ok_or(undirected)?,
             casts_shadows,
         },
-        _ if casts_shadows => return None,
+        _ if casts_shadows => return Err("only a directional light can cast shadows"),
         sdformat::LightType::Point => LightKind::Point { position, reach },
         sdformat::LightType::Spot => LightKind::Spot {
             position,
             reach,
-            direction: direction()?,
+            direction: direction().ok_or(undirected)?,
             inner_angle: light.spot_inner_angle,
             outer_angle: light.spot_outer_angle,
             falloff: light.spot_falloff,
@@ -390,7 +419,11 @@ fn scene_light(light: &sdformat::Light, pose: &WorldPose) -> Option<Light> {
         diffuse: color(light.diffuse),
         specular: color(light.specular),
     };
-    valid_colors(&[light.diffuse, light.specular]).then_some(light)
+    if valid_colors(&[light.diffuse, light.specular]) {
+        Ok(light)
+    } else {
+        Err("its color or intensity is negative or not finite")
+    }
 }
 
 fn extract_visuals(
@@ -549,31 +582,40 @@ fn extract_visuals(
                 geometry,
                 color: rgb(material.diffuse),
             },
-            properties.0.visibility_flags,
             Surface {
                 id,
                 specular: rgb(material.specular),
                 emissive: rgb(material.emissive),
                 casts_shadows: properties.0.cast_shadows,
+                visible: visibility_mask
+                    .is_none_or(|mask| properties.0.visibility_flags & mask != 0),
             },
         ));
     }
     // The complete world has passed validation and the global bound before
     // camera-specific selection; hidden data cannot bypass either admission.
-    visuals.retain(|(_, flags, _)| visibility_mask.is_none_or(|mask| *flags & mask != 0));
-    visuals.sort_unstable_by_key(|(visual, ..)| visual.id);
+    // As in Gazebo, what a camera does not see still casts shadows in its images.
+    let shadows = lighting.as_ref().is_some_and(|lighting| {
+        let casting = |light: &Light| {
+            matches!(light.kind, LightKind::Directional { casts_shadows, .. } if casts_shadows)
+        };
+        lighting.lights.iter().any(casting)
+    });
+    visuals.retain(|(_, surface)| surface.visible || shadows && surface.casts_shadows);
+    visuals.sort_unstable_by_key(|(visual, _)| visual.id);
     let lighting = lighting.map(|mut lighting| {
-        let surfaces = visuals.iter().map(|(.., surface)| surface.clone());
+        let surfaces = visuals.iter().map(|(_, surface)| surface.clone());
         lighting.surfaces = surfaces
             .filter(|surface| {
                 surface.specular != [0.0; 3]
                     || surface.emissive != [0.0; 3]
                     || !surface.casts_shadows
+                    || !surface.visible
             })
             .collect();
         Box::new(lighting)
     });
-    let visuals = visuals.into_iter().map(|(visual, ..)| visual).collect();
+    let visuals = visuals.into_iter().map(|(visual, _)| visual).collect();
     let elapsed = sim.elapsed();
     Ok((
         Stamp {

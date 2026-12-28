@@ -1192,6 +1192,7 @@ fn lighting_travels_with_finite_values_and_a_bounded_number_of_lights() {
             specular: [0.5; 3],
             emissive: [0.0, 0.1, 0.2],
             casts_shadows: false,
+            visible: true,
         }],
     };
     let request = with(lighting.clone());
