@@ -333,19 +333,50 @@ fn sensors_intent_is_world_only_bare_unique_and_can_share_physics() {
             ..
         })
     ));
-    let xml = format!(
-        "<sdf version='1.12'><world name='w'><model name='m'>{sensors}<link name='l'/></model></world></sdf>"
-    );
-    assert!(matches!(
-        load_world(
-            &xml,
-            "model-system.sdf",
-            "w",
-            std::time::Duration::from_millis(1),
-            &sdformat::NoResources
-        ),
-        Err(LoadError::Unsupported { .. })
-    ));
+}
+
+#[test]
+fn the_sensors_system_of_a_model_serves_the_world() {
+    let sensors = "<plugin name='gz::sim::systems::Sensors' filename='gz-sim-sensors-system'/>";
+    let ogre2 = sensors.replace("/>", "><render_engine>ogre2</render_engine></plugin>");
+    let load = |world: &str, outer: &str, nested: &str| {
+        let link = "<link name='l'><collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision></link>";
+        let xml = format!(
+            "<sdf version='1.12'><world name='w'>{world}<model name='m'><static>true</static>{outer}{link}<model name='n'><static>true</static>{nested}{link}</model></model></world></sdf>"
+        );
+        let step = std::time::Duration::from_millis(1);
+        load_world(&xml, "robot.sdf", "w", step, &sdformat::NoResources)
+    };
+    let serves = |world: &str, outer: &str, nested: &str| {
+        let sim = load(world, outer, nested).unwrap();
+        let of = |kind| {
+            let entities = sim.world().iter_entities();
+            entities
+                .filter(|e| e.get::<EntityKind>() == Some(&kind))
+                .filter(|e| e.contains::<RenderingSensorsConfiguration>())
+                .count()
+        };
+        assert_eq!(of(EntityKind::Model), 0);
+        of(EntityKind::World) == 1
+    };
+    assert!(!serves("", "", ""));
+    assert!(serves("", sensors, ""));
+    assert!(serves("", "", &ogre2));
+    // Each robot of a fleet brings its own.
+    assert!(serves(sensors, &ogre2, sensors));
+    assert!(serves("", &format!("{sensors}{sensors}"), &ogre2));
+    let other = ogre2.replace("ogre2", "ogre");
+    for (outer, nested) in [(other.as_str(), ""), ("", other.as_str())] {
+        for world in ["", sensors] {
+            assert!(matches!(
+                load(world, outer, nested),
+                Err(LoadError::Unsupported {
+                    feature: "model plugins",
+                    ..
+                })
+            ));
+        }
+    }
 }
 
 #[test]
