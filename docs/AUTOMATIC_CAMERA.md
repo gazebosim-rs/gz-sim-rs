@@ -43,10 +43,10 @@ camera renders from 0.9 of the near distance: what is nearer still is not seen.
 ## Plane and mesh visuals
 
 Cameras render box, cylinder, sphere, ellipsoid, plane and mesh visuals. A plane is a
-rectangle that shows from the side of its normal only, as in Gazebo. A mesh is a whole local
-`.gltf`, `.glb`, `.stl` or `.obj` file of triangles, of at most 16 MiB. An STL or OBJ may
-have 131,072 vertices and 262,144 triangles, a glTF eight times as many. A triangle shows
-only from its front, as a closed shape needs.
+rectangle that shows from the side of its normal only, as in Gazebo, and its normal must
+not be zero. A mesh is a whole local `.gltf`, `.glb`, `.stl` or `.obj` file of triangles,
+of at most 16 MiB. An STL or OBJ may have 131,072 vertices and 262,144 triangles, a glTF
+eight times as many. A triangle shows only from its front, as a closed shape needs.
 
 A visual must have a `<material>`, whose diffuse color the mesh has; colors, materials and
 textures of the file are not used. The web viewer refuses a mesh visual that has a

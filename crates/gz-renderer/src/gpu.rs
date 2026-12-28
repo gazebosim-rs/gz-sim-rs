@@ -347,7 +347,7 @@ pub enum UpdateStatus {
 /// Owns all renderer state. Drive it outside simulation stepping.
 ///
 /// Legacy targets are 64×64. The default camera looks from (0,0,5) toward the
-/// render origin; calibrated RGB snapshots also support cylinders, spheres and ellipsoids.
+/// render origin; calibrated RGB snapshots support every [`PrimitiveVisual`].
 /// Legacy snapshots support boxes with optional directional illumination. This is not a sensor API.
 pub struct Renderer {
     app: App,

@@ -463,10 +463,8 @@ fn extract_visuals(
                 (Geometry::Ellipsoid { radii: *radii }, dimensions)
             }
             sdformat::Geometry::Plane { normal, size } if content != Content::Boxes => {
-                let normal = DVec3::from(*normal)
-                    .try_normalize()
+                rotation *= gz_assets::mesh::plane_rotation(*normal)
                     .ok_or(SnapshotError::InvalidVisual(id))?;
-                rotation *= DQuat::from_rotation_arc(DVec3::Z, normal);
                 (Geometry::Plane { size: *size }, [size[0], size[1], 1.0])
             }
             sdformat::Geometry::Mesh(mesh) if content != Content::Boxes => {
