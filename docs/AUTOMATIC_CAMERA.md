@@ -63,8 +63,8 @@ material are refused. Faces of a Collada file without one glow white, as in Gaze
 file may have 4,096 materials, and each that a face has counts as a visual. Colors,
 materials and textures of other files are not used.
 
-The web viewer refuses a mesh visual that has a `<material>`, and an OBJ that names
-materials, so a world with either kind cannot have both a camera and the viewer.
+The web viewer refuses a mesh visual that has a `<material>`, an OBJ that names materials,
+and every `.dae`, so a world with any of these cannot have both a camera and the viewer.
 
 The renderer of each camera reads a file when it first sees it, and again when it starts
 again, as after a reset. A file that cannot be read ends the run with its name.

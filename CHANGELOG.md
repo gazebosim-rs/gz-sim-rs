@@ -29,6 +29,8 @@ Added:
   Gazebo does. It used to end the run.
 - Collada (`.dae`) meshes load for collisions and in cameras, there also in the materials of
   their files.
+- Collisions of meshes leave out also triangles whose three corners are on one line, if an edge
+  of another triangle or two of its own cover it.
 
 Changed:
 

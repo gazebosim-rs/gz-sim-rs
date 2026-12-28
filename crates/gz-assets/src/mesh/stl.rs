@@ -176,16 +176,25 @@ fn on_surface(
     }
     let on_edge = |points: &[[f32; 3]; 3]| {
         let ids = points.map(|point| indexed.get(&point.map(f32::to_bits)).copied());
-        let [Some(a), Some(b), Some(c)] = ids else {
-            return false;
+        let edge = |[i, j]: [usize; 2]| match [ids[i], ids[j]] {
+            [Some(a), Some(b)] => edges.contains(&(a, b)),
+            _ => false,
         };
-        edges.contains(&(a, if a == b { c } else { b }))
+        let length = |[i, j]: [usize; 2]| {
+            let [a, b] = [i, j].map(|i| DVec3::from(points[i].map(f64::from)));
+            a.distance_squared(b)
+        };
+        let mut sides = [[0, 1], [1, 2], [2, 0]];
+        sides.sort_by(|a, b| length(*a).total_cmp(&length(*b)));
+        let [short, other, long] = sides;
+        // The two shorter ones cover the longest.
+        edge(long) || edge(short) && edge(other)
     };
     if left_out.iter().all(on_edge) {
         return Ok(());
     }
     Err(invalid(format!(
-        "{kind} triangle with two equal corners is not on the surface"
+        "{kind} triangle without area is not on the surface"
     )))
 }
 
