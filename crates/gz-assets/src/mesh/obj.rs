@@ -80,11 +80,13 @@ impl Draft {
     fn diffuse_texture(&mut self, file: &str) {
         // Options come before the name.
         self.unsupported_texture |= file.starts_with('-');
-        if !file.is_empty() {
-            self.texture = Some(file.to_owned());
+        if file.is_empty() {
+            return;
         }
+        self.texture = Some(file.to_owned());
         if !self.has_diffuse {
-            // As Gazebo's reader has it, unless a `Kd` follows.
+            // The default of Gazebo's reader, unless a `Kd` follows. Gazebo has black instead
+            // once an earlier material had a `Kd`.
             self.colors[0] = [0.6; 3];
         }
     }
@@ -404,9 +406,12 @@ pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<PaintedMesh, MeshErro
     let mut parts = BTreeMap::new();
     let mut face = 0;
     triangles(&admitted, |points, coordinates| {
-        let index = palette.of(face)?;
         let has_coordinates = placed[face];
         face += 1;
+        if Detail::Visible.leaves_out(points, &mut Vec::new()) {
+            return Ok(());
+        }
+        let index = palette.of(face - 1)?;
         let coordinates = match palette.drafts[index].texture {
             None => stl::NOWHERE,
             Some(_) if has_coordinates => coordinates,
@@ -420,10 +425,6 @@ pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<PaintedMesh, MeshErro
     let mut images = Images::new(root);
     let mut painted = Vec::new();
     for (index, part) in parts {
-        // Of a material may be only triangles without area.
-        if part.is_empty() {
-            continue;
-        }
         let draft = &palette.drafts[index];
         painted.push(images.paint(part, draft.material()?, draft.texture.as_deref())?);
     }

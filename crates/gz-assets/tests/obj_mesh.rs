@@ -330,9 +330,10 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         load_painted(&shape).map(|painted| painted.parts)
     };
     let corners = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n";
-    // The second face has no area, and the last is of the first material again.
+    // The first face has no area and no material, nor has the third any area, and the last is
+    // of the first material again.
     let obj = format!(
-        "mtllib paint/none.mtl paint/a.mtl\n{corners}o one\nusemtl Red steel\nf 1 2 3\nf 1 1 2\nusemtl glow\nf 2 4 3\no two\nusemtl Red steel\nf 1 3 4\n"
+        "mtllib paint/none.mtl paint/a.mtl\n{corners}o one\nf 1 1 2\nusemtl Red steel\nf 1 2 3\nf 1 1 2\nusemtl glow\nf 2 4 3\no two\nusemtl Red steel\nf 1 3 4\n"
     );
     let mtl = "newmtl unused\nmap_Kd a.png\nnewmtl glow\nKe 0 0.25 3\nPr 0.5\nnewmtl Red steel\nNs 250\nKa 1 1 1\nKd 1 0.5 0\nKs 0.5 0.5 0.25\nd 1\nillum 3\n";
     let parts = paint(&obj, mtl).expect("painted");
@@ -490,6 +491,54 @@ fn an_obj_has_the_texture_of_its_material() {
         assert_eq!(painted.parts[0].material.diffuse, [diffuse; 3], "{lines}");
         assert_eq!(painted.images[0].rgba, [1, 2, 3, 255]);
     }
+
+    // Each file once.
+    let twice = "Kd 1 0 0\nmap_Kd shared.png\nnewmtl b\nmap_Kd ../materials/textures/shared.png";
+    let painted = paint(&format!("{face}\nusemtl b\nf 1/1 3/3 4/1"), twice).expect("two");
+    assert_eq!((painted.parts.len(), painted.images.len()), (2, 1));
+    // One that names no file changes nothing.
+    let painted = paint(face, "map_Kd").expect("no file");
+    assert_eq!(painted.parts[0].material.diffuse, [0.0; 3]);
+    assert!(painted.parts[0].texture.is_none() && painted.images.is_empty());
+    // A flat triangle shows nothing, so it needs no coordinates.
+    let painted = paint(&format!("{face}\nf 1 1 2"), "map_Kd shared.png").expect("flat");
+    assert_eq!(painted.parts[0].mesh.triangles.len(), 1);
+    // Half of the light, which is 188 in sRGB.
+    for (name, bits) in [("grey8.png", 8), ("grey16.png", 16)] {
+        let path = root.join(name);
+        let saved = match bits {
+            8 => image::GrayImage::from_pixel(1, 1, image::Luma([128])).save(path),
+            _ => image::ImageBuffer::from_pixel(1, 1, image::Luma([32_896_u16])).save(path),
+        };
+        saved.expect("image");
+        let painted = paint(face, &format!("map_Kd {name}")).expect(name);
+        assert_eq!(painted.images[0].rgba, [188, 188, 188, 255], "{name}");
+    }
+    // The second would exceed what all may have, so it is not decoded.
+    let mut large = fs::read(textures.join("shared.png")).expect("image");
+    large[16..24].copy_from_slice(&[0, 0, 32, 0, 0, 0, 32, 0]);
+    let sum = large[12..29].iter().fold(u32::MAX, |sum, byte| {
+        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+            (sum >> 1) ^ (0xedb8_8320 * (sum & 1))
+        })
+    });
+    large[29..33].copy_from_slice(&(!sum).to_be_bytes());
+    fs::write(root.join("large.png"), large).expect("image");
+    let two = "map_Kd shared.png\nnewmtl b\nmap_Kd large.png";
+    let error = paint(&format!("{face}\nusemtl b\nf 1/1 3/3 4/1"), two).expect_err("too much");
+    assert!(error.0.contains("64 Mi pixels"), "{error}");
+
+    // A model has its images in any of its directories.
+    let deep = root.join("deep/er");
+    fs::create_dir_all(&deep).expect("directory");
+    let material = "newmtl a\nmap_Kd ../../../materials/textures/shared.png\n";
+    fs::write(deep.join("a.mtl"), material).expect("MTL");
+    let obj = "mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nusemtl a\nf 1/1 2/1 3/1\n";
+    fs::write(deep.join("shape.obj"), obj).expect("OBJ");
+    let error = load_painted(&deep.join("shape.obj")).expect_err("no model");
+    assert!(error.0.contains("outside its model"), "{error}");
+    fs::write(model.path().join("model.config"), "").expect("model");
+    load_painted(&deep.join("shape.obj")).expect("in the model");
 
     let outside = tempfile::NamedTempFile::new().expect("file");
     let outside = format!("map_Kd {}", outside.path().display());

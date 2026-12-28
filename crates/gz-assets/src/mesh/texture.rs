@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Images that the materials of mesh files name.
 use super::{Material, MeshError, Painted, Texture, invalid, io_error, read, stl::Surface};
-use image::{ImageFormat, ImageReader, Limits};
+use image::{ColorType, DynamicImage, ImageFormat, ImageReader, Limits};
 use std::{
     collections::BTreeMap,
     io::Cursor,
@@ -64,7 +64,8 @@ impl<'a> Images<'a> {
     }
 
     /// As in Gazebo, beside the mesh or in the `materials/textures` beside its directory. Many
-    /// models name the latter in full, so an image may be anywhere in that parent directory.
+    /// models name the latter in full, so an image may be anywhere in that parent directory, or
+    /// in that of the model.
     fn load(&mut self, name: &str) -> Result<usize, MeshError> {
         let beside = self.root.join(name);
         let shared = self.root.join("../materials/textures").join(name);
@@ -72,7 +73,13 @@ impl<'a> Images<'a> {
             (Ok(path), _) | (Err(_), Ok(path)) => path,
             (Err(error), Err(_)) => return Err(io_error(&beside, error)),
         };
-        if !path.starts_with(self.root.parent().unwrap_or(self.root)) {
+        let model = |directory: &&Path| directory.join("model.config").is_file();
+        let allowed = [self.root.parent(), self.root.ancestors().find(model)];
+        if !allowed
+            .into_iter()
+            .flatten()
+            .any(|directory| path.starts_with(directory))
+        {
             return Err(invalid(format!("image {name} is outside its model")));
         }
         if let Some(index) = self.indices.get(&path) {
@@ -101,7 +108,11 @@ impl<'a> Images<'a> {
         if self.pixels > MAX_PIXELS {
             return Err(invalid("the images of a mesh exceed 64 Mi pixels"));
         }
-        let rgba = reader().decode().map_err(|e| named(&e))?.into_rgba8();
+        let decoded = reader().decode().map_err(|e| named(&e))?;
+        let rgba = match decoded.color() {
+            ColorType::L8 | ColorType::L16 => of_light(&decoded),
+            _ => decoded.into_rgba8(),
+        };
         let index = self.loaded.len();
         self.loaded.push(Image {
             width,
@@ -111,4 +122,19 @@ impl<'a> Images<'a> {
         self.indices.insert(path, index);
         Ok(index)
     }
+}
+
+/// Gazebo takes an image of only grey values for an amount of light, not for sRGB colors.
+fn of_light(image: &DynamicImage) -> image::RgbaImage {
+    let grey = image.to_luma16();
+    image::RgbaImage::from_fn(grey.width(), grey.height(), |x, y| {
+        let light = f32::from(grey.get_pixel(x, y).0[0]) / f32::from(u16::MAX);
+        let color = if light <= 0.003_130_8 {
+            12.92 * light
+        } else {
+            1.055 * light.powf(1.0 / 2.4) - 0.055
+        };
+        let [r, g, b] = [(255.0 * color).round() as u8; 3];
+        image::Rgba([r, g, b, u8::MAX])
+    })
 }
