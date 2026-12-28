@@ -39,7 +39,8 @@ struct GpuSurface {
     light_count: u32,
     specular: Vec3,
     roughness: f32,
-    glow: Vec3,
+    emissive: Vec3,
+    ambient: Vec3,
     lights: [GpuLight; MAX_LIGHTS],
 }
 
@@ -47,6 +48,10 @@ struct GpuSurface {
 pub(super) struct SurfaceMaterial {
     #[uniform(0)]
     surface: GpuSurface,
+    /// White without one.
+    #[texture(1)]
+    #[sampler(2)]
+    texture: Option<Handle<Image>>,
 }
 
 /// How far from the camera shadows show, as in Gazebo.
@@ -210,6 +215,7 @@ pub(super) struct Shape {
     pub id: u64,
     pub color: [f32; 3],
     pub mesh: Handle<Mesh>,
+    pub texture: Option<Handle<Image>>,
     pub transform: Transform,
 }
 
@@ -236,14 +242,13 @@ impl LitScene {
                 visible: true,
             };
             let extra = surfaces.get(&shape.id).copied().unwrap_or(&plain);
-            let diffuse = Vec3::from(shape.color);
             let surface = GpuSurface {
-                diffuse,
+                diffuse: shape.color.into(),
                 light_count: prepared.count,
                 specular: extra.specular.into(),
                 roughness: extra.roughness,
-                glow: diffuse * Vec3::from(lighting.ambient) / std::f32::consts::PI
-                    + Vec3::from(extra.emissive),
+                emissive: extra.emissive.into(),
+                ambient: Vec3::from(lighting.ambient) / std::f32::consts::PI,
                 lights: prepared.lights,
             };
             let mut materials = world.resource_mut::<Assets<SurfaceMaterial>>();
@@ -251,9 +256,10 @@ impl LitScene {
                 Some(mut visual) => {
                     let same = materials
                         .get(&visual.material)
-                        .is_some_and(|material| material.surface == surface);
+                        .is_some_and(|m| m.surface == surface && m.texture == shape.texture);
                     if !same && let Some(mut material) = materials.get_mut(&visual.material) {
                         material.surface = surface;
+                        material.texture = shape.texture;
                     }
                     if visual.mesh != shape.mesh {
                         world
@@ -264,7 +270,10 @@ impl LitScene {
                     visual
                 }
                 None => {
-                    let material = materials.add(SurfaceMaterial { surface });
+                    let material = materials.add(SurfaceMaterial {
+                        surface,
+                        texture: shape.texture,
+                    });
                     let entity = world
                         .spawn((Mesh3d(shape.mesh.clone()), MeshMaterial3d(material.clone())))
                         .id();

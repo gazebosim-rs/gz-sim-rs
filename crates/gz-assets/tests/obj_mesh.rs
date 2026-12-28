@@ -130,7 +130,7 @@ fn collisions_ignore_the_materials_that_an_obj_names() {
 
 /// Exporters round thin triangles until two corners are one point.
 #[test]
-fn collisions_leave_out_triangles_with_two_equal_corners() {
+fn collisions_leave_out_triangles_without_area_on_edges() {
     let root = tempfile::tempdir().expect("fixture");
     let load = |text: &str| {
         fs::write(root.path().join("shape.obj"), text).expect("OBJ");
@@ -153,8 +153,18 @@ fn collisions_leave_out_triangles_with_two_equal_corners() {
         let error = load(&format!("{shape}{lost}f 1 2 3\n")).expect_err(lost);
         assert!(error.0.contains("not on the surface"), "{error}");
     }
-    // Three points in a row stay an error.
-    assert!(load("v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 4\nf 1 2 3\n").is_err());
+    // Three points in a row are on the surface with their longest side or both others.
+    let row = "v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\n";
+    for on in ["f 1 3 4\n", "f 1 2 4\nf 2 3 4\n"] {
+        let expected = load(&format!("{row}{on}")).expect(on);
+        for thin in ["f 1 2 3\n", "f 2 3 1\n", "f 3 2 1\n"] {
+            let mesh = load(&format!("{row}{on}{thin}")).expect(thin);
+            assert_eq!(mesh.vertices, expected.vertices);
+            assert_eq!(mesh.triangles, expected.triangles);
+        }
+    }
+    let error = load(&format!("{row}f 1 2 4\nf 1 2 3\n")).expect_err("half a side");
+    assert!(error.0.contains("not on the surface"), "{error}");
 }
 
 #[test]
@@ -317,16 +327,17 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     let paint = |obj: &str, mtl: &str| {
         fs::write(&shape, obj).expect("OBJ");
         fs::write(root.path().join("paint/a.mtl"), mtl).expect("MTL");
-        load_painted(&shape)
+        load_painted(&shape).map(|painted| painted.parts)
     };
     let corners = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n";
-    // The second face has no area, and the last is of the first material again.
+    // The first face has no area and no material, nor has the third any area, and the last is
+    // of the first material again.
     let obj = format!(
-        "mtllib paint/none.mtl paint/a.mtl\n{corners}o one\nusemtl Red steel\nf 1 2 3\nf 1 1 2\nusemtl glow\nf 2 4 3\no two\nusemtl Red steel\nf 1 3 4\n"
+        "mtllib paint/none.mtl paint/a.mtl\n{corners}o one\nf 1 1 2\nusemtl Red steel\nf 1 2 3\nf 1 1 2\nusemtl glow\nf 2 4 3\no two\nusemtl Red steel\nf 1 3 4\n"
     );
     let mtl = "newmtl unused\nmap_Kd a.png\nnewmtl glow\nKe 0 0.25 3\nPr 0.5\nnewmtl Red steel\nNs 250\nKa 1 1 1\nKd 1 0.5 0\nKs 0.5 0.5 0.25\nd 1\nillum 3\n";
     let parts = paint(&obj, mtl).expect("painted");
-    let [(glow, lit), (red, steel)] = &parts[..] else {
+    let [glow, steel] = &parts[..] else {
         panic!("{parts:?}")
     };
     let expected = Material {
@@ -335,20 +346,20 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         emissive: [0.0; 3],
         roughness: 0.0,
     };
-    assert_eq!(*red, expected);
+    assert_eq!(steel.material, expected);
     let expected = Material {
         diffuse: [0.0; 3],
         specular: [0.0; 3],
         emissive: [0.0, 0.25, 1.0],
         roughness: 0.5,
     };
-    assert_eq!(*glow, expected);
+    assert_eq!(glow.material, expected);
     let origin = [0.0; 3];
     let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    assert_eq!(lit.vertices, [x, z, y]);
-    assert_eq!(lit.triangles, [[0, 1, 2]]);
-    assert_eq!(steel.vertices, [origin, x, y, z]);
-    assert_eq!(steel.triangles, [[0, 1, 2], [0, 2, 3]]);
+    assert_eq!(glow.mesh.vertices, [x, z, y]);
+    assert_eq!(glow.mesh.triangles, [[0, 1, 2]]);
+    assert_eq!(steel.mesh.vertices, [origin, x, y, z]);
+    assert_eq!(steel.mesh.triangles, [[0, 1, 2], [0, 2, 3]]);
 
     let one = |material: &str, lines: &str| {
         let obj =
@@ -361,7 +372,7 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         "d 1\nTr 1",
         "Pr 0.5 # rough",
         "Kd 1 0 0 # red",
-        "map_Kd\nillum 2.0\nNs",
+        "map_Kd\nmap_Ka a.png\nillum 2.0\nNs",
         "# caf\u{e9}",
         // No new material.
         "newmtl\nKd 1 1 1",
@@ -371,16 +382,17 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     // Of materials of one name the first, and names may have `#`, tabs before and spaces.
     let colors = "newmtl a\nKd 0 1 0\nnewmtl a #2\nKd 0 0 1\nnewmtl b\nKd 1";
     for name in ["a", "\ta", "a #2"] {
-        let [(material, _)] = &one(name, &format!("Kd 1 0 0\n{colors}")).expect(name)[..] else {
+        let [part] = &one(name, &format!("Kd 1 0 0\n{colors}")).expect(name)[..] else {
             panic!("{name}")
         };
         let blue = f32::from(u8::from(name.contains('#')));
-        assert_eq!(material.diffuse, [1.0 - blue, 0.0, blue], "{name}");
+        assert_eq!(part.material.diffuse, [1.0 - blue, 0.0, blue], "{name}");
     }
     for (lines, reason) in [
-        ("map_Kd a.png", "textures"),
-        ("map_Pr a.png", "textures"),
-        ("norm a.png", "textures"),
+        ("map_Kd a.png", "no coordinates"),
+        ("map_Kd -s 1 1 a.png", "no coordinates"),
+        ("map_Pr a.png", "only a diffuse texture"),
+        ("norm a.png", "only a diffuse texture"),
         ("d 0.5", "transparency"),
         ("Tr 0.5", "transparency"),
         ("Pm 1", "metal"),
@@ -422,4 +434,130 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     fs::write(root.path().join("b.mtl"), &filler).expect("MTL");
     let error = paint(&format!("mtllib b.mtl\n{twice}"), &filler).expect_err("two large files");
     assert!(error.0.contains("exceed 16 MiB"), "{error}");
+}
+
+#[test]
+fn an_obj_has_the_texture_of_its_material() {
+    let model = tempfile::tempdir().expect("fixture");
+    let root = model.path().join("meshes");
+    let textures = model.path().join("materials/textures");
+    fs::create_dir_all(&root).expect("directory");
+    fs::create_dir_all(&textures).expect("directory");
+    let image = |path: std::path::PathBuf, size: [u32; 2], color: [u8; 4]| {
+        image::RgbaImage::from_pixel(size[0], size[1], image::Rgba(color))
+            .save(path)
+            .expect("image");
+    };
+    image(root.join("a b.png"), [2, 1], [9, 8, 7, 6]);
+    image(textures.join("shared.png"), [1, 1], [1, 2, 3, 255]);
+    fs::write(root.join("text.png"), "text").expect("file");
+    fs::write(root.join("a.gif"), b"GIF89a\x01\0\x01\0\0\0\0;").expect("file");
+    image(root.join("wide.png"), [8193, 1], [0; 4]);
+
+    let paint = |faces: &str, lines: &str| {
+        let obj = format!(
+            "mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nvt 0 0\nvt 1.5 0.25\nvt 0 1\nusemtl a\n{faces}\n"
+        );
+        fs::write(root.join("shape.obj"), obj).expect("OBJ");
+        fs::write(root.join("a.mtl"), format!("newmtl a\n{lines}\n")).expect("MTL");
+        load_painted(&root.join("shape.obj"))
+    };
+    let face = "f 1/1 2/2 3/3";
+    let painted = paint(
+        &format!("{face}\nf 1/3 3/3 4/1"),
+        "Kd 1 0 0\nmap_Kd a b.png",
+    )
+    .expect("OBJ");
+    let [part] = &painted.parts[..] else {
+        panic!("{painted:?}")
+    };
+    assert_eq!(part.material.diffuse, [1.0, 0.0, 0.0]);
+    let texture = part.texture.as_ref().expect("texture");
+    let image = &painted.images[texture.image];
+    assert_eq!((image.width, image.height), (2, 1));
+    assert_eq!(image.rgba, [9, 8, 7, 6, 9, 8, 7, 6]);
+    // The first corner is at two places of the image. Down there is up in the file.
+    let places = [[0.0, 1.0], [1.5, 0.75], [0.0, 0.0], [0.0, 0.0], [0.0, 1.0]];
+    assert_eq!(texture.coordinates, places);
+    assert_eq!(part.mesh.triangles, [[0, 1, 2], [3, 2, 4]]);
+    assert_eq!(part.mesh.vertices[0], part.mesh.vertices[3]);
+
+    for (lines, diffuse) in [
+        ("map_Kd shared.png", 0.6),
+        ("map_Kd shared.png\nKd 0 0 0", 0.0),
+        ("map_Kd ../materials/textures/shared.png\nKd 1 1 1", 1.0),
+    ] {
+        let painted = paint(face, lines).expect(lines);
+        assert_eq!(painted.parts[0].material.diffuse, [diffuse; 3], "{lines}");
+        assert_eq!(painted.images[0].rgba, [1, 2, 3, 255]);
+    }
+
+    // Each file once.
+    let twice = "Kd 1 0 0\nmap_Kd shared.png\nnewmtl b\nmap_Kd ../materials/textures/shared.png";
+    let painted = paint(&format!("{face}\nusemtl b\nf 1/1 3/3 4/1"), twice).expect("two");
+    assert_eq!((painted.parts.len(), painted.images.len()), (2, 1));
+    // One that names no file changes nothing.
+    let painted = paint(face, "map_Kd").expect("no file");
+    assert_eq!(painted.parts[0].material.diffuse, [0.0; 3]);
+    assert!(painted.parts[0].texture.is_none() && painted.images.is_empty());
+    // A flat triangle shows nothing, so it needs no coordinates.
+    let painted = paint(&format!("{face}\nf 1 1 2"), "map_Kd shared.png").expect("flat");
+    assert_eq!(painted.parts[0].mesh.triangles.len(), 1);
+    // Half of the light, which is 188 in sRGB.
+    for (name, bits) in [("grey8.png", 8), ("grey16.png", 16)] {
+        let path = root.join(name);
+        let saved = match bits {
+            8 => image::GrayImage::from_pixel(1, 1, image::Luma([128])).save(path),
+            _ => image::ImageBuffer::from_pixel(1, 1, image::Luma([32_896_u16])).save(path),
+        };
+        saved.expect("image");
+        let painted = paint(face, &format!("map_Kd {name}")).expect(name);
+        assert_eq!(painted.images[0].rgba, [188, 188, 188, 255], "{name}");
+    }
+    // The second would exceed what all may have, so it is not decoded.
+    let mut large = fs::read(textures.join("shared.png")).expect("image");
+    large[16..24].copy_from_slice(&[0, 0, 32, 0, 0, 0, 32, 0]);
+    let sum = large[12..29].iter().fold(u32::MAX, |sum, byte| {
+        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+            (sum >> 1) ^ (0xedb8_8320 * (sum & 1))
+        })
+    });
+    large[29..33].copy_from_slice(&(!sum).to_be_bytes());
+    fs::write(root.join("large.png"), large).expect("image");
+    let two = "map_Kd shared.png\nnewmtl b\nmap_Kd large.png";
+    let error = paint(&format!("{face}\nusemtl b\nf 1/1 3/3 4/1"), two).expect_err("too much");
+    assert!(error.0.contains("64 Mi pixels"), "{error}");
+
+    // A model has its images in any of its directories.
+    let deep = root.join("deep/er");
+    fs::create_dir_all(&deep).expect("directory");
+    let material = "newmtl a\nmap_Kd ../../../materials/textures/shared.png\n";
+    fs::write(deep.join("a.mtl"), material).expect("MTL");
+    let obj = "mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nusemtl a\nf 1/1 2/1 3/1\n";
+    fs::write(deep.join("shape.obj"), obj).expect("OBJ");
+    let error = load_painted(&deep.join("shape.obj")).expect_err("no model");
+    assert!(error.0.contains("outside its model"), "{error}");
+    fs::write(model.path().join("model.config"), "").expect("model");
+    load_painted(&deep.join("shape.obj")).expect("in the model");
+
+    let outside = tempfile::NamedTempFile::new().expect("file");
+    let outside = format!("map_Kd {}", outside.path().display());
+    for (faces, lines, reason) in [
+        // Whatever the others have.
+        (
+            &*format!("{face}\nf 1/1 2 3/3"),
+            "map_Kd a b.png",
+            "no coordinates",
+        ),
+        ("f 1 2 3", "map_Kd a b.png", "no coordinates"),
+        (face, "map_Kd -s 2 2 a b.png", "without options"),
+        (face, "map_Kd none.png", "No such file"),
+        (face, "map_Kd text.png", "only PNG and JPEG"),
+        (face, "map_Kd a.gif", "only PNG and JPEG"),
+        (face, "map_Kd wide.png", "wide.png"),
+        (face, &*outside, "outside its model"),
+    ] {
+        let error = paint(faces, lines).expect_err(lines);
+        assert!(error.0.contains(reason), "{lines}: {error}");
+    }
 }

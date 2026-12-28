@@ -49,20 +49,36 @@ image not at all. Other cameras ignore it, as upstream.
 
 Cameras render box, cylinder, sphere, ellipsoid, plane and mesh visuals. A plane is a
 rectangle that shows from the side of its normal only, as in Gazebo, and its normal must
-not be zero. A mesh is a whole local `.gltf`, `.glb`, `.stl` or `.obj` file of triangles,
-of at most 16 MiB. An STL or OBJ may have 131,072 vertices and 262,144 triangles, a glTF
-eight times as many. A triangle shows only from its front, as a closed shape needs.
+not be zero. A mesh is a whole local `.gltf`, `.glb`, `.dae`, `.stl` or `.obj` file of
+triangles, of at most 16 MiB; a `.dae` may have polygons too. An STL or OBJ may have
+131,072 vertices and 262,144 triangles, the others eight times as many. A triangle shows
+only from its front, as a closed shape needs.
 
-A visual must have a `<material>`, whose diffuse color the mesh has. Only an OBJ mesh may go
-without: as in Gazebo, it then has the materials of its file, from the `.mtl` files that it
-names, which must be in or below its directory. Their diffuse, specular and emissive colors
-and their roughness (`Pr`) show. Textures, transparency, metal (`Pm`) and faces without a
-material are refused. A file may have 4,096 materials, and each that a face has counts as a
-visual. Colors, materials and textures
-of other files are not used.
+A Collada (`.dae`) file has its unit applied and its up axis not, as in Gazebo. One with
+skinned meshes is refused.
 
-The web viewer refuses a mesh visual that has a `<material>`, and an OBJ that names
-materials, so a world with either kind cannot have both a camera and the viewer.
+A visual must have a `<material>`, whose diffuse color the mesh has. Only an OBJ or
+Collada mesh may go without: as in Gazebo, it then has the materials of its file. An OBJ
+has them in the `.mtl` files that it names, which must be in or below its directory.
+Diffuse, specular and emissive colors show, the roughness (`Pr`) of an OBJ, and a
+diffuse texture. Other textures, transparency, metal (`Pm`), constant shading and faces
+of an OBJ without a material are refused. Faces of a Collada file without one glow
+white, as in Gazebo. A file may have 4,096 materials, and each that a face has counts as
+a visual. Colors, materials and textures of other files are not used.
+
+A texture is a PNG or JPEG of at most 16 MiB and 8,192 pixels a side, and those of a
+file may have 64 Mi pixels together. The process of each camera holds its own copy, of
+5.3 bytes a pixel, and more while it loads. The file must be in the directory above that
+of the mesh, in the model directory, or below either; one not found from the mesh is
+sought in `../materials/textures`. A missing one is an error, where Gazebo shows the
+mesh without it. It repeats beyond its edges, and its alpha does not show. An image of
+only grey values gives amounts of light, not sRGB colors, as in Gazebo. A texture
+multiplies the diffuse color of an OBJ and replaces that of a Collada file. An OBJ
+material with one but without `Kd` has a diffuse color of 0.6; in Gazebo that holds only
+until a material of the file has a `Kd`, and later ones are black.
+
+The web viewer refuses a mesh visual that has a `<material>`, an OBJ that names materials,
+and every `.dae`, so a world with any of these cannot have both a camera and the viewer.
 
 The renderer of each camera reads a file when it first sees it, and again when it starts
 again, as after a reset. A file that cannot be read ends the run with its name.

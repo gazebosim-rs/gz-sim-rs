@@ -679,3 +679,97 @@ fn an_obj_mesh_without_a_material_has_those_of_its_file() {
     let error = format!("{:?}", view("", "", &many(4)).unwrap_err());
     assert!(error.contains("at most 4096"), "{error}");
 }
+
+#[test]
+fn a_collada_mesh_without_a_material_has_those_of_its_file() {
+    let part = |name: &str, color: &str, points: &str| {
+        let effect = format!(
+            "<effect id='{name}-e'><profile_COMMON><technique sid='common'><lambert><diffuse><color>{color} 1</color></diffuse></lambert></technique></profile_COMMON></effect>"
+        );
+        let material =
+            format!("<material id='{name}'><instance_effect url='#{name}-e'/></material>");
+        let geometry = format!(
+            "<geometry id='{name}-g'><mesh><source id='{name}-p'><float_array id='{name}-a' count='12'>{points}</float_array><technique_common><accessor source='#{name}-a' count='4' stride='3'><param name='X' type='float'/><param name='Y' type='float'/><param name='Z' type='float'/></accessor></technique_common></source><vertices id='{name}-v'><input semantic='POSITION' source='#{name}-p'/></vertices><polylist material='s' count='1'><input semantic='VERTEX' source='#{name}-v' offset='0'/><vcount>4</vcount><p>0 1 2 3</p></polylist></mesh></geometry>"
+        );
+        let node = format!(
+            "<node id='{name}-n'><instance_geometry url='#{name}-g'><bind_material><technique_common><instance_material symbol='s' target='#{name}'/></technique_common></bind_material></instance_geometry></node>"
+        );
+        [effect, material, geometry, node]
+    };
+    // Before the wall, facing the camera: to the left red, to the right green, in centimetres.
+    let [red, green] = [
+        part("red", "0.4 0 0", "0 100 -100 0 0 -100 0 0 100 0 100 100"),
+        part(
+            "green",
+            "0 0.4 0",
+            "0 0 -100 0 -100 -100 0 -100 100 0 0 100",
+        ),
+    ];
+    let [effects, materials, geometries, nodes] =
+        std::array::from_fn(|i| red[i].clone() + &green[i]);
+    let dae = format!(
+        "<COLLADA xmlns='http://www.collada.org/2005/11/COLLADASchema' version='1.4.1'><asset><unit meter='0.01'/><up_axis>Z_UP</up_axis></asset><library_effects>{effects}</library_effects><library_materials>{materials}</library_materials><library_geometries>{geometries}</library_geometries><library_visual_scenes><visual_scene id='s'>{nodes}</visual_scene></library_visual_scenes><scene><instance_visual_scene url='#s'/></scene></COLLADA>"
+    );
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("a.dae");
+    std::fs::write(&file, dae).unwrap();
+    let mesh = format!(
+        "<visual name='shape'><pose relative_to='body'>-1 0 0 0 0 0</pose><geometry><mesh><uri>file://{}</uri></mesh></geometry></visual>",
+        file.display()
+    );
+    let [color, depth] = rgbd_view_in(&mesh, "").unwrap();
+    let [wall, red, green] = [2, 100, 220].map(|column| {
+        let start = 3 * (100 * 320 + column);
+        <[u8; 3]>::try_from(&color[start..start + 3]).unwrap()
+    });
+    assert_eq!(wall, [255, 0, 0]);
+    assert!(
+        red[0] > 100 && red[0] < 200 && red[1..] == [0; 2],
+        "{red:?}"
+    );
+    assert_eq!(green, [0, red[0], 0]);
+    let metres = depths(&depth)[100 * 320 + 100];
+    assert!((metres - 1.5).abs() < 1e-4, "{metres}");
+}
+
+#[test]
+fn a_mesh_shows_the_texture_of_its_material() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("a.obj");
+    // Before the wall, facing the camera, from 1 m left to 1 m right and as high.
+    let obj = "mtllib a.mtl\nv 0 1 -1\nv 0 -1 -1\nv 0 -1 1\nv 0 1 1\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl a\nf 1/1 2/2 3/3\nf 1/1 3/3 4/4\n";
+    std::fs::write(&file, obj).unwrap();
+    std::fs::write(
+        root.path().join("a.mtl"),
+        "newmtl a\nKd 1 1 0\nmap_Kd a.png\n",
+    )
+    .unwrap();
+    // Red and green above blue and white, of which the material leaves no blue.
+    let colors = [[[255, 0, 0], [0, 255, 0]], [[0, 0, 255], [255; 3]]];
+    image::RgbImage::from_fn(16, 16, |x, y| {
+        image::Rgb(colors[y as usize / 8][x as usize / 8])
+    })
+    .save(root.path().join("a.png"))
+    .unwrap();
+    let mesh = format!(
+        "<visual name='shape'><pose relative_to='body'>-1 0 0 0 0 0</pose><geometry><mesh><uri>file://{}</uri></mesh></geometry></visual>",
+        file.display()
+    );
+    let [color, _] = rgbd_view_in(&mesh, "").unwrap();
+    let at = |row: usize, column: usize| {
+        let start = 3 * (row * 320 + column);
+        <[u8; 3]>::try_from(&color[start..start + 3]).unwrap()
+    };
+    let [red, green, blue, white] =
+        [(80, 100), (80, 220), (160, 100), (160, 220)].map(|(r, c)| at(r, c));
+    assert!(red[0] > 100 && red[1..] == [0; 2], "{red:?}");
+    assert!(
+        green[1] > 100 && [green[0], green[2]] == [0; 2],
+        "{green:?}"
+    );
+    assert_eq!(blue, [0; 3]);
+    assert!(
+        white[0] > 100 && white[0] == white[1] && white[2] == 0,
+        "{white:?}"
+    );
+}

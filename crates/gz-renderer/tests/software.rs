@@ -3,7 +3,7 @@
 #![cfg(feature = "gpu")]
 use glam::{DQuat, DVec3};
 use gz_render_frame::WorldPose;
-use gz_renderer::{BoxVisual, RenderError, Renderer, Snapshot};
+use gz_renderer::{BoxVisual, RenderError, Renderer, Snapshot, Texture};
 use std::time::Duration;
 
 fn retire_cancelled(renderer: &mut Renderer) {
@@ -2034,4 +2034,40 @@ fn many_large_meshes_fit_the_buffers_of_the_device() {
             .unwrap();
         renderer.update().unwrap();
     }
+}
+
+#[test]
+fn textures_that_cannot_be_drawn_are_refused() {
+    let mut renderer = Renderer::new().unwrap();
+    for (size, bytes) in [
+        ([0, 1], 0),
+        ([1, 0], 0),
+        ([1, 1], 3),
+        ([2, 1], 4),
+        ([1, 1 << 30], 4),
+    ] {
+        assert!(
+            matches!(
+                renderer.add_image(size, vec![0; bytes]),
+                Err(RenderError::InvalidImage)
+            ),
+            "{size:?}"
+        );
+    }
+    let first = renderer.add_image([1, 1], vec![255; 4]).unwrap();
+    let second = renderer.add_image([1, 1], vec![255; 4]).unwrap();
+    let corners = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let add = |renderer: &mut Renderer, image, coordinates: &[[f32; 2]]| {
+        let texture = Texture { image, coordinates };
+        renderer.add_textured_mesh(&corners, &[[0, 1, 2]], Some(texture))
+    };
+    assert!(add(&mut renderer, second, &[[0.0; 2]; 3]).is_ok());
+    for coordinates in [&[[0.0; 2]; 2][..], &[[0.0, f32::NAN]; 3]] {
+        let refused = add(&mut renderer, first, coordinates);
+        assert!(matches!(refused, Err(RenderError::InvalidMesh)));
+    }
+    // This renderer has no image.
+    let mut other = Renderer::new().unwrap();
+    let refused = add(&mut other, first, &[[0.0; 2]; 3]);
+    assert!(matches!(refused, Err(RenderError::InvalidMesh)));
 }

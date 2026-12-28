@@ -624,11 +624,8 @@ fn a_lit_scene_looks_the_same_far_from_the_world_origin() {
     assert!(read(&mut renderer) == near);
 }
 
-#[test]
-fn a_file_without_normals_is_lit_as_its_shape() {
-    let mut renderer = Renderer::new().unwrap();
-    let lighting = lit(vec![sun(1.0, true)]);
-    let boxes = image(&mut renderer, &scene(Some(lighting.clone())));
+/// The corners and triangles of a box of 1 m.
+fn cube() -> ([[f64; 3]; 8], [[u32; 3]; 12]) {
     let corner = |index: u32| [0, 1, 2].map(|axis| (index >> axis & 1) as f64 - 0.5);
     let faces = [
         [0, 2, 3, 1],
@@ -638,21 +635,77 @@ fn a_file_without_normals_is_lit_as_its_shape() {
         [0, 4, 6, 2],
         [1, 3, 7, 5],
     ];
-    let vertices = [0, 1, 2, 3, 4, 5, 6, 7].map(corner);
-    let triangles = faces.map(|[a, b, c, d]| [[a, b, c], [a, c, d]]);
-    let mesh = renderer
-        .add_mesh(&vertices, triangles.as_flattened())
-        .unwrap();
-    let mut scene = scene(Some(lighting));
+    let triangles = std::array::from_fn(|index| {
+        let [a, b, c, d] = faces[index / 2];
+        [[a, b, c], [a, c, d]][index % 2]
+    });
+    ([0, 1, 2, 3, 4, 5, 6, 7].map(corner), triangles)
+}
+
+/// The scene with a mesh as its wall.
+fn mesh_scene(mesh: MeshId, color: [f32; 3], lighting: Option<Lighting>) -> PrimitiveSnapshot {
+    let mut scene = scene(lighting);
     scene.visuals[1] = PrimitiveVisual::Mesh(MeshVisual {
         id: 2,
         pose: at(5.0, 0.0, 1.5),
         mesh,
         scale: DVec3::new(0.2, 2.0, 3.0),
-        color: COLOR,
+        color,
     });
-    let meshes = image(&mut renderer, &scene);
+    scene
+}
+
+#[test]
+fn a_file_without_normals_is_lit_as_its_shape() {
+    let mut renderer = Renderer::new().unwrap();
+    let lighting = lit(vec![sun(1.0, true)]);
+    let boxes = image(&mut renderer, &scene(Some(lighting.clone())));
+    let (vertices, triangles) = cube();
+    let mesh = renderer.add_mesh(&vertices, &triangles).unwrap();
+    let meshes = image(&mut renderer, &mesh_scene(mesh, COLOR, Some(lighting)));
     assert_near("mesh", &meshes, pixels(&boxes));
+}
+
+#[test]
+fn a_texture_is_lit_as_its_color() {
+    let mut renderer = Renderer::new().unwrap();
+    let (vertices, triangles) = cube();
+    let plain = renderer.add_mesh(&vertices, &triangles).unwrap();
+    // The place is in the left half of the image, which repeats.
+    let mut textured = |[r, g, b]: [u8; 3]| {
+        let image = renderer
+            .add_image([2, 1], vec![r, g, b, 255, 9, 9, 9, 255])
+            .unwrap();
+        let texture = Texture {
+            image,
+            coordinates: &[[1.25, -0.5]; 8],
+        };
+        let mesh = renderer.add_textured_mesh(&vertices, &triangles, Some(texture));
+        (mesh.unwrap(), [r, g, b])
+    };
+    let painted = [textured([188, 99, 255]), textured([40, 220, 130])];
+    let light = |color: f32| ((color + 0.055) / 1.055).powf(2.4);
+    let srgb = |light: f32| 1.055 * light.powf(1.0 / 2.4) - 0.055;
+    for (name, lighting) in [
+        ("ambient", Some(lit(vec![]))),
+        ("sun", Some(lit(vec![sun(1.0, true)]))),
+        ("spot", Some(lit(vec![lamp(spot())]))),
+        ("unlit", None),
+    ] {
+        // One after the other, on the same visual.
+        for (mesh, texture) in painted {
+            let color = std::array::from_fn(|i| {
+                let texture = light(f32::from(texture[i]) / 255.0);
+                match lighting {
+                    Some(_) => COLOR[i] * texture,
+                    None => srgb(light(COLOR[i]) * texture),
+                }
+            });
+            let expected = image(&mut renderer, &mesh_scene(plain, color, lighting.clone()));
+            let actual = image(&mut renderer, &mesh_scene(mesh, COLOR, lighting.clone()));
+            assert_near(name, &actual, pixels(&expected));
+        }
+    }
 }
 
 #[test]
