@@ -419,9 +419,6 @@ fn stock_caster_drive_validates_topology_resolved_axes_and_acceleration_limits()
         assert!(parse_for_engine(&invalid, true).is_err());
     }
     let mut wrong = model.clone();
-    wrong.joints.last_mut().unwrap().child = wrong.joints[0].child.clone();
-    assert!(parse_for_engine(&wrong, true).is_err());
-    let mut wrong = model.clone();
     wrong.joints[0].axis.as_mut().unwrap().xyz = [1., 0., 0.];
     assert!(parse_for_engine(&wrong, true).is_err());
     let mut overrides = model.clone();

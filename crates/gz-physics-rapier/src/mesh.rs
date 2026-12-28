@@ -5,13 +5,13 @@ use gz_physics::PhysicsError;
 use rapier3d_f64::{parry::utils::ccw_face_normal, prelude::*};
 use std::collections::{BTreeMap, BTreeSet};
 
-const MAX_VERTICES: usize = 131_072;
+pub(super) const MAX_VERTICES: usize = 131_072;
 const MAX_TRIANGLES: usize = 262_144;
 // Supporting-plane admission is O(vertices * triangles), before construction.
 const MAX_DYNAMIC_VERTICES: usize = 512;
 const MAX_DYNAMIC_TRIANGLES: usize = 1_024;
 
-fn invalid(message: &str) -> PhysicsError {
+pub(super) fn invalid(message: &str) -> PhysicsError {
     PhysicsError::Native {
         engine: "rapier",
         message: message.into(),

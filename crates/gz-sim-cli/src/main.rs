@@ -48,6 +48,9 @@ struct Args {
     /// Use a 120 Hz fixed-body contact response in local multi-fidelity physics (default 60 Hz).
     #[arg(long, conflicts_with = "replay")]
     stiff_static_contacts: bool,
+    /// Collide with the convex hulls of the meshes of moving links in local multi-fidelity physics.
+    #[arg(long, conflicts_with = "replay")]
+    convex_hulls: bool,
     /// Use SDFormat friction for omitted collision surfaces in the local CPU engine.
     #[arg(long, conflicts_with = "replay")]
     sdf_default_friction: bool,
@@ -198,6 +201,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             rapier_per_point_friction: args.rapier_per_point_friction,
             rapier_axial_cap_impact: args.rapier_axial_cap_impact,
             stiff_static_contacts: args.stiff_static_contacts,
+            convex_hulls: args.convex_hulls,
             sdf_default_friction: args.sdf_default_friction,
             gpu_adapter: args.gpu_adapter.as_deref(),
             ..Default::default()
