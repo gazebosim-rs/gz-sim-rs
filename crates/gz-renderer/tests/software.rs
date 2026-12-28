@@ -100,7 +100,7 @@ fn software_box_snapshot_and_cancellation() {
         Err(RenderError::SnapshotBusy)
     ));
     let mut invalid = snapshot.clone();
-    invalid.visuals = vec![snapshot.visuals[0].clone(); 129];
+    invalid.visuals = vec![snapshot.visuals[0].clone(); gz_renderer::MAX_VISUALS + 1];
     assert!(matches!(
         renderer.set_snapshot(&invalid),
         Err(RenderError::InvalidIds)
@@ -824,6 +824,7 @@ fn software_cylinder_side_endcap_rotation_and_box_occlusion_are_real_pixels() {
         time: Duration::from_millis(2),
         origin,
         visuals: vec![PrimitiveVisual::Box(cube.clone())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, calibration, camera)
@@ -1061,6 +1062,7 @@ fn software_spheres_preserve_silhouette_occlusion_origin_and_shape_round_trip() 
             PrimitiveVisual::Box(backdrop.clone()),
             PrimitiveVisual::Box(near_box.clone()),
         ],
+        lighting: None,
     };
     // A rejected sphere must preserve an actual asynchronous box frame and stamp.
     renderer.request_readback().unwrap();
@@ -1301,6 +1303,7 @@ fn software_ellipsoids_preserve_axis_silhouette_occlusion_and_exact_old_frames()
             PrimitiveVisual::Box(backdrop.clone()),
             PrimitiveVisual::Box(near_box.clone()),
         ],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, calibration, camera)
@@ -1690,6 +1693,7 @@ fn software_primitive_depth_matches_finite_meshes_and_preserves_modes_and_old_fr
             PrimitiveVisual::Box(backdrop.clone()),
             PrimitiveVisual::Box(occluder.clone()),
         ],
+        lighting: None,
     };
     // Independently create the pinned meshes, never clone installed GPU assets.
     let cube = Cuboid::new(1., 1., 1.).mesh().build();
@@ -1934,6 +1938,7 @@ fn surfaces_before_the_near_plane_read_minus_infinity_and_those_behind_the_camer
             cube(5, [0.86, 1.0, -0.2], DVec3::new(0.02, 2.0, 0.1)),
             cube(6, [1.01, 1.0, 0.25], DVec3::new(0.02, 2.0, 0.1)),
         ],
+        lighting: None,
     };
     renderer
         .set_calibrated_rgbd_primitive_snapshot(&snapshot, calibration, camera)
@@ -2005,6 +2010,7 @@ fn meshes_that_cannot_be_drawn_are_refused() {
             scale: DVec3::ONE,
             color: [1.0; 3],
         })],
+        lighting: None,
     };
     let calibration =
         gz_render_frame::camera::Calibration::from_horizontal_fov(64, 64, 1.0, 1.0, 10.0).unwrap();

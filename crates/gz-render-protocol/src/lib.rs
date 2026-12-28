@@ -4,10 +4,14 @@ use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
 pub const PROTOCOL_VERSION: u16 = 10;
-const MAX_MESSAGE: usize = 1 << 20;
+const MAX_MESSAGE: usize = 1 << 25;
 /// Linux allows no longer path.
 const MAX_PATH: usize = 4096;
-const MAX_VISUALS: usize = 128;
+/// The most visuals in a snapshot.
+pub const MAX_VISUALS: usize = 4096;
+/// The most lights in a snapshot, and of those the most that cast shadows.
+pub const MAX_LIGHTS: usize = 16;
+pub const MAX_SHADOW_LIGHTS: usize = 10;
 const PIXELS: usize = 64 * 64 * 4;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -83,6 +87,64 @@ pub struct Camera {
     pub translation: [f64; 3],
     pub rotation: [f64; 4],
 }
+/// The lights of a scene and what its visuals do with them. Colors are linear.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lighting {
+    pub ambient: [f32; 3],
+    pub background: [f32; 3],
+    pub lights: Vec<Light>,
+    /// Of the visuals that have more than a diffuse color.
+    pub surfaces: Vec<Surface>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Surface {
+    /// Of the visual.
+    pub id: u64,
+    pub specular: [f32; 3],
+    pub emissive: [f32; 3],
+    pub casts_shadows: bool,
+    /// Without it, the image shows only the shadow of the visual.
+    pub visible: bool,
+}
+/// A light in Gazebo world axes. Colors include its intensity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Light {
+    pub kind: LightKind,
+    pub diffuse: [f32; 3],
+    pub specular: [f32; 3],
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum LightKind {
+    Directional {
+        direction: [f64; 3],
+        casts_shadows: bool,
+    },
+    Point {
+        position: [f64; 3],
+        reach: Reach,
+    },
+    Spot {
+        position: [f64; 3],
+        reach: Reach,
+        direction: [f64; 3],
+        /// Radians from side to side, up to half a turn, of the full light and of all light.
+        inner_angle: f64,
+        outer_angle: f64,
+        falloff: f64,
+    },
+}
+/// How light fades with distance.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reach {
+    pub range: f64,
+    pub linear: f64,
+    pub quadratic: f64,
+}
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Request {
@@ -105,6 +167,8 @@ pub enum Request {
         origin: [f64; 3],
         visuals: Vec<ShapeVisual>,
         camera: Box<Camera>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lighting: Option<Box<Lighting>>,
     },
     CalibratedDepthSnapshot {
         request_id: u64,
@@ -127,6 +191,8 @@ pub enum Request {
         origin: [f64; 3],
         visuals: Vec<ShapeVisual>,
         camera: Box<Camera>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lighting: Option<Box<Lighting>>,
     },
     Capture {
         request_id: u64,
@@ -285,6 +351,41 @@ fn valid_shape_snapshot(
                 }
         })
 }
+fn valid_lighting(lighting: &Lighting) -> bool {
+    let color = |color: &[f32; 3]| color.iter().all(|x| x.is_finite());
+    let light = |light: &Light| {
+        let place = match &light.kind {
+            LightKind::Directional { direction, .. } => direction.to_vec(),
+            LightKind::Point { position, reach } => {
+                [&position[..], &[reach.range, reach.linear, reach.quadratic]].concat()
+            }
+            LightKind::Spot {
+                position,
+                reach,
+                direction,
+                inner_angle,
+                outer_angle,
+                falloff,
+            } => [
+                &position[..],
+                direction,
+                &[reach.range, reach.linear, reach.quadratic],
+                &[*inner_angle, *outer_angle, *falloff],
+            ]
+            .concat(),
+        };
+        place.iter().all(|x| x.is_finite()) && color(&light.diffuse) && color(&light.specular)
+    };
+    color(&lighting.ambient)
+        && color(&lighting.background)
+        && lighting.lights.len() <= MAX_LIGHTS
+        && lighting.lights.iter().all(light)
+        && lighting.surfaces.len() <= MAX_VISUALS
+        && lighting
+            .surfaces
+            .iter()
+            .all(|surface| color(&surface.specular) && color(&surface.emissive))
+}
 fn valid_camera(camera: &Camera) -> bool {
     [
         camera.fx,
@@ -351,8 +452,13 @@ impl Request {
                 origin,
                 visuals,
                 camera,
+                lighting,
+            } => {
+                valid_shape_snapshot(*request_id, stamp, origin, visuals)
+                    && valid_camera(camera)
+                    && lighting.as_deref().is_none_or(valid_lighting)
             }
-            | Self::CalibratedDepthShapeSnapshot {
+            Self::CalibratedDepthShapeSnapshot {
                 request_id,
                 stamp,
                 origin,
@@ -365,9 +471,11 @@ impl Request {
                 origin,
                 visuals,
                 camera,
+                lighting,
             } => {
                 valid_shape_snapshot(*request_id, stamp, origin, visuals)
                     && valid_camera(camera)
+                    && lighting.as_deref().is_none_or(valid_lighting)
                     && camera.skew == 0.0
                     && camera.tx == 0.0
                     && camera.ty == 0.0

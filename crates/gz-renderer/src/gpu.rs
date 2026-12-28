@@ -51,10 +51,12 @@ pub use depth::DepthFrame;
 #[path = "rgbd.rs"]
 mod rgbd;
 pub use rgbd::RgbdFrame;
+#[path = "surface.rs"]
+mod surface;
+pub use gz_render_protocol::{Light, LightKind, Lighting, MAX_LIGHTS, MAX_VISUALS, Reach, Surface};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
-const MAX_OBJECTS: usize = 128;
 // Concurrent wgpu Vulkan instance creation crashes with an installed NVIDIA ICD
 // even when that ICD has no usable device. Keep our own creation serialized.
 static VULKAN_INIT: Mutex<()> = Mutex::new(());
@@ -127,6 +129,8 @@ pub struct PrimitiveSnapshot {
     pub time: Duration,
     pub origin: DVec3,
     pub visuals: Vec<PrimitiveVisual>,
+    /// Without it, each visual has its plain color everywhere.
+    pub lighting: Option<Lighting>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MeshKind {
@@ -240,7 +244,7 @@ pub enum RenderError {
     InvalidVisual,
     #[error("mesh is unknown, empty, not finite or has an index out of range")]
     InvalidMesh,
-    #[error("directional light ID, direction, linear RGB or illuminance is invalid")]
+    #[error("a light, or the color of a lit surface, is invalid")]
     InvalidLight,
     #[error("a readback is already in flight")]
     Busy,
@@ -355,6 +359,7 @@ pub struct Renderer {
     sphere_mesh: Option<Handle<Mesh>>,
     loaded_meshes: Vec<Handle<Mesh>>,
     visuals: BTreeMap<u64, VisualEntity>,
+    lit: surface::LitScene,
     light: Option<(u64, Entity)>,
     stamp: Option<(u64, Duration)>,
     pending: Option<Pending>,
@@ -385,7 +390,11 @@ impl Renderer {
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
         let info = adapter.get_info();
         let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                // Without it, Bevy's shadow maps lose large shapes.
+                required_features: wgpu::Features::DEPTH_CLIP_CONTROL,
+                ..default()
+            }))?;
         let max_buffer = device.limits().max_buffer_size;
         let render_creation = RenderCreation::manual(
             RenderDevice::from(device),
@@ -421,6 +430,7 @@ impl Renderer {
                 plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
         }
         app.add_plugins(plugins);
+        surface::add_plugin(&mut app);
         app.insert_resource(DeviceFailure::default());
         app.insert_resource(RenderErrorHandler(|error, main, _render| {
             main.resource_mut::<DeviceFailure>().0 =
@@ -477,6 +487,7 @@ impl Renderer {
             sphere_mesh: None,
             loaded_meshes: Vec::new(),
             visuals: BTreeMap::new(),
+            lit: default(),
             light: None,
             stamp: None,
             pending: None,
@@ -602,10 +613,11 @@ impl Renderer {
             visuals: snapshot
                 .visuals
                 .iter()
-                .take(MAX_OBJECTS + 1)
+                .take(MAX_VISUALS + 1)
                 .cloned()
                 .map(PrimitiveVisual::Box)
                 .collect(),
+            lighting: None,
         };
         self.set_primitive_snapshot_with_light(&primitives, light, dimensions)
     }
@@ -618,7 +630,11 @@ impl Renderer {
     ) -> Result<(), RenderError> {
         self.check_device()?;
         let derived_light = light.map(derive_light).transpose()?;
-        if snapshot.visuals.len() > MAX_OBJECTS {
+        let lighting = match &snapshot.lighting {
+            Some(lighting) => Some((lighting, surface::prepare(lighting, snapshot.origin)?)),
+            None => None,
+        };
+        if snapshot.visuals.len() > MAX_VISUALS {
             return Err(RenderError::InvalidIds);
         }
         let mut ids = BTreeSet::new();
@@ -799,7 +815,7 @@ impl Renderer {
             .visuals
             .keys()
             .copied()
-            .filter(|id| !ids.contains(id))
+            .filter(|id| lighting.is_some() || !ids.contains(id))
             .collect();
         for id in removed {
             let old = self.visuals.remove(&id).expect("key was just collected");
@@ -809,22 +825,44 @@ impl Renderer {
                 .resource_mut::<Assets<StandardMaterial>>()
                 .remove(old.material.id());
         }
-        for (id, color, kind, transform) in converted {
-            let mesh = match kind {
-                MeshKind::Box => self.mesh.clone(),
-                MeshKind::Cylinder => self
-                    .cylinder_mesh
-                    .as_ref()
-                    .expect("validated cylinder mesh")
-                    .clone(),
-                MeshKind::Sphere => self
-                    .sphere_mesh
-                    .as_ref()
-                    .expect("validated sphere mesh")
-                    .clone(),
-                MeshKind::Plane => self.plane_mesh.clone(),
-                MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].clone(),
-            };
+        let shapes: Vec<_> = converted
+            .into_iter()
+            .map(|(id, color, kind, transform)| surface::Shape {
+                id,
+                color,
+                mesh: self.mesh(kind),
+                transform,
+            })
+            .collect();
+        match lighting {
+            Some((lighting, prepared)) => {
+                self.lit
+                    .show(self.app.world_mut(), lighting, prepared, shapes);
+            }
+            None => {
+                self.lit.clear(self.app.world_mut());
+                self.show_plain(shapes, lit, was_lit);
+            }
+        }
+        self.stamp = Some((snapshot.epoch, snapshot.time));
+        self.app.world_mut().entity_mut(self.camera).insert((
+            Transform::from_xyz(0.0, 0.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
+            Projection::Perspective(default()),
+        ));
+        self.snapshot_dirty = true;
+        self.ready_last_update = false;
+        self.ready = false;
+        Ok(())
+    }
+
+    fn show_plain(&mut self, shapes: Vec<surface::Shape>, lit: bool, was_lit: bool) {
+        for shape in shapes {
+            let surface::Shape {
+                id,
+                color,
+                mesh,
+                transform,
+            } = shape;
             let color = Color::srgb(color[0], color[1], color[2]);
             if let Some(existing) = self.visuals.get_mut(&id) {
                 if existing.mesh.id() != mesh.id() {
@@ -894,15 +932,25 @@ impl Renderer {
                 );
             }
         }
-        self.stamp = Some((snapshot.epoch, snapshot.time));
-        self.app.world_mut().entity_mut(self.camera).insert((
-            Transform::from_xyz(0.0, 0.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
-            Projection::Perspective(default()),
-        ));
-        self.snapshot_dirty = true;
-        self.ready_last_update = false;
-        self.ready = false;
-        Ok(())
+    }
+
+    /// The mesh of a visual that passed the checks.
+    fn mesh(&self, kind: MeshKind) -> Handle<Mesh> {
+        match kind {
+            MeshKind::Box => self.mesh.clone(),
+            MeshKind::Cylinder => self
+                .cylinder_mesh
+                .as_ref()
+                .expect("validated cylinder mesh")
+                .clone(),
+            MeshKind::Sphere => self
+                .sphere_mesh
+                .as_ref()
+                .expect("validated sphere mesh")
+                .clone(),
+            MeshKind::Plane => self.plane_mesh.clone(),
+            MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].clone(),
+        }
     }
 
     /// Install a calibrated camera with this complete scene snapshot.
@@ -1314,17 +1362,22 @@ impl Renderer {
             return false;
         };
         images.get(self.target.id()).is_some()
-            && self.visuals.values().all(|visual| {
-                let Some(visibility) = self.app.world().get::<ViewVisibility>(visual.entity) else {
-                    return false;
-                };
-                !visibility.get()
-                    || (meshes.get(visual.mesh.id()).is_some()
-                        && materials.get(visual.material.id()).is_some()
-                        && instances.instances.contains_key(
-                            &bevy::render::sync_world::MainEntity::from(visual.entity),
-                        ))
-            })
+            && self
+                .visuals
+                .values()
+                .map(|visual| (visual.entity, &visual.mesh, visual.material.id().untyped()))
+                .chain(self.lit.assets())
+                .all(|(entity, mesh, material)| {
+                    let Some(visibility) = self.app.world().get::<ViewVisibility>(entity) else {
+                        return false;
+                    };
+                    !visibility.get()
+                        || (meshes.get(mesh.id()).is_some()
+                            && materials.get(material).is_some()
+                            && instances
+                                .instances
+                                .contains_key(&bevy::render::sync_world::MainEntity::from(entity)))
+                })
     }
 
     /// Request one asynchronous readback. A cancelled request occupies the slot until it retires.

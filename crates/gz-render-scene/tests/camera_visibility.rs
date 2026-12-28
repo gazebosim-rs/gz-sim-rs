@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use bevy_ecs::entity::Entity;
-use gz_render_protocol::{Geometry, Request};
+use gz_render_protocol::{Geometry, MAX_VISUALS, Request};
 use gz_render_scene::{SnapshotError, extract, extract_camera};
 use gz_sim_core::{EntityId, Simulation, assign_id, entity_by_id};
 use gz_sim_scene::{
@@ -320,7 +320,7 @@ fn global_visual_limit_is_enforced_before_zero_mask_filtering() {
         .clone();
     properties.0.visibility_flags = 0;
     let pose = *sim.world().get::<WorldPose>(template).unwrap();
-    for _ in visuals.len()..128 {
+    for _ in visuals.len()..MAX_VISUALS {
         let entity = sim
             .world_mut()
             .spawn((

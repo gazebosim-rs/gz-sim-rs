@@ -142,7 +142,7 @@ remain unchanged pending the next consolidated required gate.
 ## M66 calibrated RGB spheres (Source complete, verification pending)
 
 `SphereVisual { id, pose, radius, color }` joins Box and Cylinder in the existing
-`PrimitiveSnapshot` RGB setter. The shared 128-visual count and ID namespace,
+`PrimitiveSnapshot` RGB setter. The shared 4,096-visual count and ID namespace,
 opaque finite RGB, f64 pose/origin/calibration and positive finite dimensions
 are validated before any asset/entity/camera/stamp mutation or readback
 cancellation. Radius and diameter must remain positive and finite after f32
@@ -176,7 +176,7 @@ installed-worker distribution. M65's installed 35-example Latest is unchanged.
 snapshot RGB path. Radii are local Gazebo X/Y/Z semiaxes. Every radius and its
 diameter must be positive finite in f64 and after f32 narrowing, before any
 asset/entity/camera/stamp mutation or pending readback cancellation. Shared IDs,
-128 visuals, material, pose and calibration admission are unchanged. This API
+4,096 visuals, material, pose and calibration admission are unchanged. This API
 validates canonical values; the consumed SDF parser's whole-unit-triple fallback
 for any nonpositive XML radius remains outside renderer policy.
 

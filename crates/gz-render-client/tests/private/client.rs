@@ -890,6 +890,7 @@ fn shape_snapshot() -> Request {
             },
             color: [1.0, 0.0, 0.0],
         }],
+        lighting: None,
     }
 }
 #[test]
@@ -1107,6 +1108,7 @@ fn depth_shape_snapshot() -> Request {
         origin,
         visuals,
         camera,
+        ..
     } = shape_snapshot()
     else {
         unreachable!()
@@ -1273,6 +1275,7 @@ fn rgbd_snapshot(fault: u8) -> Request {
         mut origin,
         visuals,
         camera,
+        ..
     } = shape_snapshot()
     else {
         unreachable!()
@@ -1284,6 +1287,7 @@ fn rgbd_snapshot(fault: u8) -> Request {
         origin,
         visuals,
         camera,
+        lighting: None,
     }
 }
 

@@ -1939,6 +1939,7 @@ fn cylinder_snapshot(request_id: u64, stamp: Stamp) -> Request {
                 color: [0.0, 0.0, 1.0],
             },
         ],
+        lighting: None,
     }
 }
 #[test]

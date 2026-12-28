@@ -881,7 +881,7 @@ fn depth_admission_and_missing_resources_preserve_single_slot_ownership() {
         .pixels
         .clone();
     let mut excessive = snapshot.clone();
-    excessive.visuals = (0..=MAX_OBJECTS)
+    excessive.visuals = (0..=MAX_VISUALS)
         .map(|index| BoxVisual {
             id: index as u64 + 1,
             pose: WorldPose {
@@ -1083,6 +1083,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
         time: Duration::from_millis(2),
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Cylinder(primitive_cylinder())],
+        lighting: None,
     };
     let assert_unchanged = |renderer: &Renderer| {
         assert!(renderer.cylinder_mesh.is_none());
@@ -1176,7 +1177,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
         assert_unchanged(&renderer);
     }
     let mut full = valid.clone();
-    full.visuals = (1_u64..=129)
+    full.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| {
             if id.is_multiple_of(2) {
                 PrimitiveVisual::Box(BoxVisual {
@@ -1202,7 +1203,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
     renderer
         .set_calibrated_primitive_snapshot(&full, calibration, camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
         before_meshes + 1
@@ -1243,6 +1244,7 @@ fn unit_cylinder_axis_caps_and_shape_replacement_reuse_bounded_meshes() {
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Cylinder(cylinder)],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera)
@@ -1426,6 +1428,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     let unchanged = |r: &Renderer| {
         assert!(r.sphere_mesh.is_none() && r.cylinder_mesh.is_none());
@@ -1516,7 +1519,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
     ));
     unchanged(&renderer);
     let mut full = valid.clone();
-    full.visuals = (1_u64..=129)
+    full.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| match id % 3 {
             0 => PrimitiveVisual::Box(BoxVisual {
                 id,
@@ -1543,7 +1546,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
     renderer
         .set_calibrated_primitive_snapshot(&full, primitive_calibration(), camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
         meshes + 2
@@ -1571,6 +1574,7 @@ fn unit_uv_sphere_and_three_shape_replacements_keep_selected_mesh_and_asset_boun
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera)
@@ -1754,6 +1758,7 @@ fn sphere_snapshot_busy_depth_and_cancelled_slot_keep_their_original_ownership()
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     assert!(matches!(
         renderer.set_calibrated_primitive_snapshot(&sphere, primitive_calibration(), camera),
@@ -1906,6 +1911,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Ellipsoid(primitive_ellipsoid())],
+        lighting: None,
     };
     for axis in 0..3 {
         for radius in [
@@ -1960,7 +1966,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
         unchanged(&renderer);
     }
     let mut mixed = valid.clone();
-    mixed.visuals = (1..=129)
+    mixed.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| match id % 4 {
             0 => PrimitiveVisual::Box(BoxVisual {
                 id,
@@ -1991,7 +1997,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
     renderer
         .set_calibrated_primitive_snapshot(&mixed, primitive_calibration(), camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert!(!renderer.pending.as_ref().unwrap().valid);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
@@ -2017,6 +2023,7 @@ fn ellipsoid_first_reuses_sphere_mesh_and_axis_scale_through_all_replacements() 
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Ellipsoid(primitive_ellipsoid())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera)
@@ -2164,6 +2171,7 @@ fn ellipsoid_busy_depth_and_buffered_retirement_preserve_single_capture_ownershi
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Ellipsoid(primitive_ellipsoid())],
+        lighting: None,
     };
     assert!(matches!(
         renderer.set_calibrated_primitive_snapshot(&snapshot, primitive_calibration(), camera),
@@ -2238,6 +2246,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
         time: Duration::from_millis(3),
         origin: DVec3::ZERO,
         visuals: vec![PrimitiveVisual::Sphere(primitive_sphere())],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_depth_snapshot(&scene, calibration, camera)
@@ -2330,7 +2339,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
         renderer.set_calibrated_primitive_depth_snapshot(&scene, calibration, camera),
         Err(RenderError::InvalidIds)
     ));
-    scene.visuals = (1..=129)
+    scene.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| {
             let mut v = primitive_sphere();
             v.id = id;
@@ -2359,7 +2368,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
     ));
     assert!(renderer.pending.as_ref().unwrap().valid);
     renderer.snapshot_dirty = false;
-    scene.visuals = (1..=128)
+    scene.visuals = (1..=MAX_VISUALS as u64)
         .map(|id| {
             let mut v = primitive_sphere();
             v.id = id;
@@ -2369,7 +2378,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
     renderer
         .set_calibrated_primitive_depth_snapshot(&scene, calibration, camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert!(!renderer.pending.as_ref().unwrap().valid);
     assert!(renderer.take_frame().unwrap().is_none());
     assert!(!renderer.readback_in_flight());
@@ -2393,6 +2402,7 @@ fn primitive_depth_selected_meshes_and_rgb_transitions_keep_three_asset_ownershi
         time: Duration::ZERO,
         origin: DVec3::ZERO,
         visuals: vec![],
+        lighting: None,
     };
     renderer
         .set_calibrated_primitive_depth_snapshot(&scene, calibration, camera)
@@ -2519,6 +2529,7 @@ fn rgbd_admission_is_effect_free_and_the_real_dual_copy_retains_one_shared_slot(
         time: Duration::from_millis(17),
         origin: DVec3::ZERO,
         visuals: vec![],
+        lighting: None,
     };
     let pose = WorldPose {
         translation: DVec3::ZERO,

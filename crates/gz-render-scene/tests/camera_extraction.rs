@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 
-use gz_render_protocol::Request;
+use gz_render_protocol::{MAX_VISUALS, Request};
 use gz_render_scene::{SnapshotError, extract_camera};
 use gz_sim_core::assign_id;
 use gz_sim_scene::{CameraSensor, EntityKind, PhysicsEngine, WorldPose, load_world_with_sdf_step};
@@ -294,6 +294,7 @@ fn loaded_rgb_cylinder_geometry_preserves_boxes_material_and_origin_contract() {
         origin,
         camera,
         visuals,
+        ..
     } = extract_camera(&sim, id, 9, [0.0; 3]).unwrap()
     else {
         panic!("required RGB shape snapshot");
@@ -777,7 +778,7 @@ fn sphere_rgb_shapes_keep_shared_identity_and_visual_bound() {
     let material = sim.world().get::<VisualMaterial>(visual).unwrap().clone();
     let properties = sim.world().get::<VisualProperties>(visual).unwrap().clone();
     let pose = *sim.world().get::<WorldPose>(visual).unwrap();
-    for n in 0..125 {
+    for n in 3..MAX_VISUALS {
         let geometry = match n % 3 {
             0 => sdformat::Geometry::Sphere { radius: 0.5 },
             1 => sdformat::Geometry::Cylinder {
@@ -801,9 +802,9 @@ fn sphere_rgb_shapes_keep_shared_identity_and_visual_bound() {
     let Request::CalibratedShapeSnapshot { visuals, .. } =
         extract_camera(&sim, id, 1, [0.0; 3]).unwrap()
     else {
-        panic!("mixed128")
+        panic!("mixed shapes")
     };
-    assert_eq!(visuals.len(), 128);
+    assert_eq!(visuals.len(), MAX_VISUALS);
     assert!(visuals.windows(2).all(|p| p[0].id < p[1].id));
     let extra = sim
         .world_mut()
@@ -1108,7 +1109,7 @@ fn ellipsoid_rgb_mixed_shapes_share_128_ids_and_reject_missing_identity() {
     let material = sim.world().get::<VisualMaterial>(visual).unwrap().clone();
     let properties = sim.world().get::<VisualProperties>(visual).unwrap().clone();
     let pose = *sim.world().get::<WorldPose>(visual).unwrap();
-    for n in 0..125 {
+    for n in 3..MAX_VISUALS {
         let geometry = match n % 4 {
             0 => sdformat::Geometry::Ellipsoid {
                 radii: [0.2, 0.3, 0.4],
@@ -1135,9 +1136,9 @@ fn ellipsoid_rgb_mixed_shapes_share_128_ids_and_reject_missing_identity() {
     let Request::CalibratedShapeSnapshot { visuals, .. } =
         extract_camera(&sim, id, 1, [0.0; 3]).unwrap()
     else {
-        panic!("mixed128")
+        panic!("mixed shapes")
     };
-    assert_eq!(visuals.len(), 128);
+    assert_eq!(visuals.len(), MAX_VISUALS);
     assert!(visuals.windows(2).all(|rows| rows[0].id < rows[1].id));
     let extra = sim
         .world_mut()
@@ -1476,7 +1477,7 @@ fn depth_primitives_keep_semantic_faults_unsupported_shapes_and_shared_128_ident
     let material = sim.world().get::<VisualMaterial>(visual).unwrap().clone();
     let properties = sim.world().get::<VisualProperties>(visual).unwrap().clone();
     let pose = *sim.world().get::<WorldPose>(visual).unwrap();
-    for _ in 0..123 {
+    for _ in 5..MAX_VISUALS {
         let entity = sim
             .world_mut()
             .spawn((
@@ -1492,9 +1493,9 @@ fn depth_primitives_keep_semantic_faults_unsupported_shapes_and_shared_128_ident
     let Request::CalibratedDepthShapeSnapshot { visuals, .. } =
         extract_camera(&sim, id, 2, [0.0; 3]).unwrap()
     else {
-        panic!("128 depth visuals")
+        panic!("depth visuals")
     };
-    assert_eq!(visuals.len(), 128);
+    assert_eq!(visuals.len(), MAX_VISUALS);
     assert!(visuals.windows(2).all(|rows| rows[0].id < rows[1].id));
     let extra = sim
         .world_mut()
