@@ -51,6 +51,16 @@ pub(crate) const IMU: Type = message(
     "Imu",
     "RIHS01_7d9a00ff131080897a5ec7e26e315954b8eae3353c3f995c55faf71574000b5b",
 );
+pub(crate) const IMAGE: Type = message(
+    "sensor_msgs",
+    "Image",
+    "RIHS01_d31d41a9a4c4bc8eae9be757b0beed306564f7526c88ea6a4588fb9582527d47",
+);
+pub(crate) const CAMERA_INFO: Type = message(
+    "sensor_msgs",
+    "CameraInfo",
+    "RIHS01_b3dfd68ff46c9d56c80fd3bd4ed22c7a4ddce8c8348f2f59c299e73118e7e275",
+);
 pub(crate) const TWIST: Type = message(
     "geometry_msgs",
     "Twist",
