@@ -126,6 +126,13 @@ impl Surface {
         if points.as_flattened().iter().any(|value| !value.is_finite()) {
             return Err(invalid(format!("{kind} position must be finite")));
         }
+        if coordinates
+            .as_flattened()
+            .iter()
+            .any(|value| !value.is_finite())
+        {
+            return Err(invalid(format!("{kind} texture coordinate must be finite")));
+        }
         if self.mesh.triangles.len() == max_triangles {
             return Err(invalid(format!("{kind} exceeds {max_triangles} triangles")));
         }

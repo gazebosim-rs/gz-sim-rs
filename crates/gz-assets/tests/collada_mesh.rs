@@ -227,7 +227,7 @@ fn a_texture_has_the_place_of_each_corner() {
     let places = "<source id='t'><float_array id='b' count='8'>0 0 1 0 1 0.75 0 0.75</float_array><technique_common>\
         <accessor source='#b' count='4' stride='2'><param name='S' type='float'/><param name='T' type='float'/></accessor>\
         </technique_common></source><vertices id='v'>";
-    let paint = |shift: &str| {
+    let paint = |shift: &str, places: &str| {
         let text = scene(shift)
             .replace("<library_effects>", IMAGE)
             .replace("<color>0.2 0.4 0.6 1</color>", "<texture texture='i' texcoord='UV'/>")
@@ -240,10 +240,12 @@ fn a_texture_has_the_place_of_each_corner() {
         image::RgbaImage::from_pixel(1, 1, image::Rgba([1, 2, 3, 255]))
             .save(file.0.path().join("steel.png"))
             .expect("image");
-        load_painted(&file.path()).expect("parts")
+        load_painted(&file.path())
     };
+    let error = paint("", &places.replace("0.75", "1e40")).expect_err("infinite");
+    assert!(error.0.contains("coordinate must be finite"), "{error}");
     for (shift, mirrored) in [("", false), ("<scale>1 -1 1</scale>", true)] {
-        let painted = paint(shift);
+        let painted = paint(shift, places).expect("parts");
         let [white, steel] = &painted.parts[..] else {
             panic!("two materials")
         };
