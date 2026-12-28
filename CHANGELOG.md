@@ -19,26 +19,23 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- `CollisionGeometry` holds the shape each collision declares, on collision
+  entities, runtime clones included; reset restores it.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
   rays, answered from several threads exactly as `cast_ray` answers them.
+- The `Sensors` system may be declared on a model, as robots described in URDF do, and
+  on several. It serves the world, as upstream.
+- The multifidelity engine applies the `<friction>` of a revolute or prismatic
+  joint's `<dynamics>` where it applies `<damping>`: in a model that also has a
+  joint of a kind other than revolute and fixed. It used to be refused.
+  A joint that friction holds still sags slowly under a load with a lever arm, most
+  in a chain of such joints and at long steps; on a robot mounted to the world,
+  `<additional_pgs_iterations>` of its `SwitchableArticulation` system reduces that.
+  Such a robot cannot be parked while friction holds a load.
+  `set_robot_joint_friction` sets friction on the engine.
 
 Changed:
 
-- A world runs up to 16 RGB and depth cameras of any mix and size, not only one or
-  two of one kind, each in its own renderer process. `CameraServer::new_with_server_session`
-  and `Server::with_external_cameras` take them, and `--camera-worker` needs no
-  `--camera-mixed-pair` for one of each.
-- `<sensor type="rgbd_camera">` renders: `<topic>/image`, `<topic>/depth_image` and
-  `<topic>/camera_info`, the images of one render. Its `<topic>/points` is not served.
-  `CameraOutputConfig` gains `depth_key`.
-- Depth and RGBD cameras render worlds with visuals behind them or before their near
-  plane, which used to end the run. As in Gazebo, a surface between 0.9 of the near
-  distance and the near plane reads `-inf`, and what is nearer is not seen. `RenderError::DepthNearClip` is gone.
-- RGB and depth cameras, alone, as a pair or synchronized with a point cloud, take
-  images of any size with sides up to 4,096 and at most 4,000,000 pixels, not only
-  64×64 and 320×240. Pixels leave the render worker as raw bytes, protocol version
-  10: rebuild `gz-render-worker` with the simulator. A `ZENOH_CONFIG` that states the
-  drop waits must state [those of camera worlds](docs/ZENOH_IO.md#supported-tcp-candidate).
 - A world loads up to 512 planar lidars (`MAX_PLANAR_LIDARS`), up from 8, each
   with up to 4,096 beams (`MAX_PLANAR_BEAMS`), up from 128. Scanners due on one
   step share an index of the collision poses and run in parallel, with the same
@@ -145,6 +142,8 @@ Added:
 - `LocalResources::with_downloading_fuel` and the CLI's `--fuel-download`
   download a Fuel model include the cache misses, with its dependencies,
   instead of failing. Cache-only lookup stays the default.
+- `gz-sim-rs URL` and `LocalResources::read_world` load the world a Fuel URL names
+  (FW7), from the cache or, with `--fuel-download`, from the server.
 - A collision `<surface>` that only sets `<torsional><coefficient>0` loads
   on every engine as an omitted surface. No engine models torsional
   friction, so it states what they already do. Fuel's warehouse models and
