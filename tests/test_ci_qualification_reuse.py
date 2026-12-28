@@ -1236,6 +1236,10 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
         self.assertEqual(self.policy_calls,[(reuse.RECOVERY_PRODUCER_SHA,self.candidate)]*2)
         self.assertTrue(any('/attempts/2/jobs?' in path for path in self.paths))
 
+    def test_recovery_run_is_active_while_a_sibling_job_waits_for_a_runner(self):
+        self.current['status'] = 'queued'
+        self.assertEqual(self.authenticate()['run_id'], 10)
+
     def test_recovery_refuses_foreign_callers_partial_inputs_and_renewed_time(self):
         for key,value in [('GITHUB_EVENT_NAME','push'),('GITHUB_REF','refs/heads/main'),
                 ('GZ_CI_PRIOR_RUN_ATTEMPT',''),('GZ_CI_PRIOR_RUN_ID','20'),
@@ -1732,6 +1736,21 @@ class BoundedAuthenticationApi(unittest.TestCase):
                 self.assertEqual(delays, [])
                 self.assertEqual(len({request.full_url for request,_ in requests}), len(requests))
                 self.assertLessEqual(len(requests), 3)
+
+    def test_current_run_is_active_while_a_sibling_job_waits_for_a_runner(self):
+        fixture = ExactReviewQualification()
+        fixture.setUp()
+        for status, accepted in (('in_progress', True), ('queued', True), ('completed', False), ('pending', False)):
+            environment, run, jobs, artifacts, now, _ = fixture.current_input_fixture()
+            run['status'] = status
+            actions = [(0,json.dumps(data).encode()) for data in (run,jobs,artifacts)]
+            with self.subTest(status=status), self.scripted(actions) as state:
+                if accepted:
+                    self.assertEqual(reuse.authenticate_current_inputs(environment, state[0], now)['run_id'], 20)
+                else:
+                    with self.assertRaises(reuse.InputProofError) as raised:
+                        reuse.authenticate_current_inputs(environment, state[0], now)
+                    self.assert_safe(raised.exception, 'run_identity')
 
     def test_mandatory_wrapper_and_optional_main_never_leak_arbitrary_exception_text(self):
         fixture = ExactReviewQualification()
