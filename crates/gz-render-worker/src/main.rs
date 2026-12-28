@@ -375,7 +375,8 @@ impl Meshes {
                 continue;
             };
             let named = |error: &dyn std::fmt::Display| format!("mesh {path}: {error}");
-            let mesh = gz_assets::mesh::load_file(path.as_ref(), *scale).map_err(|e| named(&e))?;
+            let mesh =
+                gz_assets::mesh::load_visible(path.as_ref(), *scale).map_err(|e| named(&e))?;
             let id = renderer
                 .add_mesh(&mesh.vertices, &mesh.triangles)
                 .map_err(|e| named(&e))?;

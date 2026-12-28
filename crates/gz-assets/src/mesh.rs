@@ -123,13 +123,51 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
 /// Decode a default (otherwise first) glTF scene or an admitted STL/OBJ surface.
 /// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up.
 /// All formats apply the positive finite SDF scale once before the rigid pose.
+/// Materials of an OBJ, and its triangles with two equal corners, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
-    load_file(&local_path(mesh)?, mesh.scale)
+    load_file(&local_path(mesh)?, mesh.scale, Detail::Shape)
 }
 
-/// [`load`] for a path from [`local_path`].
-pub fn load_file(path: &Path, scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
+/// What an image of a mesh in one color shows, for a path from [`local_path`]. Unlike
+/// [`load`], it leaves out every triangle without area.
+pub fn load_visible(path: &Path, scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
+    load_file(path, scale, Detail::Visible)
+}
+
+/// How much of a file to refuse rather than leave out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Detail {
+    All,
+    /// Materials and attributes are left out, and so are the triangles with two equal
+    /// corners that [`stl::on_surface`] admits, as exporters round thin ones.
+    Shape,
+    /// Materials, attributes and triangles without area are left out.
+    Visible,
+}
+
+impl Detail {
+    /// The most vertices and triangles of a glTF file, which repeats the vertices between
+    /// its materials.
+    fn limits(self) -> (usize, usize) {
+        match self {
+            Self::Visible => (8 * MAX_VERTICES, 8 * MAX_TRIANGLES),
+            _ => (MAX_VERTICES, MAX_TRIANGLES),
+        }
+    }
+
+    fn leaves_out(self, points: [[f32; 3]; 3], on_surface: &mut Vec<[f32; 3]>) -> bool {
+        let [a, b, c] = points;
+        let equal = a == b || b == c || c == a;
+        if equal && self == Self::Shape {
+            on_surface.extend(points);
+        }
+        let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
+        equal && self != Self::All || self == Self::Visible && (b - a).cross(c - a) == DVec3::ZERO
+    }
+}
+
+fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMesh, MeshError> {
     let root = path
         .parent()
         .ok_or_else(|| invalid("mesh needs a parent directory"))?
@@ -143,10 +181,10 @@ pub fn load_file(path: &Path, scale: [f64; 3]) -> Result<TriangleMesh, MeshError
     }
     let bytes = read(&canonical)?;
     if path.extension().and_then(|v| v.to_str()) == Some("stl") {
-        return stl::scaled(&bytes, scale);
+        return stl::scaled(&bytes, scale, detail);
     }
     if path.extension().and_then(|v| v.to_str()) == Some("obj") {
-        return obj::scaled(&bytes, scale);
+        return obj::scaled(&bytes, scale, detail);
     }
     let gltf =
         gltf::Gltf::from_slice(&bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
@@ -228,6 +266,7 @@ pub fn load_file(path: &Path, scale: [f64; 3]) -> Result<TriangleMesh, MeshError
             triangles: Vec::new(),
         },
         visits: 0,
+        detail,
     };
     for node in scene.nodes() {
         decoder.node(node, DMat4::IDENTITY, 0)?;
@@ -243,6 +282,7 @@ struct Decoder<'a> {
     basis: DMat4,
     mesh: TriangleMesh,
     visits: usize,
+    detail: Detail,
 }
 
 /// Preflight arithmetic before maintained glTF readers, whose iterators assume
@@ -342,13 +382,14 @@ impl Decoder<'_> {
         {
             return Err(invalid("collision POSITION must be unnormalized F32 VEC3"));
         }
-        accessor_range(&positions, self.buffers, MAX_VERTICES)?;
+        let (max_vertices, max_triangles) = self.detail.limits();
+        accessor_range(&positions, self.buffers, max_vertices)?;
         if self
             .mesh
             .vertices
             .len()
             .checked_add(positions.count())
-            .is_none_or(|v| v > MAX_VERTICES)
+            .is_none_or(|v| v > max_vertices)
         {
             return Err(invalid("collision decoded vertex budget exceeded"));
         }
@@ -366,7 +407,7 @@ impl Decoder<'_> {
                     "collision indices require unsigned scalar accessors",
                 ));
             }
-            accessor_range(&indices, self.buffers, MAX_TRIANGLES * 3)?;
+            accessor_range(&indices, self.buffers, max_triangles * 3)?;
         }
         let reader = primitive.reader(|buffer| self.buffers.get(buffer.index()).map(Vec::as_slice));
         let vertices = reader
@@ -396,7 +437,7 @@ impl Decoder<'_> {
                 .triangles
                 .len()
                 .checked_add(indices.len() / 3)
-                .is_none_or(|v| v > MAX_TRIANGLES)
+                .is_none_or(|v| v > max_triangles)
         {
             return Err(invalid(
                 "collision triangle/index budget or topology is invalid",
@@ -412,6 +453,9 @@ impl Decoder<'_> {
             }
             let [a, b, c] = triangle.map(|v| DVec3::from(self.mesh.vertices[v as usize]));
             let normal = (b - a).cross(c - a);
+            if self.detail == Detail::Visible && normal == DVec3::ZERO {
+                continue;
+            }
             if !normal.is_finite()
                 || !normal.length_squared().is_finite()
                 || normal.length_squared() == 0.0

@@ -159,6 +159,38 @@ fn malformed_envelopes_attributes_numeric_and_topology_inputs_refuse() {
     assert!(decode_stl(format!("solid {}\nendsolid\n", "x".repeat(2049)).as_bytes()).is_err());
 }
 
+/// Neither changes the shape, and files of real robots have both.
+#[test]
+fn collisions_ignore_attributes_and_triangles_with_two_equal_corners() {
+    let root = tempfile::tempdir().expect("fixture");
+    let load = |bytes: &[u8]| {
+        fs::write(root.path().join("shape.stl"), bytes).expect("STL");
+        load(&input(root.path(), "shape.stl", [1.; 3]))
+    };
+    let [a, b, c, d] = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+    let mut colored = binary([[a, b, c]]);
+    colored[132] = 1;
+    assert_eq!(load(&colored).expect("attribute").triangles, [[0, 1, 2]]);
+    for thin in [
+        [a, a, b],
+        [b, a, b],
+        [c, b, b],
+        [a, [-0., 0., 0.], b],
+        [a; 3],
+    ] {
+        let bytes = binary([thin, [a, b, c]]);
+        let mesh = load(&bytes).expect("thin triangle");
+        assert_eq!(mesh.vertices, [a, b, c].map(|point| point.map(f64::from)));
+        assert_eq!(mesh.triangles, [[0, 1, 2]]);
+        assert!(decode_stl(&bytes).is_err(), "{thin:?} in a visual");
+        assert!(load(&binary([thin])).is_err(), "only {thin:?}");
+    }
+    let error = load(&binary([[a, a, d], [a, b, c]])).expect_err("a lost line");
+    assert!(error.0.contains("not on the surface"), "{error}");
+    let collinear = [a, b, [2., 0., 0.]];
+    assert!(load(&binary([collinear, [a, b, c]])).is_err());
+}
+
 #[test]
 fn face_budget_is_independent_of_unique_vertices_and_signed_zero_is_canonical() {
     let triangle = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
@@ -243,4 +275,36 @@ fn local_resource_and_mesh_options_keep_existing_refusals() {
         .expect("symlink");
         assert!(load(&input(root.path(), "escape.stl", [1.0; 3])).is_err());
     }
+}
+
+#[test]
+fn an_image_leaves_out_triangles_without_area() {
+    use gz_assets::mesh::{load_visible, local_path};
+    let root = tempfile::tempdir().expect("fixture");
+    let visible = |name: &str, bytes: &[u8]| {
+        fs::write(root.path().join(name), bytes).expect("mesh");
+        let mesh = input(root.path(), name, [2.0, 1.0, 1.0]);
+        assert!(load(&mesh).is_err(), "{name} as a collision");
+        load_visible(&local_path(&mesh).expect("path"), mesh.scale).expect(name)
+    };
+    let [a, b, c, far] = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [2., 0., 0.]];
+    let expected = [[0., 0., 0.], [2., 0., 0.], [0., 1., 0.]];
+    let mut stl = binary([[a, b, far], [far, far, b], [a, b, c]]);
+    stl[132] = 1;
+    let mesh = visible("thin.stl", &stl);
+    assert_eq!(
+        (mesh.vertices.as_slice(), mesh.triangles.len()),
+        (&expected[..], 1)
+    );
+    let obj = b"mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nusemtl red\nf 1 2 4\nf 1 2 3\n";
+    let mesh = visible("thin.obj", obj);
+    assert_eq!(
+        (mesh.vertices.as_slice(), mesh.triangles.len()),
+        (&expected[..], 1)
+    );
+    let mut glb = stl_visual_glb(&binary([[a, b, c], [a, c, far]])).expect("GLB");
+    // The last index of the buffer: the second triangle becomes a, c, a.
+    let last = glb.len() - 4;
+    glb[last..].copy_from_slice(&0_u32.to_le_bytes());
+    assert_eq!(visible("thin.glb", &glb).triangles, [[0, 1, 2]]);
 }

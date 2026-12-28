@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Resource envelopes around the maintained streaming STL reader.
-use super::{FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid};
+use super::{Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid};
 use glam::DVec3;
 use std::{collections::BTreeMap, io::Cursor};
 
@@ -9,6 +9,11 @@ use std::{collections::BTreeMap, io::Cursor};
 /// Exactly equal f32 coordinates share an index; signed zero is normalized.
 /// Declared normals are checked for finiteness but geometry retains its winding.
 pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
+    decode_with(bytes, Detail::All)
+}
+
+/// Attributes are refused only for [`Detail::All`].
+fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> {
     if bytes.is_empty() || bytes.len() > FILE_BYTES {
         return Err(invalid("STL input is empty or exceeds 16 MiB"));
     }
@@ -28,9 +33,10 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
         if count == 0 || count > MAX_TRIANGLES {
             return Err(invalid("STL triangle count is empty or exceeds 262144"));
         }
-        if bytes[84..]
-            .chunks_exact(50)
-            .any(|face| face[48..50] != [0, 0])
+        if detail == Detail::All
+            && bytes[84..]
+                .chunks_exact(50)
+                .any(|face| face[48..50] != [0, 0])
         {
             return Err(invalid("STL color/attribute payloads are unsupported"));
         }
@@ -59,6 +65,7 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
     let reader = stl_io::create_stl_reader(&mut cursor)
         .map_err(|error| invalid(format!("invalid STL: {error}")))?;
     let mut indexed = BTreeMap::new();
+    let mut left_out = Vec::new();
     let mut mesh = TriangleMesh {
         vertices: Vec::new(),
         triangles: Vec::new(),
@@ -71,12 +78,22 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
         if face.normal.0.iter().any(|v| !v.is_finite()) {
             return Err(invalid("STL normal must be finite"));
         }
+        if face
+            .vertices
+            .iter()
+            .flat_map(|v| v.0)
+            .any(|v| !v.is_finite())
+        {
+            return Err(invalid("STL vertex must be finite"));
+        }
+        let points = face
+            .vertices
+            .map(|point| point.0.map(|v| if v == 0.0 { 0.0 } else { v }));
+        if detail.leaves_out(points, &mut left_out) {
+            continue;
+        }
         let mut indices = [0; 3];
-        for (index, point) in indices.iter_mut().zip(face.vertices) {
-            if point.0.iter().any(|v| !v.is_finite()) {
-                return Err(invalid("STL vertex must be finite"));
-            }
-            let point = point.0.map(|v| if v == 0.0 { 0.0 } else { v });
+        for (index, point) in indices.iter_mut().zip(points) {
             let key = point.map(f32::to_bits);
             *index = if let Some(&id) = indexed.get(&key) {
                 id
@@ -97,7 +114,26 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
     if mesh.triangles.is_empty() {
         return Err(invalid("STL has no triangles"));
     }
+    on_surface(&left_out, &indexed, "STL")?;
     Ok(mesh)
+}
+
+/// The corners of triangles that are left out must be on others, else a part far from the
+/// origin could vanish.
+pub(super) fn on_surface(
+    left_out: &[[f32; 3]],
+    indexed: &BTreeMap<[u32; 3], u32>,
+    kind: &str,
+) -> Result<(), MeshError> {
+    if left_out
+        .iter()
+        .all(|point| indexed.contains_key(&point.map(f32::to_bits)))
+    {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "{kind} triangle with two equal corners is not on the surface"
+    )))
 }
 
 pub(super) fn normal(
@@ -115,8 +151,12 @@ pub(super) fn normal(
     Ok(cross)
 }
 
-pub(super) fn scaled(bytes: &[u8], scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
-    scale_mesh(decode(bytes)?, scale, "STL")
+pub(super) fn scaled(
+    bytes: &[u8],
+    scale: [f64; 3],
+    detail: Detail,
+) -> Result<TriangleMesh, MeshError> {
+    scale_mesh(decode_with(bytes, detail)?, scale, "STL")
 }
 
 pub(super) fn scale_mesh(
