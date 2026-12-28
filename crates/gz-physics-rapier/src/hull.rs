@@ -16,12 +16,14 @@ use rapier3d_f64::{
     },
     prelude::*,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A tenth of a millimeter on a link of a meter.
 const TOLERANCE: f64 = 1e-4;
 /// Points times faces, which checking a hull visits: about a second.
 const MAX_CHECKS: usize = 1 << 30;
+/// Between corners taken for one, in a hull of unit spread.
+const NEAR: f64 = 5e-5;
 
 /// Build the convex hull of points in meters, which may repeat or lie inside it.
 pub(super) fn collider(points: &[[f64; 3]]) -> Result<ColliderBuilder, PhysicsError> {
@@ -37,8 +39,9 @@ pub(super) fn collider(points: &[[f64; 3]]) -> Result<ColliderBuilder, PhysicsEr
     let turned = spread(&points)
         .ok_or_else(|| invalid("points must enclose a volume to have a convex hull"))?;
     // The rounding of a file moves the points within a face by more than that of `f64`.
-    for flatness in [1e-8, 1e-6, 1e-5, 1e-4] {
-        let Some(hull) = polyhedron(&points, &turned, flatness) else {
+    // The solver may miss a corner after one joggle and find it after another.
+    for (seed, flatness) in (1..).zip([1e-8, 1e-8, 1e-6, 1e-5, 1e-4]) {
+        let Some(hull) = polyhedron(&points, &turned, flatness, seed) else {
             continue;
         };
         if points.len().saturating_mul(hull.faces().len()) > MAX_CHECKS {
@@ -98,33 +101,63 @@ fn spread(points: &[Vector]) -> Option<Vec<Vector>> {
 }
 
 /// The hull of distinct points, solved from where `spread` puts them.
-fn polyhedron(points: &[Vector], turned: &[Vector], flatness: f64) -> Option<ConvexPolyhedron> {
-    let (corners, faces) = joggled_hull(turned)?;
+fn polyhedron(
+    points: &[Vector],
+    turned: &[Vector],
+    flatness: f64,
+    seed: u64,
+) -> Option<ConvexPolyhedron> {
+    let all: Vec<_> = (0..points.len()).collect();
+    let (corners, faces) = joggled_hull(turned, &all, seed)?;
+    let corners = apart(turned, &corners, &faces);
+    let (corners, faces) = joggled_hull(turned, &corners, seed)?;
     let corners = sharp(turned, &corners, &faces, flatness);
-    let turned: Vec<_> = corners.iter().map(|&corner| turned[corner]).collect();
-    let (chosen, faces) = joggled_hull(&turned)?;
-    let corners = chosen.into_iter().map(|corner| points[corners[corner]]);
+    let (corners, faces) = joggled_hull(turned, &corners, seed)?;
+    let corners = corners.into_iter().map(|corner| points[corner]);
     ConvexPolyhedron::from_convex_mesh(corners.collect(), &faces)
 }
 
-/// The corners of the hull of points of unit spread, and its triangles as indices of those.
+/// The corners of a hull of unit spread without one of each two that nearly coincide. Only
+/// slivers join those, which would leave `sharp` neither.
+fn apart(points: &[Vector], corners: &[usize], faces: &[[u32; 3]]) -> Vec<usize> {
+    let mut left_out = HashSet::new();
+    for &[a, b, c] in faces {
+        for ends in [[a, b], [b, c], [c, a]] {
+            let [from, to] = ends.map(|end| corners[end as usize]);
+            let close = (points[to] - points[from]).length() < NEAR;
+            if close && !left_out.contains(&from) && !left_out.contains(&to) {
+                left_out.insert(to);
+            }
+        }
+    }
+    let corners = corners.iter().copied();
+    corners
+        .filter(|corner| !left_out.contains(corner))
+        .collect()
+}
+
+/// The corners of the hull of the points `among` those of unit spread, and its triangles as
+/// indices of those corners.
 /// The solver misses corners among coplanar points, so none are: each moves a little.
-fn joggled_hull(points: &[Vector]) -> Option<(Vec<usize>, Vec<[u32; 3]>)> {
-    let mut seed = 1_u64;
+fn joggled_hull(
+    points: &[Vector],
+    among: &[usize],
+    mut seed: u64,
+) -> Option<(Vec<usize>, Vec<[u32; 3]>)> {
     let mut joggle = || {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         1e-7 * ((seed >> 32) as f64 / f64::from(u32::MAX) - 0.5)
     };
-    let points: Vec<_> = points
+    let points: Vec<_> = among
         .iter()
-        .map(|&point| point + Vector::new(joggle(), joggle(), joggle()))
+        .map(|&point| points[point] + Vector::new(joggle(), joggle(), joggle()))
         .collect();
     let key = |point: &Vector| point.to_array().map(f64::to_bits);
-    let given: HashMap<_, _> = points.iter().map(key).zip(0..).collect();
+    let given: HashMap<_, _> = points.iter().map(key).zip(among).collect();
     let (corners, faces) = try_convex_hull(&points).ok()?;
     let corners: Option<Vec<_>> = corners
         .iter()
-        .map(|corner| given.get(&key(corner)).copied())
+        .map(|corner| given.get(&key(corner)).map(|&&point| point))
         .collect();
     Some((corners?, faces))
 }
