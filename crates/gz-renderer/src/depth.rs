@@ -7,7 +7,7 @@ use glam::{DMat4, DVec3};
 
 /// Optical-forward axial depth in metres, row-major from the upper-left pixel.
 /// Background and far-clipped pixels are positive infinity, and those that see a
-/// surface before the near plane negative infinity.
+/// surface between 0.9 of the near distance and the near plane negative infinity.
 #[derive(Debug)]
 pub struct DepthFrame {
     pub epoch: u64,
@@ -33,7 +33,7 @@ pub(super) fn rendered(calibration: Calibration) -> Result<Calibration, RenderEr
 /// Turns the raw depths of one image into metres.
 pub(super) struct Decoder {
     inverse_projection: DMat4,
-    dimensions: [u32; 2],
+    pub(super) dimensions: [u32; 2],
     nearest: f64,
 }
 
@@ -54,7 +54,7 @@ impl Decoder {
 
     pub(super) fn decode(&self, bytes: &[u8]) -> Result<Vec<f32>, RenderError> {
         let [width, height] = self.dimensions;
-        if bytes.len() != (width * height * 4) as usize || !self.inverse_projection.is_finite() {
+        if bytes.len() != (width * height * 4) as usize {
             return Err(RenderError::ReadbackFailed);
         }
         let mut metres = Vec::with_capacity((width * height) as usize);
@@ -120,6 +120,7 @@ pub(super) fn request(
     {
         return Err(RenderError::NotReady);
     }
+    let decoder = Decoder::new(calibration)?;
     let buffer = device.create_buffer(&BufferDescriptor {
         label: Some("metric_depth_readback"),
         size: u64::from(padded_row(width)) * u64::from(height),
@@ -179,7 +180,7 @@ pub(super) fn request(
             valid: true,
             pixels,
         },
-        decoder: Decoder::new(calibration)?,
+        decoder,
     })
 }
 

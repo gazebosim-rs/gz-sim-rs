@@ -32,8 +32,8 @@ Changed:
   `<topic>/camera_info`, the images of one render. Its `<topic>/points` is not served.
   `CameraOutputConfig` gains `depth_key`.
 - Depth and RGBD cameras render worlds with visuals behind them or before their near
-  plane, which used to end the run. As in Gazebo, a surface before the near plane reads
-  `-inf`. `RenderError::DepthNearClip` is gone.
+  plane, which used to end the run. As in Gazebo, a surface between 0.9 of the near
+  distance and the near plane reads `-inf`, and what is nearer is not seen. `RenderError::DepthNearClip` is gone.
 - RGB and depth cameras, alone, as a pair or synchronized with a point cloud, take
   images of any size with sides up to 4,096 and at most 4,000,000 pixels, not only
   64×64 and 320×240. Pixels leave the render worker as raw bytes, protocol version

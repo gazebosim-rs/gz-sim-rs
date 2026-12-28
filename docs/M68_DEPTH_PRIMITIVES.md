@@ -42,8 +42,8 @@ The renderer keeps authoritative poses, f64 origin subtraction, explicit camera
 calibration, default opaque material/no-world-light policy, 128 total visuals,
 131072-byte IPC messages and one shared RGB/depth capture/readback slot.
 
-A surface before the near plane reads negative infinity, and one behind the
-camera is not seen. The image renders the actual meshes. The stored depth
+A surface between 0.9 of the near distance and the near plane reads negative infinity,
+and one that is nearer or behind the camera is not seen. The image renders the actual meshes. The stored depth
 attachment is single-sample Depth32Float with COPY_SRC. All fallible validation
 precedes renderer state/cancellation changes.
 

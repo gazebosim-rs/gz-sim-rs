@@ -154,7 +154,8 @@ pub enum Reply {
         #[serde(with = "plane")]
         rgba: Vec<u8>,
     },
-    /// Fixed 64×64 axial metres as little-endian f32 words, including +INF background.
+    /// Fixed 64×64 axial metres as little-endian f32 words, with +INF for the background
+    /// and -INF for a surface before the near plane.
     DepthFrame {
         request_id: u64,
         stamp: Stamp,

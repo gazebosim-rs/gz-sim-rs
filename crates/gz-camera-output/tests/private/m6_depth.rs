@@ -511,11 +511,8 @@ fn removing_the_loaded_camera_model_cancels_readback_and_releases_output() {
 }
 
 #[test]
-fn far_clipping_is_positive_infinity_and_near_intersections_are_explicitly_refused() {
-    if isolation::child(
-        "m6_depth::far_clipping_is_positive_infinity_and_near_intersections_are_explicitly_refused",
-        90,
-    ) {
+fn far_clipping_is_positive_infinity() {
+    if isolation::child("m6_depth::far_clipping_is_positive_infinity", 90) {
         return;
     }
     let target_pose = "<pose>3 3 1 0 0 1.5707963267948966</pose>";

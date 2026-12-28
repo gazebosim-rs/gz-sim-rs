@@ -194,7 +194,7 @@ fn decoded_image(sample: zenoh::sample::Sample, stamp: Duration, sequence: u64) 
     for word in image.data.chunks_exact(4) {
         let value = f32::from_le_bytes(word.try_into().unwrap());
         assert!(
-            value > 0.0 && !value.is_nan(),
+            value > 0.0 || value == f32::NEG_INFINITY,
             "invalid metric depth {value}"
         );
     }
@@ -657,4 +657,24 @@ fn a_shape_behind_a_depth_camera_changes_nothing() {
     };
     let behind = shape_at("<pose>-4 -1.5 0 0 0 0</pose>");
     assert_eq!(behind, shape_at("<pose>4 -400 0 0 0 0</pose>"));
+}
+
+/// The cap of the cylinder, 0.5 m before its center, covers the middle of the image.
+#[test]
+fn a_shape_before_the_near_plane_is_published_as_minus_infinity() {
+    if isolation::child(
+        "a_shape_before_the_near_plane_is_published_as_minus_infinity",
+        90,
+    ) {
+        return;
+    }
+    let middle = |x: f64| {
+        let source = XML.replace("<near>0.1</near>", "<near>0.5</near>").replace(
+            "<pose>4 -1.5 0 0 0 0</pose>",
+            &format!("<pose>{x} 0 0 0 0 0</pose>"),
+        );
+        metres(&one_depth_frame(&source), 32, 32)
+    };
+    assert!((middle(1.02) - 0.52).abs() < 1e-4);
+    assert_eq!(middle(0.98), f32::NEG_INFINITY);
 }

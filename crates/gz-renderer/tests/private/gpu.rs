@@ -2226,7 +2226,7 @@ fn ellipsoid_busy_depth_and_buffered_retirement_preserve_single_capture_ownershi
 }
 
 #[test]
-fn primitive_depth_refusals_preserve_pending_mode_assets_and_conservative_near_policy() {
+fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
     let mut renderer = Renderer::new().unwrap();
     let camera = WorldPose {
         translation: DVec3::ZERO,

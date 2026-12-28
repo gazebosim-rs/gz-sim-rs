@@ -22,8 +22,8 @@ explicitly. See METRIC_DEPTH_WORKER.md for the adopted worker boundary.
 
 Depth images use canonical `gz.msgs.Image` with `R_FLOAT32` (13), dimensions 64×64,
 stride 256 and 16384 bytes of little-endian f32 axial metres. Positive infinity
-represents background or far clipping, and negative infinity a surface before the near
-plane. Zero, finite negative and NaN words are rejected.
+represents background or far clipping, and negative infinity a surface between 0.9 of
+the near distance and the near plane. Zero, finite negative and NaN words are rejected.
 CameraInfo, frame and sequence use the existing messages. Acquisition timestamps
 come from committed simulation state; canonical Image has no invented epoch field.
 Reset invalidates old local-epoch buffers before sequence zero restarts.
