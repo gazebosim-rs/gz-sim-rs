@@ -501,6 +501,29 @@ fn offline_fuel_cache_override_and_environment_drive_both_headless_engines() {
 }
 
 #[test]
+fn a_cached_fuel_world_runs_from_its_url() {
+    let cache = tempfile::tempdir().unwrap();
+    let directory = cache.path().join("fuel.gazebosim.org/alice/worlds/yard/1");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::copy(fixture(), directory.join("yard.sdf")).unwrap();
+    let cached = cache.path().to_str().unwrap();
+    let run = |name: &str| {
+        let url = format!("https://fuel.gazebosim.org/1.0/alice/worlds/{name}");
+        command(&[&url, "--fuel-cache-path", cached, "--iterations", "0"])
+    };
+    let output = run("yard");
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("default::ball::body 0 0 5"));
+    let missing = run("other");
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    let error = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        error.contains("no usable cached copy of Fuel world"),
+        "{error}"
+    );
+}
+
+#[test]
 fn fuel_download_is_opt_in_and_a_failed_local_fetch_never_starts_simulation() {
     use std::{
         io::{Read, Write},
