@@ -366,14 +366,15 @@ fn extract_lighting(sim: &Simulation, content: Content) -> Result<Option<Lightin
     Ok(Some(lighting))
 }
 
-/// Whether Gazebo shows nothing of a light with this range and cone.
+/// Whether Gazebo shows nothing of a light with this range and cone. The range is
+/// rendered as an `f32`.
 fn is_dark(light: &sdformat::Light) -> bool {
     let (inner, outer) = (light.spot_inner_angle, light.spot_outer_angle);
     match light.light_type {
         sdformat::LightType::Directional => false,
-        sdformat::LightType::Point => light.attenuation_range <= 0.0,
+        sdformat::LightType::Point => light.attenuation_range as f32 <= 0.0,
         sdformat::LightType::Spot => {
-            light.attenuation_range <= 0.0
+            light.attenuation_range as f32 <= 0.0
                 || outer <= 0.0
                 || inner > outer
                 || outer > std::f64::consts::PI
@@ -395,6 +396,15 @@ fn scene_light(light: &sdformat::Light, pose: &WorldPose) -> Result<Light, &'sta
         linear: light.linear_attenuation_factor,
         quadratic: light.quadratic_attenuation_factor,
     };
+    let factors = [
+        reach.range,
+        reach.linear,
+        reach.quadratic,
+        light.spot_falloff,
+    ];
+    if !factors.iter().all(|v| (*v as f32).is_finite() && *v >= 0.0) {
+        return Err("its range, attenuation or falloff is negative or too large");
+    }
     let casts_shadows = light.cast_shadows;
     let kind = match light.light_type {
         sdformat::LightType::Directional => LightKind::Directional {
