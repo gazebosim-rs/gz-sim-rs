@@ -162,7 +162,7 @@ fn unsupported_geometry_and_prescribed_templates_remain_outside_the_edit_domain(
             PhysicsEngine::MultiFidelity
         ),
         Err(gz_sim_scene::LoadError::Unsupported {
-            feature: "collision geometry",
+            feature: "mesh collision on a moving link without the convex_hull optimization",
             ..
         })
     ));

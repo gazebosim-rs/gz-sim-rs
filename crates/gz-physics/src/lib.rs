@@ -177,6 +177,32 @@ pub struct CollisionSpec {
     pub orientation: [f64; 4],
 }
 
+/// The surface of one collision, in its own frame.
+#[derive(Debug, Clone)]
+pub enum PartGeometry {
+    Primitive(Shape),
+    /// The convex hull of these points.
+    ConvexHull(std::sync::Arc<[[f64; 3]]>),
+}
+
+/// One collision in a link's local frame, as [`CollisionSpec`] with more geometries.
+#[derive(Debug, Clone)]
+pub struct CollisionPart {
+    pub geometry: PartGeometry,
+    pub position: [f64; 3],
+    pub orientation: [f64; 4],
+}
+
+impl From<CollisionSpec> for CollisionPart {
+    fn from(spec: CollisionSpec) -> Self {
+        Self {
+            geometry: PartGeometry::Primitive(spec.shape),
+            position: spec.position,
+            orientation: spec.orientation,
+        }
+    }
+}
+
 /// A link's inertial frame, relative to its body frame. Tensor order is xx,yy,zz,xy,xz,yz.
 #[derive(Debug, Clone, Copy)]
 pub struct Inertia {
