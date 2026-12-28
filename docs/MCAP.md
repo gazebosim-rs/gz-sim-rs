@@ -10,8 +10,8 @@ gz-mcap run.mcap
 gz-mcap run.mcap --topic /clock --topic '/robot_1/**'
 ```
 
-It runs until SIGINT, SIGTERM or SIGHUP and then says how many messages it wrote,
-dropped and refused. A second signal stops it at once. It finds topics by
+It runs until SIGINT or SIGTERM, writes what has arrived, and says how many
+messages it wrote, dropped and refused. It finds topics by
 `GZ_PARTITION` and `ZENOH_CONFIG`, as the simulator does. `gz_mcap::Recorder` and
 `gz_mcap::record` do the same in a program.
 
@@ -31,8 +31,9 @@ dropped and refused. A second signal stops it at once. It finds topics by
 - A reset starts simulation time again, so messages from before and after it
   overlap. Record each run to its own file.
 - The file is not compressed; `mcap compress` does that.
-- A recording that is killed, or whose disk fills up, loses about its last second.
-  The rest has no index; `mcap recover` restores it.
+- A recording that is killed, as by closing its terminal, or whose disk fills up
+  loses about its last second and whatever waited to be written. The rest has no
+  index; `mcap recover` restores it.
 - It goes on when the simulator stops, and records one that starts later in the
   same partition to the same file.
 - A file holds at most 65,535 topics. Stamps are not checked: a message stamped far

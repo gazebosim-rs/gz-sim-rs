@@ -21,7 +21,7 @@ use zenoh::{
 /// How soon a recording notices that it should stop.
 const POLL: Duration = Duration::from_millis(50);
 
-/// What a recording that is killed may lose.
+/// What a recording that is killed may lose, besides what waits to be written.
 const FLUSH: Duration = Duration::from_secs(1);
 
 /// What to record.

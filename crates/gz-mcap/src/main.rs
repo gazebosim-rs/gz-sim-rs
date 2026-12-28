@@ -3,7 +3,7 @@
 use clap::Parser;
 use gz_mcap::{Options, Recorder, record};
 use gz_sim_server::ServerOptions;
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::consts::{SIGINT, SIGTERM};
 use std::{
     env,
     error::Error,
@@ -15,9 +15,8 @@ use std::{
 };
 use zenoh::Wait;
 
-/// Record Gazebo topics to an MCAP file until interrupted; a second interrupt
-/// stops at once. Finds them as other Gazebo programs do, by GZ_PARTITION and
-/// ZENOH_CONFIG.
+/// Record Gazebo topics to an MCAP file until interrupted. Finds them as other
+/// Gazebo programs do, by GZ_PARTITION and ZENOH_CONFIG.
 #[derive(Parser)]
 #[command(name = "gz-mcap", version)]
 struct Args {
@@ -41,9 +40,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error + Send + Sync>> {
     };
     let session = zenoh::open(config).wait()?;
     let stop = Arc::new(AtomicBool::new(false));
-    for signal in [SIGHUP, SIGINT, SIGTERM] {
-        // In this order, only a second signal exits at once.
-        signal_hook::flag::register_conditional_shutdown(signal, 1, Arc::clone(&stop))?;
+    for signal in [SIGINT, SIGTERM] {
         signal_hook::flag::register(signal, Arc::clone(&stop))?;
     }
     let recorder = Recorder::new(BufWriter::new(File::create_new(&args.output)?))?;

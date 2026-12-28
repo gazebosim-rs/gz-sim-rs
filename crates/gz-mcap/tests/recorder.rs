@@ -13,7 +13,7 @@ use std::{
     io::{self, Cursor, Seek, SeekFrom, Write},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -271,11 +271,13 @@ fn a_recording_ends_when_its_disk_is_full() {
 struct Gated {
     file: Cursor<Vec<u8>>,
     gate: Arc<Mutex<()>>,
+    written: Arc<AtomicUsize>,
 }
 
 impl Write for Gated {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let _open = self.gate.lock().unwrap();
+        self.written.fetch_add(bytes.len(), Ordering::Relaxed);
         self.file.write(bytes)
     }
 
@@ -297,9 +299,11 @@ fn what_waits_when_a_recording_stops_is_written_and_room_is_reused() {
     // Room for ten scans of 10,000 ranges.
     let options = scans("test", 11 * SCAN).unwrap();
     let (gate, stop) = (Arc::new(Mutex::new(())), Arc::new(AtomicBool::new(false)));
+    let written = Arc::new(AtomicUsize::new(0));
     let recorder = Recorder::new(Gated {
         file: Cursor::new(Vec::new()),
         gate: Arc::clone(&gate),
+        written: Arc::clone(&written),
     })
     .unwrap();
     let recording = std::thread::spawn({
@@ -312,10 +316,13 @@ fn what_waits_when_a_recording_stops_is_written_and_room_is_reused() {
         assert!(Instant::now() < end, "nothing reads the topic");
         std::thread::yield_now();
     }
-    // Far more than fits at once, but never more than one waiting for long.
-    for _ in 0..40 {
+    // Far more than fits at once, each after the last was written.
+    for scan in 1..=40 {
         publish_scan(&session, 10_000);
-        std::thread::sleep(Duration::from_millis(5));
+        while written.load(Ordering::Relaxed) < scan * SCAN {
+            assert!(Instant::now() < end, "scan {scan} was not written");
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
     let held = gate.lock().unwrap();
     for _ in 0..8 {

@@ -141,7 +141,7 @@ fn every_topic_of_the_partition_is_recorded_until_a_signal() {
 
 #[test]
 fn only_the_chosen_topics_are_recorded() {
-    let (said, rows) = recorded("-HUP", &["--topic", "/clock", "--topic", "/a/*"], 3);
+    let (said, rows) = recorded("-TERM", &["--topic", "/clock", "--topic", "/a/*"], 3);
     assert_eq!(said, "3 messages written, 0 dropped, 3 refused\n");
     let expected = (1..=3).map(|at| ("/clock".to_owned(), at));
     assert_eq!(rows, expected.collect::<Vec<_>>());
@@ -214,13 +214,14 @@ fn a_killed_recording_keeps_all_but_its_last_moments() {
         let messages = mcap::MessageStream::new_with_options(&file, options.into()).unwrap();
         messages.take_while(|message| message.is_ok()).count()
     };
-    let put = session.put("@/recorded@/clock", clock(1));
-    put.attachment(Clock::full_name()).wait().unwrap();
+    // Without a pause that it could wait for.
     while found() == 0 {
         assert!(Instant::now() < end, "nothing was written");
-        sleep(Duration::from_millis(50));
+        let put = session.put("@/recorded@/clock", clock(1));
+        put.attachment(Clock::full_name()).wait().unwrap();
+        sleep(Duration::from_millis(5));
     }
     child.0.as_mut().unwrap().kill().unwrap();
     child.0.take().unwrap().wait().unwrap();
-    assert_eq!(found(), 1);
+    assert!(found() > 0);
 }
