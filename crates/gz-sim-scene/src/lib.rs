@@ -69,7 +69,7 @@ pub use motion_columns::MotionColumns;
 pub use odometry_publisher::{
     GroundTruthOdometryDimensions, GroundTruthOdometryError, GroundTruthOdometryNoise,
     GroundTruthOdometryOffsets, GroundTruthOdometryPublication, GroundTruthOdometrySample,
-    GroundTruthOdometryScheduleFault,
+    GroundTruthOdometryScheduleFault, MAX_ODOMETRY_PUBLISHERS,
 };
 pub use pose_publisher::{
     PoseFramePublication, PoseFrameValue, PosePublication, PoseSample, StaticPosePublication,
@@ -123,6 +123,8 @@ pub use tpe::PhysicsEngine;
 
 mod lifecycle;
 pub use lifecycle::{RemoveError, remove_model};
+mod mobile_base;
+pub use mobile_base::{BaseCommand, BaseError, base_command, command_base, release_base};
 mod payload_carry;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};

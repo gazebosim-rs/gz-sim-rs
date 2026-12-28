@@ -12,6 +12,14 @@ Added:
 - ROS 2 bridge (FW13): the `gz-ros-bridge` crate relays the clock, planar scans,
   odometry, transforms and IMU to ROS 2 nodes that use `rmw_zenoh`, and velocity
   commands back, with no ROS installation. See [ROS_BRIDGE.md](docs/ROS_BRIDGE.md).
+- Mobile bases without wheels (FW4): `command_base` holds a model of one link at a
+  planar velocity and yaw rate, within acceleration limits, on the multifidelity
+  engine. Physics keeps the vertical. The linear limit bounds the base's push, to
+  which a slope's pull can add downhill, so what it cannot move stops it. It costs
+  about 1.3 µs per base per step, against 9 µs for a `DiffDrive` robot
+  (`mobile_base_fleet COUNT`). `Server` exposes it.
+- `OdometryPublisher` loads on the multifidelity engine, and on up to
+  `MAX_ODOMETRY_PUBLISHERS` (256) models instead of eight.
 - Batteries (FW10): `LinearBatteryPlugin` loads with upstream's linear
   voltage model, power loads, recharge and `fix_issue_225`. A battery must state
   `<start_draining>`, since draining on the first joint command is not modelled,
