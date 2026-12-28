@@ -282,18 +282,27 @@ fn a_scene_that_cannot_be_read_whole_is_refused() {
     refuse(&skinned, "skinned");
     // Few bytes ask for many triangles.
     let mut library = NODE.replace("SHIFT", "").replace("'n'", "'n0'");
-    for level in 1..18 {
+    for level in 1..16 {
         let below = format!("<instance_node url='#n{}'/>", level - 1).repeat(2);
         library += &format!("<node id='n{level}'>{below}</node>");
     }
-    let many = document("phong", "<instance_node url='#n17'/>")
+    let many = document("phong", "<instance_node url='#n15'/>")
         .replace(
             "<library_visual_scenes>",
             &format!("<library_nodes>{library}</library_nodes><library_visual_scenes>"),
         )
         .replace(
-            "<instance_node url='#n17'/></visual_scene>",
-            "<node><instance_node url='#n17'/></node></visual_scene>",
+            "<instance_node url='#n15'/></visual_scene>",
+            "<node><instance_node url='#n15'/></node></visual_scene>",
+        )
+        .replace("material='s' count='1'", "material='s' count='8'")
+        .replace(
+            "<vcount>4</vcount><p>0 1 2 3</p>",
+            &format!(
+                "<vcount>{}</vcount><p>{}</p>",
+                "4 ".repeat(8),
+                "0 1 2 3 ".repeat(8)
+            ),
         );
     let error = File::new(&many).solid([1.; 3]).expect_err("many");
     assert!(error.0.contains("exceeds 262144 triangles"), "{error}");
