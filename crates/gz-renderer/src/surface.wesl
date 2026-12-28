@@ -81,6 +81,7 @@ fn shadow(light: Light, in: VertexOutput, normal: vec3<f32>) -> f32 {
 fn fragment(in: VertexOutput) -> FragmentOutput {
     var normal = in.world_normal;
     let position = in.world_position.xyz;
+    // Not in the branch: derivatives need every fragment to take them.
     let flat_normal = normalize(cross(dpdy(position), dpdx(position)));
     if (dot(normal, normal) < 0.25) {
         normal = flat_normal;

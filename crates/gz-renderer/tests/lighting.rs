@@ -5,10 +5,7 @@
 use glam::{DQuat, DVec2, DVec3};
 use gz_render_frame::{WorldPose, camera::Calibration};
 use gz_renderer::*;
-use std::{
-    collections::BTreeMap,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 /// Column and row of the sky, the wall high and low, the ground near and far, the ball
 /// high, at its highlight and low, and the ground in the shadow of the ball.
@@ -72,6 +69,10 @@ fn install(renderer: &mut Renderer, scene: &PrimitiveSnapshot) -> Result<(), Ren
 
 fn image(renderer: &mut Renderer, scene: &PrimitiveSnapshot) -> Vec<u8> {
     install(renderer, scene).unwrap();
+    read(renderer)
+}
+
+fn read(renderer: &mut Renderer) -> Vec<u8> {
     let until = Instant::now() + Duration::from_secs(60);
     loop {
         assert!(Instant::now() < until, "no image");
@@ -104,10 +105,12 @@ fn assert_near(name: &str, image: &[u8], expected: [[u8; 3]; 9]) {
     assert!(near, "{name}: {actual:?} instead of {expected:?}");
 }
 
+const SUN: [f64; 3] = [0.5, 0.1, -0.9];
+
 fn sun(strength: f32, casts_shadows: bool) -> Light {
     Light {
         kind: LightKind::Directional {
-            direction: DVec3::new(0.5, 0.1, -0.9),
+            direction: SUN,
             casts_shadows,
         },
         diffuse: [0.8 * strength; 3],
@@ -122,6 +125,18 @@ fn lamp(kind: LightKind) -> Light {
     }
 }
 
+/// A light with a specular color of 0.2, as [`sun`].
+fn directional(diffuse: f32, direction: [f64; 3], casts_shadows: bool) -> Light {
+    Light {
+        kind: LightKind::Directional {
+            direction,
+            casts_shadows,
+        },
+        diffuse: [diffuse; 3],
+        specular: [0.2; 3],
+    }
+}
+
 const REACH: Reach = Reach {
     range: 20.0,
     linear: 0.1,
@@ -130,9 +145,9 @@ const REACH: Reach = Reach {
 
 fn spot() -> LightKind {
     LightKind::Spot {
-        position: DVec3::new(4.0, 0.5, 5.0),
+        position: [4.0, 0.5, 5.0],
         reach: REACH,
-        direction: DVec3::NEG_Z,
+        direction: [0.0, 0.0, -1.0],
         inner_angle: 0.3,
         outer_angle: 0.8,
         falloff: 1.0,
@@ -145,12 +160,25 @@ fn lit(lights: Vec<Light>) -> Lighting {
         ambient: [0.4; 3],
         background: [0.7; 3],
         lights,
-        surfaces: BTreeMap::new(),
+        surfaces: Vec::new(),
     }
 }
 
-fn surfaces(surface: Surface) -> BTreeMap<u64, Surface> {
-    [1, 2, 3].map(|id| (id, surface)).into()
+const PLAIN: Surface = Surface {
+    id: 0,
+    specular: [0.0; 3],
+    emissive: [0.0; 3],
+    casts_shadows: true,
+    visible: true,
+};
+
+/// The same for every visual.
+fn surfaces(surface: Surface) -> Vec<Surface> {
+    let with = |id| Surface {
+        id,
+        ..surface.clone()
+    };
+    [1, 2, 3].map(with).into()
 }
 
 #[test]
@@ -164,26 +192,52 @@ fn lit_images_have_the_colors_of_gazebo() {
     let shiny = Lighting {
         surfaces: surfaces(Surface {
             specular: [0.8; 3],
-            ..Surface::default()
+            ..PLAIN
         }),
         ..lit(vec![sun(1.0, false)])
     };
     let glowing = Lighting {
         surfaces: surfaces(Surface {
             emissive: [0.1, 0.3, 0.0],
-            ..Surface::default()
+            ..PLAIN
         }),
         ..lit(vec![sun(1.0, false)])
     };
-    let position = DVec3::new(3.0, 0.5, 3.0);
+    let position = [3.0, 0.5, 3.0];
     let point = LightKind::Point {
         position,
         reach: REACH,
     };
+    let mut narrow = spot();
+    if let LightKind::Spot { reach, falloff, .. } = &mut narrow {
+        reach.range = 5.2;
+        *falloff = 3.0;
+    }
     for (name, lighting, expected) in [
         (
             "no light",
             lit(Vec::new()),
+            [
+                [218, 218, 218],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+            ],
+        ),
+        (
+            "a lamp out of reach",
+            lit(vec![lamp(LightKind::Point {
+                position,
+                reach: Reach {
+                    range: 1.0,
+                    ..REACH
+                },
+            })]),
             [
                 [218, 218, 218],
                 [90, 44, 64],
@@ -316,10 +370,146 @@ fn lit_images_have_the_colors_of_gazebo() {
                 [122, 62, 88],
             ],
         ),
+        (
+            "two suns with shadows and one without",
+            lit(vec![
+                directional(0.5, SUN, true),
+                directional(0.3, [-0.3, -0.6, -0.8], true),
+                directional(0.2, [0.6, -0.3, -1.0], false),
+            ]),
+            [
+                [218, 218, 218],
+                [154, 80, 112],
+                [154, 80, 112],
+                [209, 111, 153],
+                [209, 111, 153],
+                [194, 103, 142],
+                [185, 98, 135],
+                [132, 68, 95],
+                [159, 83, 116],
+            ],
+        ),
+        (
+            "the sun below the ground",
+            lit(vec![directional(0.8, [0.5, 0.1, 0.9], true)]),
+            [
+                [218, 218, 218],
+                [160, 84, 116],
+                [160, 84, 116],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [154, 80, 112],
+                [90, 44, 64],
+            ],
+        ),
+        (
+            "narrow",
+            lit(vec![lamp(narrow)]),
+            [
+                [218, 218, 218],
+                [92, 46, 66],
+                [90, 45, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [90, 44, 64],
+                [91, 45, 64],
+                [90, 44, 64],
+            ],
+        ),
     ] {
         let image = image(&mut renderer, &scene(Some(lighting)));
         assert_near(name, &image, expected);
+        assert!(image.iter().skip(3).step_by(4).all(|alpha| *alpha == 255));
     }
+}
+
+#[test]
+fn shadows_fall_as_in_gazebo() {
+    let mut renderer = Renderer::new().unwrap();
+    let lighting = lit(vec![sun(1.0, true)]);
+    let extra = |x, y, z, size| {
+        PrimitiveVisual::Box(BoxVisual {
+            id: 4,
+            pose: at(x, y, z),
+            size: DVec3::from_array(size),
+            color: COLOR,
+        })
+    };
+
+    // A roof over all of the scene.
+    let mut roof = scene(Some(lighting.clone()));
+    roof.visuals.push(extra(0.0, 0.0, 8.0, [200.0, 200.0, 0.2]));
+    let roof = image(&mut renderer, &roof);
+    assert_near(
+        "roof",
+        &roof,
+        [
+            [90, 44, 64],
+            [90, 44, 64],
+            [90, 44, 64],
+            [90, 44, 64],
+            [90, 44, 64],
+            [90, 44, 64],
+            [90, 44, 64],
+            [90, 44, 64],
+            [90, 44, 64],
+        ],
+    );
+
+    // A box that the camera does not see.
+    let mut hidden = scene(Some(lighting));
+    hidden.visuals.push(extra(2.0, -1.0, 3.0, [1.0; 3]));
+    hidden.lighting.as_mut().unwrap().surfaces = vec![Surface {
+        id: 4,
+        visible: false,
+        ..PLAIN
+    }];
+    let hidden = image(&mut renderer, &hidden);
+    assert_near(
+        "hidden",
+        &hidden,
+        [
+            [218, 218, 218],
+            [160, 84, 116],
+            [160, 84, 116],
+            [196, 104, 143],
+            [196, 104, 144],
+            [200, 106, 146],
+            [196, 104, 143],
+            [145, 76, 105],
+            [90, 44, 64],
+        ],
+    );
+    let start = 4 * (190 * WIDTH + 200);
+    assert_eq!(
+        hidden[start..start + 3],
+        [90, 44, 64],
+        "no shadow of the box"
+    );
+
+    // Behind the ball far away: 200 m is in the last part of the shadow map.
+    let mut far = scene(Some(lit(vec![directional(0.8, [0.0, 1.0, -1.0], true)])));
+    far.visuals = vec![
+        PrimitiveVisual::Plane(PlaneVisual {
+            id: 1,
+            pose: at(0.0, 0.0, 0.0),
+            size: DVec2::splat(1000.0),
+            color: COLOR,
+        }),
+        extra(200.0, 0.0, 20.0, [20.0; 3]),
+    ];
+    let calibration = Calibration::from_horizontal_fov(WIDTH as u32, 240, 1.2, 0.1, 500.0).unwrap();
+    let mut above = at(200.0, 20.0, 200.0);
+    above.rotation = DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2);
+    renderer
+        .set_calibrated_rgbd_primitive_snapshot(&far, calibration, above)
+        .unwrap();
+    let far = read(&mut renderer);
+    let start = 4 * (120 * WIDTH + 160);
+    assert_eq!(far[start..start + 3], [90, 44, 64], "no shadow 200 m away");
 }
 
 #[test]
@@ -339,13 +529,59 @@ fn a_scene_changes_between_lit_and_plain() {
     let mut without = lighting.clone();
     without.surfaces = surfaces(Surface {
         casts_shadows: false,
-        ..Surface::default()
+        ..PLAIN
     });
     let without = pixels(&image(&mut renderer, &scene(Some(without))));
     assert_eq!(without[8], fewer[8]);
 
+    // The sun moves, and one ID is another shape.
+    let mut moved = scene(Some(lit(vec![directional(0.8, [-0.5, 0.4, -0.9], true)])));
+    if let PrimitiveVisual::Sphere(sphere) = moved.visuals.pop().unwrap() {
+        moved.visuals.push(PrimitiveVisual::Box(BoxVisual {
+            id: sphere.id,
+            pose: sphere.pose,
+            size: DVec3::ONE,
+            color: COLOR,
+        }));
+    }
+    let fresh = image(&mut Renderer::new().unwrap(), &moved);
+    assert!(image(&mut renderer, &moved) == fresh);
+
     assert!(image(&mut renderer, &scene(Some(lighting))) == shaded);
     assert!(image(&mut renderer, &scene(None)) == plain);
+}
+
+#[test]
+fn a_lit_scene_looks_the_same_far_from_the_world_origin() {
+    let mut renderer = Renderer::new().unwrap();
+    let lights = vec![sun(0.5, true), lamp(spot())];
+    let near = image(&mut renderer, &scene(Some(lit(lights))));
+    let offset = DVec3::new(1e6, -2e6, 0.0);
+    let mut away = scene(None);
+    away.origin = offset;
+    for visual in &mut away.visuals {
+        let pose = match visual {
+            PrimitiveVisual::Plane(plane) => &mut plane.pose,
+            PrimitiveVisual::Box(shape) => &mut shape.pose,
+            PrimitiveVisual::Sphere(sphere) => &mut sphere.pose,
+            _ => unreachable!(),
+        };
+        pose.translation += offset;
+    }
+    let mut torch = spot();
+    if let LightKind::Spot { position, .. } = &mut torch {
+        *position = (DVec3::from(*position) + offset).to_array();
+    }
+    away.lighting = Some(lit(vec![sun(0.5, true), lamp(torch)]));
+    let calibration = Calibration::from_horizontal_fov(WIDTH as u32, 240, 1.2, 0.1, 50.0).unwrap();
+    let eye = WorldPose {
+        translation: offset + DVec3::new(0.0, 0.0, 1.5),
+        rotation: DQuat::from_rotation_y(0.1),
+    };
+    renderer
+        .set_calibrated_rgbd_primitive_snapshot(&away, calibration, eye)
+        .unwrap();
+    assert!(read(&mut renderer) == near);
 }
 
 #[test]
@@ -387,18 +623,19 @@ fn lighting_that_cannot_be_shown_is_refused() {
         assert!(matches!(result, Err(RenderError::InvalidLight)));
     };
     refuses(lit(vec![sun(1.0, false); MAX_LIGHTS + 1]));
+    refuses(lit(vec![sun(1.0, true); 11]));
     refuses(lit(vec![sun(-1.0, false)]));
     refuses(lit(vec![lamp(LightKind::Directional {
-        direction: DVec3::ZERO,
+        direction: [0.0; 3],
         casts_shadows: false,
     })]));
     refuses(lit(vec![lamp(LightKind::Point {
-        position: DVec3::NAN,
+        position: [f64::NAN; 3],
         reach: REACH,
     })]));
     for (range, linear) in [(0.0, 0.1), (20.0, -0.1)] {
         refuses(lit(vec![lamp(LightKind::Point {
-            position: DVec3::ZERO,
+            position: [0.0; 3],
             reach: Reach {
                 range,
                 linear,
@@ -416,7 +653,7 @@ fn lighting_that_cannot_be_shown_is_refused() {
     else {
         unreachable!()
     };
-    for (inner_angle, outer_angle) in [(0.8, 0.3), (0.3, 0.3), (0.3, 7.0)] {
+    for (inner_angle, outer_angle) in [(0.8, 0.3), (-0.1, 0.3), (0.3, 3.2)] {
         refuses(lit(vec![lamp(LightKind::Spot {
             position,
             reach,
@@ -433,7 +670,7 @@ fn lighting_that_cannot_be_shown_is_refused() {
     refuses(Lighting {
         surfaces: surfaces(Surface {
             emissive: [-0.1; 3],
-            ..Surface::default()
+            ..PLAIN
         }),
         ..lit(Vec::new())
     });

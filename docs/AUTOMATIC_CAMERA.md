@@ -55,27 +55,35 @@ textures of the file are not used. The web viewer refuses a mesh visual that has
 The renderer of each camera reads a file when it first sees it, and again when it starts
 again, as after a reset. A file that cannot be read ends the run with its name.
 
-A world with cameras may have 4,096 visuals.
+A world with cameras may have 4,096 visuals, and one that is also shown in the web viewer 128.
+Every image reads all visuals of the world between two steps: about 0.3 ms for 4,000 boxes, and
+3 ms for 4,000 meshes.
 
 ## Lights and materials
 
 If the world has a `<light>`, color images are lit as Gazebo's with the Ogre 2 engine, and
 most pixels differ by at most one level of 255. They show:
 
-- directional, point and spot lights, up to 16 that are on, with their diffuse and specular
-  color, intensity, attenuation, cone and falloff;
-- shadows of directional lights, except from visuals with `<cast_shadows>false`;
+- directional, point and spot lights, up to 16, with their diffuse and specular color,
+  intensity, attenuation, cone and falloff;
+- shadows of up to 10 directional lights, up to 500 m from the camera;
 - the diffuse, specular and emissive color of each material;
 - the ambient light and the background color of the world's `<scene>`.
 
 As in Gazebo, a material's `<ambient>` and `<shininess>` change nothing, nor does the
-constant attenuation of a light. A mesh has flat triangles, also where the normals of its
-file would make it look smooth.
+constant attenuation of a light. A visual casts no shadow with `<cast_shadows>false`, nor
+does the back of a plane, but one that the camera's `<visibility_mask>` hides does. A light
+without range shows nothing, nor does a spot without a cone, or with one of more than half a
+turn or an inner angle above the outer.
+
+Three things differ from Gazebo. A light with `<light_on>false` is off. An ellipsoid is
+shaded by its true surface. A mesh has flat triangles, also where the normals of its file
+would make it look smooth.
 
 A world without a light shows each visual in its plain diffuse color on a dark background,
-unlike Gazebo, which still has the ambient light. An emissive color is refused there. Point
-and spot lights that cast shadows end the run, as do transparent, textured and physically
-based materials. A depth camera sees no lights, so it takes any.
+while Gazebo still has the ambient light. An emissive color is refused there. Point and spot
+lights that cast shadows end the run, as do transparent, textured and physically based
+materials. A depth camera sees no lights, so it takes any.
 
 ## Preparation and ownership
 

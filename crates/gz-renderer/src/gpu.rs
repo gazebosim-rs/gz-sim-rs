@@ -53,12 +53,10 @@ mod rgbd;
 pub use rgbd::RgbdFrame;
 #[path = "surface.rs"]
 mod surface;
-pub use surface::{Light, LightKind, Lighting, MAX_LIGHTS, Reach, Surface};
+pub use gz_render_protocol::{Light, LightKind, Lighting, MAX_LIGHTS, MAX_VISUALS, Reach, Surface};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
-/// The most visuals in a snapshot.
-pub const MAX_VISUALS: usize = 4096;
 // Concurrent wgpu Vulkan instance creation crashes with an installed NVIDIA ICD
 // even when that ICD has no usable device. Keep our own creation serialized.
 static VULKAN_INIT: Mutex<()> = Mutex::new(());
@@ -392,7 +390,11 @@ impl Renderer {
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
         let info = adapter.get_info();
         let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                // Without it, Bevy's shadow maps lose large shapes.
+                required_features: wgpu::Features::DEPTH_CLIP_CONTROL,
+                ..default()
+            }))?;
         let max_buffer = device.limits().max_buffer_size;
         let render_creation = RenderCreation::manual(
             RenderDevice::from(device),
@@ -832,17 +834,28 @@ impl Renderer {
                 transform,
             })
             .collect();
-        let shapes = match lighting {
+        match lighting {
             Some((lighting, prepared)) => {
                 self.lit
                     .show(self.app.world_mut(), lighting, prepared, shapes);
-                Vec::new()
             }
             None => {
                 self.lit.clear(self.app.world_mut());
-                shapes
+                self.show_plain(shapes, lit, was_lit);
             }
-        };
+        }
+        self.stamp = Some((snapshot.epoch, snapshot.time));
+        self.app.world_mut().entity_mut(self.camera).insert((
+            Transform::from_xyz(0.0, 0.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
+            Projection::Perspective(default()),
+        ));
+        self.snapshot_dirty = true;
+        self.ready_last_update = false;
+        self.ready = false;
+        Ok(())
+    }
+
+    fn show_plain(&mut self, shapes: Vec<surface::Shape>, lit: bool, was_lit: bool) {
         for shape in shapes {
             let surface::Shape {
                 id,
@@ -919,15 +932,6 @@ impl Renderer {
                 );
             }
         }
-        self.stamp = Some((snapshot.epoch, snapshot.time));
-        self.app.world_mut().entity_mut(self.camera).insert((
-            Transform::from_xyz(0.0, 0.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
-            Projection::Perspective(default()),
-        ));
-        self.snapshot_dirty = true;
-        self.ready_last_update = false;
-        self.ready = false;
-        Ok(())
     }
 
     /// The mesh of a visual that passed the checks.
