@@ -690,3 +690,142 @@ fn reported_passive_effort_tracks_the_sliders_measured_momentum_change() {
     }
     assert!(peak[0] < -1. && peak[1] > 9.);
 }
+
+#[test]
+fn coulomb_friction_holds_a_slider_then_opposes_its_motion() {
+    let load = |b: &mut RapierBackend, y, friction| {
+        let child = sphere(b, [0., y, 0.]);
+        let j = b.add_robot_joint(None, child, [0., y, 0.], SLIDE).unwrap();
+        b.set_robot_joint_friction(j, 9.).unwrap();
+        b.set_robot_joint_friction(j, friction).unwrap();
+        j
+    };
+    // One kilogram under 5 m/s² along the axis.
+    let mut b = RapierBackend::new([5., 0., 0.]).unwrap();
+    let held = load(&mut b, 0., 6.);
+    let sliding = load(&mut b, 1., 2.);
+    for _ in 0..2 {
+        step(&mut b, 200);
+        let s = b.joint_state(held).unwrap();
+        assert!(s.position.abs() < 1e-9 && s.velocity.abs() < 1e-9, "{s:?}");
+        let s = b.joint_state(sliding).unwrap();
+        assert!((s.velocity - 0.6).abs() < 1e-3, "{s:?}");
+        b.add_joint_effort(sliding, -1000.).unwrap();
+        step(&mut b, 1);
+        let before = b.joint_state(sliding).unwrap().velocity;
+        assert!(before < -0.3, "{before}");
+        step(&mut b, 20);
+        assert!(matches!(
+            b.set_robot_joint_friction(held, 1.),
+            Err(PhysicsError::JointConstructionClosed)
+        ));
+        let gained = b.joint_state(sliding).unwrap().velocity - before;
+        assert!((gained - 0.14).abs() < 1e-3, "{gained}");
+        b.reset().unwrap();
+    }
+}
+
+#[test]
+fn friction_reacts_on_a_free_parent_and_goes_with_its_joint() {
+    let mut b = RapierBackend::new([0.; 3]).unwrap();
+    let parent = sphere(&mut b, [0.; 3]);
+    let child = sphere(&mut b, [0.5, 0., 0.]);
+    let hinge = RobotJoint::Revolute {
+        axis: [1., 0., 0.],
+        limits: None,
+    };
+    let j = b
+        .add_robot_joint(Some(parent), child, [0.5, 0., 0.], hinge)
+        .unwrap();
+    for invalid in [-1., f64::NAN, f64::INFINITY] {
+        assert!(b.set_robot_joint_friction(j, invalid).is_err());
+    }
+    b.set_robot_joint_friction(j, 0.01).unwrap();
+    b.add_joint_effort(j, 10.).unwrap();
+    step(&mut b, 1);
+    let spin = |b: &RapierBackend| b.joint_state(j).unwrap().velocity;
+    let start = spin(&b);
+    step(&mut b, 100);
+    let inertia = 0.4 * 0.1 * 0.1;
+    let lost = 2. * 0.01 * 0.1 / inertia;
+    assert!(
+        (start - spin(&b) - lost).abs() < 1e-3 * lost,
+        "{start} {}",
+        spin(&b)
+    );
+    assert!(b.remove(parent));
+    assert!(b.joint_state(j).is_none());
+    step(&mut b, 1);
+}
+
+#[test]
+fn friction_holds_a_joint_against_a_weaker_servo_and_spring() {
+    let mut b = RapierBackend::new([0.; 3]).unwrap();
+    let spring = RobotSpring {
+        reference: 0.5,
+        stiffness: 20.,
+        damping: 0.,
+    };
+    let sprung = sphere(&mut b, [0.; 3]);
+    let sprung = b
+        .add_robot_joint_with_spring(None, sprung, [0.; 3], SLIDE, spring)
+        .unwrap();
+    b.set_robot_joint_friction(sprung, 20.).unwrap();
+    let driven = sphere(&mut b, [0., 1., 0.]);
+    let driven = b
+        .add_robot_joint(None, driven, [0., 1., 0.], SLIDE)
+        .unwrap();
+    b.set_robot_joint_friction(driven, 20.).unwrap();
+    for run in 0..2 {
+        let drive = |max_force| {
+            Some(JointVelocityMotor {
+                target_velocity: 0.2,
+                max_force,
+            })
+        };
+        b.set_joint_velocity_servo(driven, drive(10.)).unwrap();
+        step(&mut b, 1000);
+        for joint in [sprung, driven] {
+            let s = b.joint_state(joint).unwrap();
+            assert!(s.position.abs() < 2e-5, "{run}: {s:?}");
+        }
+        b.set_joint_velocity_servo(driven, drive(30.)).unwrap();
+        step(&mut b, 1000);
+        let s = b.joint_state(driven).unwrap();
+        assert!((s.position - 0.2).abs() < 0.01, "{run}: {s:?}");
+        b.reset().unwrap();
+    }
+}
+
+#[test]
+fn friction_is_for_free_robot_hinges_and_sliders_and_ends_with_the_joint() {
+    let mut b = RapierBackend::new([1., 0., 0.]).unwrap();
+    let mut at = |y: f64| (sphere(&mut b, [0., y, 0.]), [0., y, 0.]);
+    let [slider, ball, hinge] = [0., 1., 2.].map(&mut at);
+    let slide = b.add_robot_joint(None, slider.0, slider.1, SLIDE).unwrap();
+    let ball = b
+        .add_robot_joint(
+            None,
+            ball.0,
+            ball.1,
+            RobotJoint::Ball {
+                orientation: [0., 0., 0., 1.],
+            },
+        )
+        .unwrap();
+    let hinge = b
+        .add_world_revolute(hinge.0, hinge.1, [0., 0., 1.])
+        .unwrap();
+    for other in [ball, hinge] {
+        assert!(matches!(
+            b.set_robot_joint_friction(other, 1.),
+            Err(PhysicsError::InvalidJoint)
+        ));
+    }
+    b.set_robot_joint_friction(slide, 10.).unwrap();
+    step(&mut b, 100);
+    assert!(b.joint_state(slide).unwrap().position.abs() < 1e-9);
+    assert!(b.remove_joint(slide));
+    step(&mut b, 100);
+    assert!((b.state(slider.0).unwrap().velocity[0] - 0.1).abs() < 1e-9);
+}
