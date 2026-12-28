@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+use std::collections::BTreeSet;
 
 /// A passive spring and viscous damper on a physical joint coordinate.
 /// Translational gains use N/m and N·s/m. Angular gains use N·m/rad and N·m·s/rad.
@@ -111,25 +112,44 @@ impl RapierBackend {
         }
     }
 
-    /// More passes for a joint farther along its chain and for a longer step. Fitted to
-    /// horizontal arms of 3, 6 and 12 equal links at 1, 4 and 10 ms: with too few, an arm
-    /// hangs far from its targets, whatever its motors' strength.
+    /// More passes for a longer chain of links and for a longer step. Fitted to horizontal
+    /// arms of 3, 6 and 12 equal links at 1, 4 and 10 ms, all or two of whose joints are
+    /// driven: with too few, an arm sinks away from its targets, whatever its motors'
+    /// strength.
     fn pace_driven_joints(&mut self, dt: f64) {
         if self.joints.driven.is_empty() {
             return;
         }
-        let parents: BTreeMap<BodyId, BodyId> = self
-            .joints
-            .records
-            .values()
-            .filter_map(|joint| Some((joint.initial.child, joint.initial.parent?)))
-            .collect();
+        let mut parents = BTreeMap::new();
+        let mut children = BTreeMap::<BodyId, Vec<BodyId>>::new();
+        for joint in self.joints.records.values() {
+            if let Some(parent) = joint.initial.parent {
+                parents.insert(joint.initial.child, parent);
+                children
+                    .entry(parent)
+                    .or_default()
+                    .push(joint.initial.child);
+            }
+        }
         for id in self.joints.driven.clone() {
             let joint = self.joints.records[&id].initial;
-            let above = std::iter::successors(joint.parent, |body| parents.get(body).copied());
             // A loop of joints has no end.
-            let depth = above.take(parents.len() + 1).count();
-            self.set_passes(id, 9. * (depth * depth) as f64 * dt.sqrt());
+            let above = std::iter::successors(joint.parent, |body| parents.get(body).copied())
+                .take(parents.len() + 1)
+                .count();
+            let mut below = 0;
+            let mut level = BTreeSet::from([joint.child]);
+            let mut seen = level.clone();
+            while !level.is_empty() {
+                below += 1;
+                level = level
+                    .iter()
+                    .flat_map(|body| children.get(body).into_iter().flatten().copied())
+                    .filter(|body| seen.insert(*body))
+                    .collect();
+            }
+            let links = (above + below) as f64;
+            self.set_passes(id, 9. * links * links * dt.sqrt());
         }
     }
 

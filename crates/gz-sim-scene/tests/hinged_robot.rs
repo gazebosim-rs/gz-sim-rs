@@ -271,39 +271,55 @@ fn velocity_commands_move_an_arm_to_its_targets_under_its_own_weight() {
     }
 }
 
-/// Each joint moves the rest of the arm, so the solver needs more passes for a longer one.
+/// Each joint moves the rest of the arm, driven or fixed, so the solver needs more
+/// passes for a longer one.
 #[test]
 fn velocity_commands_hold_a_long_heavy_arm_level() {
-    let (mut parts, mut parent) = (String::new(), "world".to_owned());
-    for i in 0..6 {
-        let command = controller(
-            "JointPositionController",
-            &format!(
-                "<joint_name>j{i}</joint_name><cmd_max>1</cmd_max>\
-                 <use_velocity_commands>true</use_velocity_commands>"
-            ),
-        );
-        parts += &format!(
-            "<link name='l{i}'><pose>{} 0 1 0 0 0</pose><inertial><pose>0.15 0 0 0 0 0</pose>\
-             <mass>6</mass><inertia><ixx>0.01</ixx><iyy>0.045</iyy><izz>0.045</izz></inertia>\
-             </inertial><collision name='c'><geometry><box><size>0.05 0.05 0.05</size></box>\
-             </geometry></collision></link>\
-             <joint name='j{i}' type='revolute'><parent>{parent}</parent><child>l{i}</child>\
-             <axis><xyz>0 1 0</xyz><limit><effort>2000</effort><velocity>2</velocity></limit>\
-             </axis></joint>{command}",
-            0.3 * f64::from(i)
-        );
-        parent = format!("l{i}");
-    }
-    let mut sim = load(&format!(
-        "<sdf version='1.12'><world name='default'>\
-         <physics name='p' type='ignored'><max_step_size>0.004</max_step_size></physics>\
-         <model name='arm'>{parts}</model></world></sdf>"
-    ));
-    sim.step_exact(500).unwrap();
-    for i in 0..6 {
-        let (position, _) = state(&sim, joint(&sim, &format!("j{i}")));
-        assert!(position.abs() < 5e-3, "j{i} {position}");
+    for (links, driven) in [(6, 6), (12, 2)] {
+        let (mut parts, mut parent) = (String::new(), "world".to_owned());
+        for i in 0..links {
+            parts += &format!(
+                "<link name='l{i}'><pose>{} 0 1 0 0 0</pose><inertial><pose>0.15 0 0 0 0 0</pose>\
+                 <mass>6</mass><inertia><ixx>0.01</ixx><iyy>0.045</iyy><izz>0.045</izz></inertia>\
+                 </inertial><collision name='c'><geometry><box><size>0.05 0.05 0.05</size></box>\
+                 </geometry></collision></link>",
+                0.3 * f64::from(i)
+            );
+            let (kind, axis) = if i < driven {
+                parts += &controller(
+                    "JointPositionController",
+                    &format!(
+                        "<joint_name>j{i}</joint_name><cmd_max>1</cmd_max>\
+                         <use_velocity_commands>true</use_velocity_commands>"
+                    ),
+                );
+                (
+                    "revolute",
+                    "<axis><xyz>0 1 0</xyz><limit><effort>9000</effort><velocity>2</velocity>\
+                     </limit></axis>",
+                )
+            } else {
+                ("fixed", "")
+            };
+            parts += &format!(
+                "<joint name='j{i}' type='{kind}'><parent>{parent}</parent><child>l{i}</child>\
+                 {axis}</joint>"
+            );
+            parent = format!("l{i}");
+        }
+        let mut sim = load(&format!(
+            "<sdf version='1.12'><world name='default'>\
+             <physics name='p' type='ignored'><max_step_size>0.01</max_step_size></physics>\
+             <model name='arm'>{parts}</model></world></sdf>"
+        ));
+        sim.step_exact(400).unwrap();
+        for i in 0..driven {
+            let (position, _) = state(&sim, joint(&sim, &format!("j{i}")));
+            assert!(
+                position.abs() < 15e-3,
+                "{driven} of {links}: j{i} {position}"
+            );
+        }
     }
 }
 

@@ -253,3 +253,11 @@ fn opt_in_servo_step_overflow_preserves_native_mode_construction_ids_and_pending
         assert!((backend.joint_state(joint).unwrap().velocity - 0.1875).abs() < 1e-12);
     }
 }
+
+#[test]
+fn removing_a_driven_joint_leaves_nothing_to_pace() {
+    let (mut backend, _, _, joint) = setup(false, true);
+    backend.replace_joint_servo(joint, motor(1.0, 5.0)).unwrap();
+    assert!(backend.delete_world_joint(joint));
+    backend.step(Duration::from_millis(1)).unwrap();
+}

@@ -96,13 +96,14 @@ that ends on the target after one step, up to `cmd_max`. The joint needs a finit
 the topic has to be absolute.
 
 The solver makes more passes for a longer chain and step, so a longer arm costs more. A
-loaded arm keeps a small error: horizontal arms of 6 kg links, 0.3 m each, held level to
+loaded arm keeps a small error: horizontal arms of 6 kg links, 0.3 m each, were
+after 10 s off level by up to
 
 | links | 1 ms | 4 ms | 10 ms |
 |---|---|---|---|
 | 3 | 0.04 mrad | 0.7 mrad | 4 mrad |
-| 6 | 0.15 mrad | 1.3 mrad | 5 mrad |
-| 12 | 0.24 mrad | 1.9 mrad | 8 mrad |
+| 6 | 0.2 mrad | 1.8 mrad | 7 mrad |
+| 12 | 0.3 mrad | 2.3 mrad | 9 mrad |
 
 while their joints reported up to 0.03, 0.05 and 0.09 rad/s. Twenty links do not hold at
 10 ms. `additional_pgs_iterations` adds passes.
