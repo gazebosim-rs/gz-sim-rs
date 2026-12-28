@@ -33,6 +33,7 @@ pub struct ModelTemplate {
     stays_awake: bool,
     restitution: Option<gz_physics_multifidelity::Restitution>,
     collision_pose: WorldPose,
+    collision_geometry: Arc<Geometry>,
     visuals: Vec<TemplateVisual>,
     link_properties: sdformat::LinkProperties,
     laser_retros: Option<super::lidar::LaserRetros>,
@@ -278,6 +279,7 @@ pub(super) fn prepare_one_link(
             world.contains_resource::<super::SdfDefaultFriction>(),
         ),
         collision_pose,
+        collision_geometry: Arc::new(collision.geometry.clone()),
         visuals,
         link_properties: link.properties,
         laser_retros: super::lidar::LaserRetros::of(&link.collisions),
@@ -573,7 +575,10 @@ fn spawn_bound_model(
     if let Some(retros) = &template.laser_retros {
         world.entity_mut(link).insert(retros.clone());
     }
-    world.entity_mut(collision).insert(AttachedPose);
+    world.entity_mut(collision).insert((
+        AttachedPose,
+        CollisionGeometry(template.collision_geometry.clone()),
+    ));
     if let Some(density) = template.density {
         world
             .entity_mut(collision)
