@@ -3,13 +3,16 @@
 # Programmatic loaded-camera application
 
 `CameraServer` in `gz-camera-output` composes the existing headless `Server` and
-single-camera output pump. A recognized, bare **world**
+single-camera output pump. A recognized, bare
 `gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and exactly one
 supported loaded camera are required. The qualified camera domain remains RGB,
 64×64 with the existing calibration, visual and capture limits. Camera metadata
 without that world intent retains the manual API; it does not activate output.
-Duplicate Sensors records, model placement and Sensors payload are refused in
-this first application slice. These are scope limits, not native-invalid input.
+As upstream, a Sensors record on a model, where a robot described in URDF has it,
+serves the world. Several models may have one. Unlike upstream, it stays when the
+model is removed. Two records on the world, and any
+payload but `<render_engine>ogre2</render_engine>`, are refused in this first
+application slice. These are scope limits, not native-invalid input.
 
 The ordinary Server refuses configured camera execution with
 `CameraOutputRequired` before creating world IO. A configured empty world stays
@@ -73,8 +76,8 @@ The selected native default server configuration does **not** include Sensors.
 SimulationRunner may merge operator/default plugin settings. The bounded CPU
 constructor probe observes the selected default three systems and a fourth
 Sensors system only with explicit Sensors configuration; it executes no frame.
-Native model placement, duplicate records and unknown payload are accepted by
-that reference and are explicitly outside the Rust admission domain above.
+Duplicate world records and unknown payload are accepted by that reference and
+are explicitly outside the Rust admission domain above.
 
 Native Sim `RenderUtil::AddNewSensor` supplies a world-stripped scoped sensor
 name and, when topic is empty, the typed world/model/link/sensor path plus
