@@ -327,7 +327,7 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     let paint = |obj: &str, mtl: &str| {
         fs::write(&shape, obj).expect("OBJ");
         fs::write(root.path().join("paint/a.mtl"), mtl).expect("MTL");
-        load_painted(&shape)
+        load_painted(&shape).map(|painted| painted.parts)
     };
     let corners = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n";
     // The second face has no area, and the last is of the first material again.
@@ -462,18 +462,19 @@ fn an_obj_has_the_texture_of_its_material() {
         load_painted(&root.join("shape.obj"))
     };
     let face = "f 1/1 2/2 3/3";
-    let parts = paint(
+    let painted = paint(
         &format!("{face}\nf 1/3 3/3 4/1"),
         "Kd 1 0 0\nmap_Kd a b.png",
     )
     .expect("OBJ");
-    let [part] = &parts[..] else {
-        panic!("{parts:?}")
+    let [part] = &painted.parts[..] else {
+        panic!("{painted:?}")
     };
     assert_eq!(part.material.diffuse, [1.0, 0.0, 0.0]);
     let texture = part.texture.as_ref().expect("texture");
-    assert_eq!((texture.image.width, texture.image.height), (2, 1));
-    assert_eq!(texture.image.rgba, [9, 8, 7, 6, 9, 8, 7, 6]);
+    let image = &painted.images[texture.image];
+    assert_eq!((image.width, image.height), (2, 1));
+    assert_eq!(image.rgba, [9, 8, 7, 6, 9, 8, 7, 6]);
     // The first corner is at two places of the image. Down there is up in the file.
     let places = [[0.0, 1.0], [1.5, 0.75], [0.0, 0.0], [0.0, 0.0], [0.0, 1.0]];
     assert_eq!(texture.coordinates, places);
@@ -485,9 +486,9 @@ fn an_obj_has_the_texture_of_its_material() {
         ("map_Kd shared.png\nKd 0 0 0", 0.0),
         ("map_Kd ../materials/textures/shared.png\nKd 1 1 1", 1.0),
     ] {
-        let part = paint(face, lines).expect(lines).remove(0);
-        assert_eq!(part.material.diffuse, [diffuse; 3], "{lines}");
-        assert_eq!(part.texture.expect(lines).image.rgba, [1, 2, 3, 255]);
+        let painted = paint(face, lines).expect(lines);
+        assert_eq!(painted.parts[0].material.diffuse, [diffuse; 3], "{lines}");
+        assert_eq!(painted.images[0].rgba, [1, 2, 3, 255]);
     }
 
     let outside = tempfile::NamedTempFile::new().expect("file");

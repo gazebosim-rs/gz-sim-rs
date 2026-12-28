@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Admission envelope around maintained tobj. Only [`painted`] reads material files.
 use super::{
-    Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, Painted, Texture, TriangleMesh,
-    invalid, io_error, read, stl, texture::Images,
+    Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, PaintedMesh, TriangleMesh, invalid,
+    io_error, read, stl, texture::Images,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -387,7 +387,7 @@ fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> 
 
 /// The triangles of each material that has some, in Z-up axes and without those that have no
 /// area. The material files are those the OBJ names, in or below `root`.
-pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<Vec<Painted>, MeshError> {
+pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<PaintedMesh, MeshError> {
     let mut palette = Palette {
         root,
         files: BTreeSet::new(),
@@ -425,24 +425,15 @@ pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<Vec<Painted>, MeshErr
             continue;
         }
         let draft = &palette.drafts[index];
-        let material = draft.material()?;
-        let (mesh, coordinates) = part.finish_textured()?;
-        painted.push(Painted {
-            material,
-            mesh,
-            texture: match &draft.texture {
-                Some(file) => Some(Texture {
-                    image: images.load(file)?,
-                    coordinates,
-                }),
-                None => None,
-            },
-        });
+        painted.push(images.paint(part, draft.material()?, draft.texture.as_deref())?);
     }
     if painted.is_empty() {
         return Err(invalid("OBJ has no triangles"));
     }
-    Ok(painted)
+    Ok(PaintedMesh {
+        parts: painted,
+        images: images.loaded,
+    })
 }
 
 fn surface(detail: Detail) -> stl::Surface {
@@ -483,8 +474,7 @@ fn triangles(
         for (face, triangle) in parsed.indices.chunks_exact(3).enumerate() {
             let mut points = [[0.0; 3]; 3];
             for (point, &index) in points.iter_mut().zip(triangle) {
-                let position = entry::<3>(&parsed.positions, index)?;
-                *point = position.map(|value| if value == 0.0 { 0.0 } else { value });
+                *point = entry(&parsed.positions, index)?;
             }
             let mut coordinates = [[0.0; 2]; 3];
             let corners = parsed.texcoord_indices.iter().skip(3 * face);

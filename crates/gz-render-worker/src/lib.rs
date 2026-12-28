@@ -9,7 +9,7 @@ mod exit_deadline;
 
 use exit_deadline::ExitDeadline;
 use glam::{DQuat, DVec3};
-use gz_assets::mesh::{Image, Material, Painted};
+use gz_assets::mesh::{Material, PaintedMesh};
 use gz_render_frame::{
     WorldPose,
     camera::{Calibration, CameraConfig},
@@ -19,9 +19,9 @@ use gz_render_protocol::{
     ShapeVisual, Stamp, Surface, Visual, read_request, write_reply,
 };
 use gz_renderer::{
-    BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, ImageId, MeshId, MeshVisual,
-    PlaneVisual, PrimitiveSnapshot, PrimitiveVisual, RenderError, Renderer, RgbdFrame, Snapshot,
-    SphereVisual, Texture, UpdateStatus,
+    BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, MeshId, MeshVisual, PlaneVisual,
+    PrimitiveSnapshot, PrimitiveVisual, RenderError, Renderer, RgbdFrame, Snapshot, SphereVisual,
+    Texture, UpdateStatus,
 };
 use rustix::process::{Signal, getpid, getppid, set_parent_process_death_signal};
 use std::{
@@ -29,10 +29,7 @@ use std::{
     error::Error,
     io::{self, BufReader, BufWriter, Write},
     path::Path,
-    sync::{
-        Arc,
-        mpsc::{self, RecvTimeoutError},
-    },
+    sync::mpsc::{self, RecvTimeoutError},
     time::Duration,
 };
 
@@ -517,40 +514,25 @@ fn plain_part(renderer: &mut Renderer, path: &Path) -> Result<Vec<Part>, Box<dyn
 }
 
 fn painted_parts(renderer: &mut Renderer, path: &Path) -> Result<Vec<Part>, Box<dyn Error>> {
-    // Parts with the same image share it.
-    let mut images: Vec<(Arc<Image>, ImageId)> = Vec::new();
-    let mut parts = Vec::new();
-    for Painted {
-        material,
-        mesh,
-        texture,
-    } in gz_assets::mesh::load_painted(path)?
-    {
-        let texture = match &texture {
-            Some(texture) => {
-                let image = &texture.image;
-                let known = images.iter().find(|(known, _)| Arc::ptr_eq(known, image));
-                let id = match known {
-                    Some((_, id)) => *id,
-                    None => {
-                        let id = renderer.add_image([image.width, image.height], &image.rgba)?;
-                        images.push((image.clone(), id));
-                        id
-                    }
-                };
-                Some(Texture {
-                    image: id,
-                    coordinates: &texture.coordinates,
-                })
-            }
-            None => None,
-        };
-        parts.push(Part {
-            mesh: renderer.add_textured_mesh(&mesh.vertices, &mesh.triangles, texture)?,
-            material: Some(material),
-        });
-    }
-    Ok(parts)
+    let PaintedMesh { parts, images } = gz_assets::mesh::load_painted(path)?;
+    let images = images
+        .into_iter()
+        .map(|image| renderer.add_image([image.width, image.height], image.rgba))
+        .collect::<Result<Vec<_>, _>>()?;
+    parts
+        .iter()
+        .map(|part| {
+            let texture = part.texture.as_ref().map(|texture| Texture {
+                image: images[texture.image],
+                coordinates: &texture.coordinates,
+            });
+            let mesh = &part.mesh;
+            Ok(Part {
+                mesh: renderer.add_textured_mesh(&mesh.vertices, &mesh.triangles, texture)?,
+                material: Some(part.material),
+            })
+        })
+        .collect()
 }
 
 /// The identity of a part of a visual: that of the visual for the first, and one that stays the

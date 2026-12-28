@@ -73,10 +73,7 @@ fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> 
         if face.normal.0.iter().any(|v| !v.is_finite()) {
             return Err(invalid("STL normal must be finite"));
         }
-        let points = face
-            .vertices
-            .map(|point| point.0.map(|v| if v == 0.0 { 0.0 } else { v }));
-        surface.add(points, NOWHERE)?;
+        surface.add(face.vertices.map(|point| point.0), NOWHERE)?;
     }
     surface.finish()
 }
@@ -117,13 +114,15 @@ impl Surface {
         self.mesh.triangles.is_empty()
     }
 
-    /// Unless the detail leaves it out. Zeros must be positive.
+    /// Unless the detail leaves it out.
     pub(super) fn add(
         &mut self,
         points: [[f32; 3]; 3],
         coordinates: [[f32; 2]; 3],
     ) -> Result<(), MeshError> {
         let (kind, (max_vertices, max_triangles)) = (self.kind, self.limits);
+        // A negative zero is the same place.
+        let points = points.map(|point| point.map(|value| value + 0.0));
         if points.as_flattened().iter().any(|value| !value.is_finite()) {
             return Err(invalid(format!("{kind} position must be finite")));
         }

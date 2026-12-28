@@ -7,7 +7,6 @@ use std::{
     fs::File,
     io::Read,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 const FILE_BYTES: usize = 16 * 1024 * 1024;
@@ -42,6 +41,13 @@ pub struct TriangleMesh {
     pub triangles: Vec<[u32; 3]>,
 }
 
+/// A mesh in the materials of its file.
+#[derive(Debug, Clone)]
+pub struct PaintedMesh {
+    pub parts: Vec<Painted>,
+    pub images: Vec<Image>,
+}
+
 /// The part of a mesh that has one material.
 #[derive(Debug, Clone)]
 pub struct Painted {
@@ -53,7 +59,8 @@ pub struct Painted {
 
 #[derive(Debug, Clone)]
 pub struct Texture {
-    pub image: Arc<Image>,
+    /// The index in the images of the mesh.
+    pub image: usize,
     /// Where each vertex is in the image, which repeats: from 0 at the left and the top to 1.
     pub coordinates: Vec<[f32; 2]>,
 }
@@ -120,10 +127,7 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     let path = uri
         .to_file_path()
         .map_err(|()| invalid("invalid local mesh file URI"))?;
-    if !matches!(
-        path.extension().and_then(|v| v.to_str()),
-        Some("gltf" | "glb" | "dae" | "stl" | "obj")
-    ) {
+    if !matches!(extension(&path), "gltf" | "glb" | "dae" | "stl" | "obj") {
         return Err(invalid(
             "mesh collisions require glTF 2.0 (.gltf or .glb) or local .dae/.stl/.obj",
         ));
@@ -159,22 +163,24 @@ pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
 
 /// What an image of a Collada or OBJ mesh in the materials of its file shows, for a path from
 /// [`local_path`], unscaled: the triangles of each material.
-pub fn load_painted(path: &Path) -> Result<Vec<Painted>, MeshError> {
+pub fn load_painted(path: &Path) -> Result<PaintedMesh, MeshError> {
     let (root, bytes) = document(path)?;
-    match has_own_materials(path) {
-        true if is_collada(path) => collada::painted(&bytes, &root),
-        true => obj::painted(&bytes, &root),
-        false => Err(invalid("no materials are read from this kind of mesh file")),
+    match extension(path) {
+        "dae" => collada::painted(&bytes, &root),
+        "obj" => obj::painted(&bytes, &root),
+        _ => Err(invalid("no materials are read from this kind of mesh file")),
     }
 }
 
 /// Whether [`load_painted`] reads the file.
 pub fn has_own_materials(path: &Path) -> bool {
-    is_collada(path) || path.extension().is_some_and(|extension| extension == "obj")
+    matches!(extension(path), "dae" | "obj")
 }
 
-fn is_collada(path: &Path) -> bool {
-    path.extension().is_some_and(|extension| extension == "dae")
+fn extension(path: &Path) -> &str {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
 }
 
 /// How much of a file to refuse rather than leave out.
@@ -226,14 +232,11 @@ fn document(path: &Path) -> Result<(PathBuf, Vec<u8>), MeshError> {
 
 fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMesh, MeshError> {
     let (root, bytes) = document(path)?;
-    if path.extension().and_then(|v| v.to_str()) == Some("stl") {
-        return stl::scaled(&bytes, scale, detail);
-    }
-    if is_collada(path) {
-        return collada::scaled(&bytes, scale, detail);
-    }
-    if has_own_materials(path) {
-        return obj::scaled(&bytes, scale, detail);
+    match extension(path) {
+        "stl" => return stl::scaled(&bytes, scale, detail),
+        "dae" => return collada::scaled(&bytes, scale, detail),
+        "obj" => return obj::scaled(&bytes, scale, detail),
+        _ => {}
     }
     let gltf =
         gltf::Gltf::from_slice(&bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))?;

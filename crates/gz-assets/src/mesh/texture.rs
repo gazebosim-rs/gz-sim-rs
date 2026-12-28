@@ -1,9 +1,13 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Images that the materials of mesh files name.
-use super::{MeshError, invalid, io_error, read};
+use super::{Material, MeshError, Painted, Texture, invalid, io_error, read, stl::Surface};
 use image::{ImageFormat, ImageReader, Limits};
-use std::{collections::BTreeMap, io::Cursor, path::Path, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    io::Cursor,
+    path::{Path, PathBuf},
+};
 
 /// The largest width and height.
 const MAX_SIDE: u32 = 8192;
@@ -11,7 +15,7 @@ const MAX_SIDE: u32 = 8192;
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
 /// An image in sRGB colors, from its top left. Its transparency does not show.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Image {
     pub width: u32,
     pub height: u32,
@@ -21,8 +25,9 @@ pub struct Image {
 /// The images of a mesh file, each read once.
 pub(super) struct Images<'a> {
     /// The directory of the mesh file.
-    pub root: &'a Path,
-    files: BTreeMap<std::path::PathBuf, Arc<Image>>,
+    root: &'a Path,
+    indices: BTreeMap<PathBuf, usize>,
+    pub loaded: Vec<Image>,
     pixels: u64,
 }
 
@@ -30,14 +35,37 @@ impl<'a> Images<'a> {
     pub fn new(root: &'a Path) -> Self {
         Self {
             root,
-            files: BTreeMap::new(),
+            indices: BTreeMap::new(),
+            loaded: Vec::new(),
             pixels: 0,
         }
     }
 
+    /// The surface in a material, with the image of this name.
+    pub fn paint(
+        &mut self,
+        surface: Surface,
+        material: Material,
+        name: Option<&str>,
+    ) -> Result<Painted, MeshError> {
+        let (mesh, coordinates) = surface.finish_textured()?;
+        let texture = match name {
+            Some(name) => Some(Texture {
+                image: self.load(name)?,
+                coordinates,
+            }),
+            None => None,
+        };
+        Ok(Painted {
+            material,
+            mesh,
+            texture,
+        })
+    }
+
     /// As in Gazebo, beside the mesh or in the `materials/textures` beside its directory. Many
     /// models name the latter in full, so an image may be anywhere in that parent directory.
-    pub fn load(&mut self, name: &str) -> Result<Arc<Image>, MeshError> {
+    fn load(&mut self, name: &str) -> Result<usize, MeshError> {
         let beside = self.root.join(name);
         let shared = self.root.join("../materials/textures").join(name);
         let path = match (beside.canonicalize(), shared.canonicalize()) {
@@ -47,8 +75,8 @@ impl<'a> Images<'a> {
         if !path.starts_with(self.root.parent().unwrap_or(self.root)) {
             return Err(invalid(format!("image {name} is outside its model")));
         }
-        if let Some(image) = self.files.get(&path) {
-            return Ok(image.clone());
+        if let Some(index) = self.indices.get(&path) {
+            return Ok(*index);
         }
         let named = |error: &dyn std::fmt::Display| invalid(format!("image {name}: {error}"));
         let bytes = read(&path).map_err(|error| named(&error))?;
@@ -74,12 +102,13 @@ impl<'a> Images<'a> {
             return Err(invalid("the images of a mesh exceed 64 Mi pixels"));
         }
         let rgba = reader().decode().map_err(|e| named(&e))?.into_rgba8();
-        let image = Arc::new(Image {
+        let index = self.loaded.len();
+        self.loaded.push(Image {
             width,
             height,
             rgba: rgba.into_raw(),
         });
-        self.files.insert(path, image.clone());
-        Ok(image)
+        self.indices.insert(path, index);
+        Ok(index)
     }
 }

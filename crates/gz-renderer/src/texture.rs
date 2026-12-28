@@ -22,7 +22,7 @@ pub struct Texture<'a> {
 impl Renderer {
     /// Installs RGBA pixels in sRGB colors, from the top left, for any number of meshes. Their
     /// alpha does not show. An image lives as long as this renderer.
-    pub fn add_image(&mut self, size: [u32; 2], rgba: &[u8]) -> Result<ImageId, RenderError> {
+    pub fn add_image(&mut self, size: [u32; 2], rgba: Vec<u8>) -> Result<ImageId, RenderError> {
         self.check_device()?;
         let limit = self.app.world().resource::<RenderDevice>().limits();
         let pixels = u64::from(size[0]) * u64::from(size[1]);
@@ -63,10 +63,11 @@ impl Renderer {
 
 /// The image followed by ever smaller ones, down to one pixel, and how many these are. Without
 /// them, an image far away would flicker.
-fn with_smaller(mut size: [u32; 2], rgba: &[u8]) -> (Vec<u8>, u32) {
+fn with_smaller(mut size: [u32; 2], mut data: Vec<u8>) -> (Vec<u8>, u32) {
     let light: [f32; 256] =
         std::array::from_fn(|value| Color::srgb_u8(value as u8, 0, 0).to_linear().red);
-    let mut data = rgba.to_vec();
+    // A third more, and a few of the smallest are not halves.
+    data.reserve_exact(data.len() / 3 + 4 * (size[0] + size[1]) as usize);
     let (mut start, mut levels) = (0, 1);
     while size != [1, 1] {
         let [width, height] = size.map(|side| side as usize);
@@ -98,7 +99,7 @@ mod tests {
     #[test]
     fn a_smaller_image_has_the_mean_light() {
         let [black, white] = [[0, 0, 0, 255], [255; 4]];
-        let (data, levels) = with_smaller([4, 1], [black, white, white, white].as_flattened());
+        let (data, levels) = with_smaller([4, 1], [black, white, white, white].concat());
         assert_eq!(levels, 3);
         // Half of the light is 188 in sRGB, and three quarters are 225.
         let smaller = [[188, 188, 188, 255], white, [225, 225, 225, 255]];

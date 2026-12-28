@@ -4,6 +4,9 @@ use gz_assets::mesh::{Material, MeshError, Painted, load, load_painted, load_vis
 use sdformat::{Mesh, MeshOptimization, Source};
 use std::{fs, path::Path};
 
+/// Before the effects, which may show the image.
+const IMAGE: &str = "<library_images><image id='i'><init_from>steel.png</init_from></image></library_images><library_effects>";
+
 const PLAIN: &str = "<library_effects><effect id='e'><profile_COMMON><technique sid='common'>\
     <SHADE><emission><color>0.1 0 0 1</color></emission><diffuse><color>0.2 0.4 0.6 1</color></diffuse>\
     <specular><color>0 0.5 2 1</color></specular></SHADE></technique></profile_COMMON></effect></library_effects>\
@@ -116,9 +119,10 @@ fn a_collision_has_the_triangles_of_every_node() {
 fn an_image_shows_each_material_of_the_scene() {
     let paint = |shade: &str| {
         let file = File::new(&document(shade, &NODE.replace("SHIFT", "")));
-        let parts = load_painted(&file.path());
-        parts.map(|parts| {
-            parts
+        let painted = load_painted(&file.path());
+        painted.map(|painted| {
+            painted
+                .parts
                 .into_iter()
                 .map(|part| (part.material, part.mesh.triangles.len()))
                 .collect::<Vec<_>>()
@@ -170,8 +174,9 @@ fn each_instance_has_its_own_materials() {
             "</library_materials>",
             "<material id='m2'><instance_effect url='#e2'/></material></library_materials>",
         );
-    let parts = load_painted(&File::new(&text).path()).expect("parts");
-    let seen: Vec<_> = parts
+    let painted = load_painted(&File::new(&text).path()).expect("parts");
+    let seen: Vec<_> = painted
+        .parts
         .iter()
         .map(|Painted { material, mesh, .. }| {
             let mut heights: Vec<_> = mesh.vertices.iter().map(|[_, _, z]| z.round()).collect();
@@ -205,8 +210,7 @@ fn what_an_image_cannot_show_is_refused_but_collides() {
     );
     let cutout =
         "<transparent opaque='A_ONE'><texture texture='i' texcoord='UV'/></transparent></phong>";
-    let library = "<library_images><image id='i'><init_from>steel.png</init_from></image></library_images><library_effects>";
-    let text = scene("").replace("<library_effects>", library);
+    let text = scene("").replace("<library_effects>", IMAGE);
     refuse(
         &text,
         "<color>0.2 0.4 0.6 1</color>",
@@ -220,13 +224,12 @@ fn what_an_image_cannot_show_is_refused_but_collides() {
 /// It shows alone, without the diffuse color, and up in the file is up in the image.
 #[test]
 fn a_texture_has_the_place_of_each_corner() {
-    let library = "<library_images><image id='i'><init_from>steel.png</init_from></image></library_images><library_effects>";
     let places = "<source id='t'><float_array id='b' count='8'>0 0 1 0 1 0.75 0 0.75</float_array><technique_common>\
         <accessor source='#b' count='4' stride='2'><param name='S' type='float'/><param name='T' type='float'/></accessor>\
         </technique_common></source><vertices id='v'>";
     let paint = |shift: &str| {
         let text = scene(shift)
-            .replace("<library_effects>", library)
+            .replace("<library_effects>", IMAGE)
             .replace("<color>0.2 0.4 0.6 1</color>", "<texture texture='i' texcoord='UV'/>")
             .replace("<vertices id='v'>", places)
             .replace(
@@ -240,13 +243,14 @@ fn a_texture_has_the_place_of_each_corner() {
         load_painted(&file.path()).expect("parts")
     };
     for (shift, mirrored) in [("", false), ("<scale>1 -1 1</scale>", true)] {
-        let [white, steel] = &paint(shift)[..] else {
+        let painted = paint(shift);
+        let [white, steel] = &painted.parts[..] else {
             panic!("two materials")
         };
         assert!(white.texture.is_none());
         assert_eq!(steel.material.diffuse, [1.0; 3]);
         let texture = steel.texture.as_ref().expect("texture");
-        assert_eq!(texture.image.rgba, [1, 2, 3, 255]);
+        assert_eq!(painted.images[texture.image].rgba, [1, 2, 3, 255]);
         assert_eq!(texture.coordinates.len(), 4);
         for ([x, y, _], place) in steel.mesh.vertices.iter().zip(&texture.coordinates) {
             let up = if mirrored { -y } else { *y };

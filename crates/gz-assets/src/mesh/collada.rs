@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Collada scenes, in metres and with the up axis as it is, as in Gazebo.
 use super::{
-    Detail, Material, MeshError, Painted, Texture, TriangleMesh, invalid, stl, texture::Images,
+    Detail, Material, MeshError, PaintedMesh, TriangleMesh, invalid, stl, texture::Images,
 };
-use glam::{DMat4, DVec3, Vec3};
+use glam::{DMat4, DVec3};
 use std::{collections::BTreeMap, path::Path};
 
 /// Of the default PBR material that Gazebo gives those of a Collada file.
@@ -62,8 +62,7 @@ fn surfaces(
         for (index, face) in positions.chunks_exact(3).enumerate() {
             let [a, b, c] = [face[0], face[1], face[2]].map(|point| {
                 let point = matrix.transform_point3(DVec3::from(point.map(f64::from)));
-                // No negative zero.
-                (point.as_vec3() + Vec3::ZERO).to_array()
+                point.as_vec3().to_array()
             });
             let [d, e, f] = match textured {
                 // Up in the file.
@@ -93,7 +92,7 @@ pub(super) fn scaled(
     stl::scale_mesh(surface.finish()?, scale, "Collada")
 }
 
-pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<Vec<Painted>, MeshError> {
+pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<PaintedMesh, MeshError> {
     let scene = parse(bytes)?;
     let mut images = Images::new(root);
     let mut vertices = 0;
@@ -103,21 +102,15 @@ pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<Vec<Painted>, MeshErr
         if surface.is_empty() {
             continue;
         }
-        let (mesh, coordinates) = surface.finish_textured()?;
-        vertices += mesh.vertices.len();
         let source = index.map(|index| &scene.materials[index]);
         let image = source.and_then(|source| source.diffuse_texture.as_ref());
-        parts.push(Painted {
-            material: source.map_or(Ok(WHITE), material)?,
-            mesh,
-            texture: match image {
-                Some(image) => Some(Texture {
-                    image: images.load(&image.path)?,
-                    coordinates,
-                }),
-                None => None,
-            },
-        });
+        let part = images.paint(
+            surface,
+            source.map_or(Ok(WHITE), material)?,
+            image.map(|image| image.path.as_str()),
+        )?;
+        vertices += part.mesh.vertices.len();
+        parts.push(part);
     }
     if parts.is_empty() {
         return Err(invalid(EMPTY));
@@ -126,7 +119,10 @@ pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<Vec<Painted>, MeshErr
     if vertices > max_vertices {
         return Err(invalid(format!("Collada exceeds {max_vertices} vertices")));
     }
-    Ok(parts)
+    Ok(PaintedMesh {
+        parts,
+        images: images.loaded,
+    })
 }
 
 /// Gazebo's `Default/White`, which a surface without a material has. It glows.
