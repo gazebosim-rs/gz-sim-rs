@@ -22,6 +22,10 @@ Added:
 - `/world/<name>/set_physics` sets the real-time factor a world runs at (part of
   FW8). It refuses another step size or gravity, which cannot change in a run.
   An embedder paces by `Server::real_time_factor`.
+- `/world/<name>/create` and `/world/<name>/create_multiple` add models from SDF to a
+  running world, as upstream's `UserCommands` (part of FW8). The reply says whether they
+  were created, and why not. See [HEADLESS.md](docs/HEADLESS.md) for which models can be.
+  An embedder calls `Server::create_model`.
 - `/world/<name>/set_pose` and `/world/<name>/set_pose_vector` put models at poses
   while a world runs, as upstream's `UserCommands` (part of FW8). The reply says
   whether they were put there; upstream's says only that the request was queued.

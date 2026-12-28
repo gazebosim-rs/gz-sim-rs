@@ -338,9 +338,25 @@ impl CameraSelection {
     }
 }
 
-/// Files of a world's inputs, one [`gz_sim_server::TimedInput`] a line.
+/// Prints each warning at once, as only so many are kept.
+struct Reporting(gz_assets::LocalResources);
+
+impl sdformat::ResourceResolver for Reporting {
+    fn resolve(&self, uri: &str, parent: &str) -> Result<sdformat::Resource, String> {
+        let resource = self.0.resolve(uri, parent);
+        for warning in self.0.take_warnings().map_err(|error| error.to_string())? {
+            eprintln!("resource warning: {warning:?}");
+        }
+        resource
+    }
+}
+
+/// Files of a world's inputs, one [`gz_sim_server::TimedInput`] a line, and what its inputs
+/// may name.
 #[derive(Default)]
 pub struct InputOptions {
+    /// Finds the files that created models name.
+    pub resources: Option<gz_assets::LocalResources>,
     /// Write each input that takes effect here, over nothing that exists.
     pub record: Option<PathBuf>,
     /// Apply the inputs in this file, each on the step it names.
@@ -505,7 +521,7 @@ fn run_selected_camera_http_port(
     running: bool,
     iterations: u64,
     camera: CameraSelection,
-    inputs: InputOptions,
+    mut inputs: InputOptions,
     viewer: ViewerOptions,
     http_port: Option<u16>,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
@@ -528,6 +544,9 @@ fn run_selected_camera_http_port(
     simulation.set_paused(!running);
     let mut runtime = Runtime::new(simulation, world, camera)?;
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
+    if let Some(resources) = inputs.resources.take() {
+        runtime.server_mut().set_resources(Reporting(resources));
+    }
     let mut inputs = InputRecording::start(&inputs, runtime.server_mut())?;
     let mut viewer = web_viewer
         .map(|port| match (http_port, lifecycle_sdf.as_ref()) {
@@ -557,6 +576,9 @@ fn run_selected_camera_http_port(
             (None, None) => super::web::Bridge::new(runtime.server().simulation(), world, port),
         })
         .transpose()?;
+    if let Some(viewer) = &viewer {
+        runtime.server_mut().add_create_check(viewer.check(world));
+    }
     let mut completed = 0_u64;
     while !termination.requested() && (iterations == 0 || completed < iterations) {
         let started = Instant::now();

@@ -46,10 +46,11 @@ At its end a replay prints how many inputs it applied, how many the world refuse
 and how many it did not reach. A refused input means a different world.
 
 The log leaves out what was refused, pauses, steps and the real-time factor, since
-none of them changes where the world goes. It also leaves out edits from the
-browser viewer and link impulses on the GPU engine, so a run with those does not
-repeat. Noise on a lidar or an IMU is drawn only while something subscribes to it, so
-noisy readings repeat only with the same subscribers.
+none of them changes where the world goes. It also leaves out edits from the browser
+viewer and link impulses on the GPU engine, so a run with those does not repeat. Noise
+on a lidar or an IMU is drawn only while something subscribes to it, so noisy readings
+repeat only with the same subscribers. The create services refuse while a world is
+recorded.
 
 ## In a program
 

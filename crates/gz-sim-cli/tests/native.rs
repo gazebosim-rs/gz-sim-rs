@@ -405,6 +405,68 @@ fn a_running_world_takes_a_new_real_time_factor() {
 }
 
 #[test]
+fn a_running_world_creates_what_its_viewer_can_show() {
+    use gz_sim_proto::{
+        msgs::{Boolean, EntityFactory, entity_factory::From},
+        prost::Message,
+    };
+    use zenoh::Wait;
+
+    let model = |shape: &str| {
+        format!(
+            "<sdf version='1.12'><model name='a'><link name='l'><collision name='c'><geometry>{shape}\
+             </geometry></collision><visual name='v'><geometry>{shape}</geometry></visual></link></model>"
+        )
+    };
+    let cube = model("<box><size>1 1 1</size></box>") + "</sdf>";
+    let round = model("<cylinder><radius>1</radius><length>1</length></cylinder>") + "</sdf>";
+    let directory = tempfile::tempdir().unwrap();
+    let [world, file] = ["world.sdf", "cube.sdf"].map(|name| directory.path().join(name));
+    let ground = cube
+        .replace("<sdf version='1.12'>", "")
+        .replace("</sdf>", "");
+    std::fs::write(
+        &world,
+        format!("<sdf version='1.12'><world name='default'>{ground}</world></sdf>"),
+    )
+    .unwrap();
+    std::fs::write(&file, &cube).unwrap();
+    let mut network = Network::new();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+    command.arg(&world).args(["--server", "--web-viewer"]);
+    command.arg(candidate_port().to_string());
+    let mut server = Process(Some(network.spawn_server(&mut command)));
+    let session = network.session();
+    let key = network.key("/world/default/create");
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let create = |name: &str, from: From| loop {
+        assert!(Instant::now() < deadline, "no reply from create");
+        let request = EntityFactory {
+            from: Some(from.clone()),
+            name: name.into(),
+            ..Default::default()
+        };
+        let replies = session.get(&key).payload(request.encode_to_vec());
+        let replies = replies.timeout(Duration::from_secs(5)).wait().unwrap();
+        if let Ok(sample) = replies.recv().map(|reply| reply.into_result().unwrap()) {
+            let reply = Boolean::decode(sample.payload().to_bytes().as_ref()).unwrap();
+            let why = reply.header.map(|header| header.data[0].value[0].clone());
+            break (reply.data, why.unwrap_or_default());
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    // The refused one also waits until the server is there.
+    let (created, why) = create("round", From::Sdf(round));
+    assert!(!created && why.contains("cylinder visuals"), "{why}");
+    let file = From::SdfFilename(file.to_str().unwrap().into());
+    assert_eq!(create("b", file), (true, String::new()));
+    let pid = rustix::process::Pid::from_child(server.0.as_ref().unwrap());
+    rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
+    let output = server.wait(Duration::from_secs(5));
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
 fn recorded_inputs_are_replayed_on_their_steps() {
     let directory = tempfile::tempdir().unwrap();
     let world = directory.path().join("world.sdf");

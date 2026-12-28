@@ -63,6 +63,15 @@ pub(super) fn ask(
     payload: Vec<u8>,
     poll: fn(&mut Server) -> Result<(), Error>,
 ) -> bool {
+    answer(server, service, payload, poll).data
+}
+
+pub(super) fn answer(
+    server: &mut Server,
+    service: &str,
+    payload: Vec<u8>,
+    poll: fn(&mut Server) -> Result<(), Error>,
+) -> Boolean {
     let key = server
         .options()
         .topic_key(&format!("/world/default/{service}"))
@@ -76,7 +85,7 @@ pub(super) fn ask(
         if let Ok(Some(reply)) = replies.recv_timeout(Duration::from_millis(2)) {
             let sample = reply.into_result().unwrap();
             let bytes = sample.payload().to_bytes();
-            return Boolean::decode(bytes.as_ref()).unwrap().data;
+            return Boolean::decode(bytes.as_ref()).unwrap();
         }
     }
 }

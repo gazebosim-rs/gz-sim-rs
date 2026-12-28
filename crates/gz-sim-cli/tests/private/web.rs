@@ -548,3 +548,63 @@ fn invalid_live_http_origin_port_precedes_socket_and_runtime_startup() {
         io::ErrorKind::WouldBlock
     );
 }
+
+#[test]
+fn a_model_that_the_viewer_cannot_show_is_not_created() {
+    let model = |visuals: &str| {
+        format!(
+            "<sdf version='1.12'><model name='a'><link name='l'><collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>{visuals}</link></model></sdf>"
+        )
+    };
+    let visual = |name: &str, shape: &str, more: &str| {
+        format!("<visual name='{name}'><geometry>{shape}</geometry>{more}</visual>")
+    };
+    let cube = "<box><size>1 1 1</size></box>";
+    let many = |count: usize, name: &str| {
+        let visuals = (0..count).map(|i| visual(&format!("{name}{i}"), cube, ""));
+        model(&visuals.collect::<String>())
+    };
+    let sim = simulation();
+    let loaded = frame(&sim, 0)["visuals"].as_array().unwrap().len();
+    let mut server = Server::new(
+        sim,
+        "default",
+        gz_sim_server::ServerOptions {
+            partition: "viewer-create".into(),
+            ..Default::default()
+        },
+        std::num::NonZeroUsize::new(4).unwrap(),
+    )
+    .unwrap();
+    let mut bridge = Bridge::new(server.simulation(), "default", 0).unwrap();
+    server.add_create_check(bridge.check("default"));
+    let mut create = |sdf: &str| {
+        let source = gz_sim_scene::ModelSource::Sdf(sdf);
+        server
+            .create_model(source, None, false, None)
+            .map_err(|error| error.to_string())
+    };
+    let cylinder = "<cylinder><radius>1</radius><length>1</length></cylinder>";
+    for (sdf, why) in [
+        (model(&visual("v", cylinder, "")), "cylinder visuals"),
+        (
+            model(&visual("v", cube, "<transparency>0.5</transparency>")),
+            "opaque",
+        ),
+        (many(129 - loaded, "v"), "128 visuals"),
+        (many(100, &"v".repeat(200)), "64 KiB"),
+    ] {
+        let error = create(&sdf).unwrap_err();
+        assert!(error.contains(why), "{error}");
+    }
+    create(&many(128 - loaded, "v")).unwrap();
+    // The refused ones are gone.
+    let sequence = bridge.sequence;
+    bridge.connected.store(1, Ordering::Release);
+    bridge
+        .publish(server.simulation(), "default", vec![])
+        .unwrap();
+    assert!(bridge.sequence > sequence);
+    let shown = frame(server.simulation(), 0);
+    assert_eq!(shown["visuals"].as_array().unwrap().len(), 128);
+}
