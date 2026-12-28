@@ -717,3 +717,15 @@ fn shallow_node_width_is_bounded_independently_of_depth() {
     );
     refuses(&fixture.write(), "depth/instance budget");
 }
+
+#[test]
+fn a_mesh_too_large_for_an_image_is_refused_there() {
+    let mut fixture = Fixture::new(None);
+    fixture.replace(
+        r#""nodes":[{"mesh":0}]"#,
+        r#""nodes":[{"scale":[1e30,1e30,1e30],"children":[1]},{"mesh":0,"scale":[1e30,1e30,1e30]}]"#,
+    );
+    let path = gz_assets::mesh::local_path(&fixture.write()).unwrap();
+    let error = gz_assets::mesh::load_visible(&path).unwrap_err();
+    assert!(error.0.contains("finite as f32"), "{error}");
+}

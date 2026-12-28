@@ -790,7 +790,7 @@ fn loose(name: &str, visual: &str) -> String {
 #[test]
 fn cameras_show_models_that_are_created_moved_and_removed() {
     let (session, endpoint) = observer();
-    let cameras = [("rgbd_camera", [320, 200]), ("camera", [64, 64])];
+    let cameras = [("rgbd_camera", [320, 200]), ("depth_camera", [64, 64])];
     let (mut app, settings) = application(&world(&cameras), &endpoint).unwrap();
     let key = app.server().options().topic_key("/rig_0/image").unwrap();
     let images = session.declare_subscriber(key).wait().unwrap();
@@ -881,6 +881,20 @@ fn cameras_show_models_that_are_created_moved_and_removed() {
         let error = create(&mut app, &visual).unwrap_err();
         assert!(error.contains(why), "{visual}: {error}");
     }
+    assert_eq!(look(&mut app), [red; 2]);
+
+    // A reset removes them.
+    create(&mut app, cube).unwrap();
+    assert_eq!(look(&mut app), [green, red]);
+    assert!(app.server_mut().apply_local_control(WorldControl {
+        reset: Some(WorldReset {
+            all: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
+    app.prepare_io(&settings).unwrap();
+    while images.try_recv().unwrap().is_some() {}
     assert_eq!(look(&mut app), [red; 2]);
 }
 

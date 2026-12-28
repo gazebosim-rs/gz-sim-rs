@@ -453,6 +453,11 @@ fn publish(rig: &mut Rig) {
 
 fn course(shared: bool) {
     let mut rig = Rig::new(shared);
+    let hidden = "<sdf version='1.12'><model name='hidden'><link name='l'><collision name='c'><geometry><sphere/></geometry></collision><visual name='v'><geometry><capsule/></geometry></visual></link></model></sdf>";
+    let source = gz_sim_scene::ModelSource::Sdf(hidden);
+    let refused = rig.app.server_mut().create_model(source, None, false, None);
+    let why = refused.unwrap_err().to_string();
+    assert!(why.contains("unsupported geometry"), "{why}");
     let rgb_info = rig.sub("rgb", "camera_info");
     let depth_info = rig.sub("depth", "camera_info");
     rig.matching([(false, true); 2]);

@@ -44,17 +44,12 @@ impl Server {
         let resources = &*self.resources;
         let id =
             gz_sim_scene::create_model(&mut self.simulation, model, name, rename, pose, resources)?;
-        self.check_created(id)?;
-        self.counters.models_created += 1;
-        Ok(id)
-    }
-
-    pub(super) fn check_created(&mut self, id: u64) -> Result<u64, Error> {
         let mut checks = self.create_checks.iter();
         if let Err(why) = checks.try_for_each(|check| check(&self.simulation, id)) {
             gz_sim_scene::remove_model(&mut self.simulation, id)?;
             return Err(Error::CreateCheck(why));
         }
+        self.counters.models_created += 1;
         Ok(id)
     }
 

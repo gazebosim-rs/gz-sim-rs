@@ -194,8 +194,6 @@ fn a_model_that_the_catalog_has_no_room_for_is_not_created() {
     );
     let engine = gz_sim_scene::PhysicsEngine::Rapier;
     let mut fixture = Fixture::load(true, &xml, "m10_world_lifecycle.sdf", engine);
-    let check = fixture.bridge.check("default");
-    fixture.server.add_create_check(check);
     let mut created = 0;
     let why = loop {
         match create(
