@@ -195,7 +195,7 @@ fn a_hull_admits_the_rounding_of_a_mesh_file() {
 fn a_hull_admits_uneven_corners_of_a_mesh_file() {
     // Two rims, whose corners a file has in micrometers: some nearly lie on a line between
     // others, or nearly coincide.
-    for seed in 0..400_u64 {
+    for (seed, count) in (0..200_u64).zip([100, 200, 400, 800].into_iter().cycle()) {
         let mut state = seed;
         let angles: Vec<_> = std::iter::repeat_with(|| {
             state = state
@@ -203,18 +203,19 @@ fn a_hull_admits_uneven_corners_of_a_mesh_file() {
                 .wrapping_add(1);
             TAU * (state >> 32) as f64 / f64::from(u32::MAX)
         })
-        .take(200)
+        .take(count)
         .collect();
-        for radius in [0.09, 0.097] {
+        for turn in [0.0, 0.3] {
+            let turn = Rotation::from_scaled_axis(Vector::new(turn, 0.5 * turn, 0.0));
             let rim = |radius: f64, z: f64| {
-                let points = angles.iter().map(move |angle| [angle.cos(), angle.sin()]);
-                points.map(move |[x, y]| {
-                    [radius * x, radius * y, z].map(|meters| (meters * 1e6).round() * 1e-6)
-                })
+                let points = angles.iter().map(move |angle| {
+                    turn * Vector::new(radius * angle.cos(), radius * angle.sin(), z)
+                });
+                points.map(|point| point.to_array().map(|meters| (meters * 1e6).round() * 1e-6))
             };
-            let points: Vec<_> = rim(0.097, -0.115).chain(rim(radius, 0.1)).collect();
+            let points: Vec<_> = rim(0.097, -0.115).chain(rim(0.09, 0.1)).collect();
             if let Err(error) = collider(&points) {
-                panic!("{seed} {radius}: {error}");
+                panic!("{seed} {count} {turn:?}: {error}");
             }
         }
     }
