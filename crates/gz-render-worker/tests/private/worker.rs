@@ -834,3 +834,53 @@ fn cancelled_or_replaced_cohort_suppresses_a_completed_pair_then_accepts_a_fresh
         assert!(slot.active().is_none());
     }
 }
+
+#[test]
+fn parts_of_a_visual_keep_their_identities_and_its_flags() {
+    let mut further = BTreeMap::new();
+    let mut ids = |visual| [0, 1, 2].map(|index| part_id(&mut further, visual, index));
+    let (first, second) = (ids(1), ids(2));
+    assert_eq!(first, [1, u64::MAX, u64::MAX - 1]);
+    assert_eq!(second, [2, u64::MAX - 2, u64::MAX - 3]);
+    assert_eq!([ids(2), ids(1)], [second, first]);
+
+    let material = |roughness| Material {
+        diffuse: [0.1; 3],
+        specular: [roughness; 3],
+        emissive: [2.0 * roughness; 3],
+        roughness,
+    };
+    let surface = |id, roughness, casts_shadows, visible| Surface {
+        id,
+        specular: [roughness; 3],
+        emissive: [2.0 * roughness; 3],
+        roughness,
+        casts_shadows,
+        visible,
+    };
+    let other = surface(3, 0.9, true, true);
+    let mut surfaces = vec![
+        surface(1, 0.5, false, true),
+        surface(2, 0.5, true, false),
+        other.clone(),
+    ];
+    add_surfaces(
+        &mut surfaces,
+        vec![
+            (1, 1, material(0.0)),
+            (1, 11, material(0.1)),
+            (2, 2, material(0.2)),
+            (2, 12, material(0.3)),
+            (4, 4, material(0.4)),
+        ],
+    );
+    let expected = [
+        surface(1, 0.0, false, true),
+        surface(2, 0.2, true, false),
+        other,
+        surface(4, 0.4, true, true),
+        surface(11, 0.1, false, true),
+        surface(12, 0.3, true, false),
+    ];
+    assert_eq!(surfaces, expected);
+}

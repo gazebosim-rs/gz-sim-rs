@@ -316,13 +316,13 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     let shape = root.path().join("shape.obj");
     let paint = |obj: &str, mtl: &str| {
         fs::write(&shape, obj).expect("OBJ");
-        fs::write(root.path().join("paint/a b.mtl"), mtl).expect("MTL");
+        fs::write(root.path().join("paint/a.mtl"), mtl).expect("MTL");
         load_painted(&shape)
     };
     let corners = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n";
     // The second face has no area, and the last is of the first material again.
     let obj = format!(
-        "mtllib paint/a b.mtl\n{corners}o one\nusemtl Red steel\nf 1 2 3\nf 1 1 2\nusemtl glow\nf 2 4 3\no two\nusemtl Red steel\nf 1 3 4\n"
+        "mtllib paint/none.mtl paint/a.mtl\n{corners}o one\nusemtl Red steel\nf 1 2 3\nf 1 1 2\nusemtl glow\nf 2 4 3\no two\nusemtl Red steel\nf 1 3 4\n"
     );
     let mtl = "newmtl unused\nmap_Kd a.png\nnewmtl glow\nKe 0 0.25 3\nPr 0.5\nnewmtl Red steel\nNs 250\nKa 1 1 1\nKd 1 0.5 0\nKs 0.5 0.5 0.25\nd 1\nillum 3\n";
     let parts = paint(&obj, mtl).expect("painted");
@@ -351,10 +351,30 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     assert_eq!(steel.triangles, [[0, 1, 2], [0, 2, 3]]);
 
     let one = |material: &str, lines: &str| {
-        let obj = format!("mtllib paint/a b.mtl\n{corners}usemtl {material}\nf 1 2 3\n");
+        let obj =
+            format!("mtllib paint/none.mtl paint/a.mtl\n{corners}usemtl {material}\nf 1 2 3\n");
         paint(&obj, &format!("newmtl a\n{lines}\n"))
     };
-    assert!(one("a", "Kd 1 1 1\nTr 0\nPm 0\nKa 0 0 0").is_ok());
+    for lines in [
+        "Kd 1 1 1\nTr 0\nPm 0\nKa 0",
+        "Tr 1\nd 1",
+        "d 1\nTr 1",
+        "Pr 0.5 # rough",
+        "Kd 1 0 0 # red",
+        "map_Kd\nillum 2.0\nNs",
+        "# caf\u{e9}",
+    ] {
+        assert!(one("a", lines).is_ok(), "{lines}");
+    }
+    // Of materials of one name the first, and names may have `#`, tabs before and spaces.
+    let colors = "newmtl a\nKd 0 1 0\nnewmtl a #2\nKd 0 0 1\nnewmtl b\nKd 1";
+    for name in ["a", "\ta", "a #2"] {
+        let [(material, _)] = &one(name, &format!("Kd 1 0 0\n{colors}")).expect(name)[..] else {
+            panic!("{name}")
+        };
+        let blue = f32::from(u8::from(name.contains('#')));
+        assert_eq!(material.diffuse, [1.0 - blue, 0.0, blue], "{name}");
+    }
     for (lines, reason) in [
         ("map_Kd a.png", "textures"),
         ("map_Pr a.png", "textures"),
@@ -363,10 +383,11 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         ("Tr 0.5", "transparency"),
         ("Pm 1", "metal"),
         ("Pr 2", "roughness"),
-        ("Pr x", "roughness"),
-        ("Kd NaN 0 0", "finite"),
-        ("Kd 1", "three numbers"),
-        ("Kd a b c", "material"),
+        ("Pr x", "Pr lacks"),
+        ("Kd NaN 0 0", "Kd lacks"),
+        ("Kd 1", "Kd lacks"),
+        ("Ke a b c", "Ke lacks"),
+        ("Pr -0.5", "roughness"),
     ] {
         let error = one("a", lines).expect_err(lines);
         assert!(error.0.contains(reason), "{lines}: {error}");
@@ -385,4 +406,15 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     let outside = tempfile::NamedTempFile::new().expect("file");
     let error = library(outside.path().to_str().expect("path"));
     assert!(error.contains("outside its directory"), "{error}");
+
+    let many = "newmtl a\n".repeat(4097);
+    let error = one("a", &many).expect_err("too many materials");
+    assert!(error.0.contains("4096 materials"), "{error}");
+    // A file counts once, and all of them together are bounded.
+    let filler = format!("newmtl a\n#{}\n", " ".repeat(9 << 20));
+    let twice = format!("mtllib paint/a.mtl\nmtllib paint/a.mtl\n{corners}usemtl a\nf 1 2 3\n");
+    assert!(paint(&twice, &filler).is_ok());
+    fs::write(root.path().join("b.mtl"), &filler).expect("MTL");
+    let error = paint(&format!("mtllib b.mtl\n{twice}"), &filler).expect_err("two large files");
+    assert!(error.0.contains("exceed 16 MiB"), "{error}");
 }

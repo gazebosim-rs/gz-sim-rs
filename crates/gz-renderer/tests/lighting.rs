@@ -719,7 +719,7 @@ fn lighting_that_cannot_be_shown_is_refused() {
 #[test]
 fn a_surface_without_roughness_has_the_colors_of_gazebo() {
     let mut renderer = Renderer::new().unwrap();
-    // Gazebo shows the material of an OBJ file so, with no highlight.
+    // Gazebo shows the material of an OBJ file so. None of these pixels is in the highlight.
     for (roughness, high, low) in [
         (0.0, [207, 151, 182], [207, 151, 182]),
         (0.5, [194, 142, 170], [193, 142, 170]),
@@ -750,6 +750,29 @@ fn a_surface_without_roughness_has_the_colors_of_gazebo() {
         ];
         assert_near("rough", &image(&mut renderer, &scene), expected);
     }
+    // On a sphere the highlight is a few pixels, far brighter than the rest.
+    let mut round = scene(Some(Lighting {
+        surfaces: vec![Surface {
+            id: 9,
+            specular: [1.0; 3],
+            roughness: 0.0,
+            ..PLAIN
+        }],
+        background: [0.0; 3],
+        ..lit(vec![Light {
+            specular: [1.0; 3],
+            ..sun(1.0, false)
+        }])
+    }));
+    round.visuals = vec![PrimitiveVisual::Sphere(SphereVisual {
+        id: 9,
+        pose: at(2.0, 0.0, 0.5),
+        radius: 0.5,
+        color: [0.3, 0.1, 0.1],
+    })];
+    let sphere = image(&mut renderer, &round);
+    let bright = sphere.chunks(4).filter(|p| p[1] > 140).count();
+    assert!((1..20).contains(&bright), "{bright}");
     for roughness in [-0.1, 1.1, f32::NAN] {
         let mut scene = scene(Some(lit(Vec::new())));
         scene.lighting.as_mut().unwrap().surfaces = surfaces(Surface { roughness, ..PLAIN });

@@ -47,10 +47,10 @@ fn reflected(light: Light, normal: vec3<f32>, to_light: vec3<f32>, to_eye: vec3<
     let n_h = saturate(dot(normal, halfway));
     let v_h = saturate(dot(to_eye, halfway));
 
-    let width = pow(surface.roughness, 4.0);
+    // As in Ogre, even a surface without roughness has a highlight.
+    let width = pow(max(surface.roughness * surface.roughness, 0.001), 2.0);
     let f = (n_h * width - n_h) * n_h + 1.0;
-    // Without the bound, a surface without roughness divides zero by zero in its highlight.
-    let distribution = width / max(f * f, 1e-12);
+    let distribution = width / (f * f);
     let masking = n_l * sqrt((n_v - n_v * width) * n_v + width)
         + n_v * sqrt((n_l - n_l * width) * n_l + width);
     let visibility = 0.5 / ((masking + 1e-6) * PI);

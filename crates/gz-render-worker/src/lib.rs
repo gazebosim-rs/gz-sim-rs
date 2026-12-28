@@ -15,8 +15,8 @@ use gz_render_frame::{
     camera::{Calibration, CameraConfig},
 };
 use gz_render_protocol::{
-    Camera, FailureKind, Geometry, Lighting, PROTOCOL_VERSION, Reply, Request, ShapeVisual, Stamp,
-    Surface, Visual, read_request, write_reply,
+    Camera, FailureKind, Geometry, Lighting, MAX_VISUALS, PROTOCOL_VERSION, Reply, Request,
+    ShapeVisual, Stamp, Surface, Visual, read_request, write_reply,
 };
 use gz_renderer::{
     BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, MeshId, MeshVisual, PlaneVisual,
@@ -477,12 +477,7 @@ impl Meshes {
                     own_materials,
                 } => {
                     for (index, part) in self.files[&(path, own_materials)].iter().enumerate() {
-                        // Those of a scene count up from one.
-                        let next = u64::MAX - self.further.len() as u64;
-                        let part_id = match index {
-                            0 => id,
-                            _ => *self.further.entry((id, index)).or_insert(next),
-                        };
+                        let part_id = part_id(&mut self.further, id, index);
                         if let Some(material) = part.material {
                             surfaces.push((id, part_id, material));
                         }
@@ -498,6 +493,12 @@ impl Meshes {
                 }
             });
         }
+        if visuals.len() > MAX_VISUALS {
+            return Err(format!(
+                "the visuals have {} materials together, and at most {MAX_VISUALS} are supported",
+                visuals.len()
+            ));
+        }
         if surfaces.is_empty() {
             return Ok(visuals);
         }
@@ -508,23 +509,40 @@ impl Meshes {
                 None => Ok(visuals),
             };
         };
-        let mut all: BTreeMap<_, _> = lighting.surfaces.drain(..).map(|s| (s.id, s)).collect();
-        for (whole, id, material) in surfaces {
-            // The first part takes the place of the whole and hands these on to the others.
-            let whole = all.get(&whole);
-            let surface = Surface {
-                id,
-                specular: material.specular,
-                emissive: material.emissive,
-                roughness: material.roughness,
-                casts_shadows: whole.is_none_or(|whole| whole.casts_shadows),
-                visible: whole.is_none_or(|whole| whole.visible),
-            };
-            all.insert(id, surface);
-        }
-        lighting.surfaces = all.into_values().collect();
+        add_surfaces(&mut lighting.surfaces, surfaces);
         Ok(visuals)
     }
+}
+
+/// The identity of a part of a visual: that of the visual for the first, and one that stays the
+/// same for each of the others.
+fn part_id(further: &mut BTreeMap<(u64, usize), u64>, visual: u64, index: usize) -> u64 {
+    // Those of a scene count up from one.
+    let next = u64::MAX - further.len() as u64;
+    match index {
+        0 => visual,
+        _ => *further.entry((visual, index)).or_insert(next),
+    }
+}
+
+/// Gives each part, as (visual, part, material), its own surface. Whether it shows and casts
+/// shadows is up to the visual.
+fn add_surfaces(surfaces: &mut Vec<Surface>, parts: Vec<(u64, u64, Material)>) {
+    let mut all: BTreeMap<_, _> = surfaces.drain(..).map(|s| (s.id, s)).collect();
+    for (visual, id, material) in parts {
+        // The first part takes the place of the visual, with the same flags.
+        let whole = all.get(&visual);
+        let surface = Surface {
+            id,
+            specular: material.specular,
+            emissive: material.emissive,
+            roughness: material.roughness,
+            casts_shadows: whole.is_none_or(|whole| whole.casts_shadows),
+            visible: whole.is_none_or(|whole| whole.visible),
+        };
+        all.insert(id, surface);
+    }
+    surfaces.extend(all.into_values());
 }
 
 fn snapshot_reply(
