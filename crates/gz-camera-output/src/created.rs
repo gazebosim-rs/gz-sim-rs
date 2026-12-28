@@ -11,6 +11,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, btree_map::Entry},
     path::Path,
+    time::SystemTime,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -28,9 +29,14 @@ enum Hidden {
 /// What a renderer makes of a mesh file.
 #[derive(Clone, Copy)]
 struct Parts {
+    /// Of the file that was read.
+    version: Option<Version>,
     count: usize,
     glow: bool,
 }
+
+/// When a file was last written, and its length.
+type Version = (SystemTime, u64);
 
 type Meshes = BTreeMap<(String, bool), Parts>;
 
@@ -78,12 +84,16 @@ fn check(
         // Identities count up, so those of the new model come after its own.
         let new = id > model;
         let parts = match meshes.entry((path.clone(), own_materials)) {
-            Entry::Occupied(parts) => *parts.get(),
-            Entry::Vacant(entry) if new => {
-                let parts = load(path.as_ref(), own_materials);
-                *entry.insert(parts.map_err(|error| Hidden::Mesh(path.clone(), error))?)
+            Entry::Occupied(parts) if !new || parts.get().version == version(path.as_ref()) => {
+                *parts.get()
             }
-            Entry::Vacant(_) => continue,
+            entry if new => {
+                let parts = load(path.as_ref(), own_materials);
+                let parts = parts.map_err(|error| Hidden::Mesh(path.clone(), error))?;
+                entry.insert_entry(parts);
+                parts
+            }
+            _ => continue,
         };
         if new && parts.glow && !lit {
             return Err(Hidden::Glow(path));
@@ -96,16 +106,24 @@ fn check(
     }
 }
 
+fn version(path: &Path) -> Option<Version> {
+    let file = path.metadata().ok()?;
+    Some((file.modified().ok()?, file.len()))
+}
+
 fn load(path: &Path, own_materials: bool) -> Result<Parts, MeshError> {
+    let version = version(path);
     if !own_materials {
         load_visible(path)?;
         return Ok(Parts {
+            version,
             count: 1,
             glow: false,
         });
     }
     let parts = load_painted(path)?.parts;
     Ok(Parts {
+        version,
         count: parts.len(),
         glow: parts.iter().any(|part| part.material.emissive != [0.0; 3]),
     })
