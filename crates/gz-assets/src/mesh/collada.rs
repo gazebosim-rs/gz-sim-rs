@@ -1,9 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Collada scenes, in metres and with the up axis as it is, as in Gazebo.
-use super::{Detail, Material, MeshError, TriangleMesh, invalid, stl};
+use super::{
+    Detail, Material, MeshError, Painted, Texture, TriangleMesh, invalid, stl, texture::Images,
+};
 use glam::{DMat4, DVec3, Vec3};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 /// Of the default PBR material that Gazebo gives those of a Collada file.
 const ROUGHNESS: f32 = 0.5;
@@ -28,7 +30,18 @@ fn surfaces(
     let mut read = 0;
     let mut surfaces = BTreeMap::new();
     for (rows, primitive) in scene.instances() {
-        let positions = &scene.meshes[primitive.mesh].positions;
+        let gz_collada::Mesh {
+            positions,
+            texcoords,
+            ..
+        } = &scene.meshes[primitive.mesh];
+        let material = material(primitive.material);
+        let textured = material.is_some_and(|i| scene.materials[i].diffuse_texture.is_some());
+        if textured && texcoords.is_empty() {
+            return Err(invalid(
+                "Collada mesh with a texture has no coordinates in it",
+            ));
+        }
         // Before any of them, as triangles that are left out take time too.
         read += positions.len() / 3;
         if read > max_triangles {
@@ -44,20 +57,27 @@ fn surfaces(
             ));
         }
         let surface = surfaces
-            .entry(material(primitive.material))
+            .entry(material)
             .or_insert_with(|| stl::Surface::new("Collada", detail, detail.limits()));
-        for face in positions.chunks_exact(3) {
+        for (index, face) in positions.chunks_exact(3).enumerate() {
             let [a, b, c] = [face[0], face[1], face[2]].map(|point| {
                 let point = matrix.transform_point3(DVec3::from(point.map(f64::from)));
                 // No negative zero.
                 (point.as_vec3() + Vec3::ZERO).to_array()
             });
+            let [d, e, f] = match textured {
+                // Up in the file.
+                true => std::array::from_fn(|corner| {
+                    let [u, v] = texcoords[3 * index + corner];
+                    [u, 1.0 - v]
+                }),
+                false => stl::NOWHERE,
+            };
             // A mirrored triangle keeps its outside.
-            surface.add(if determinant < 0.0 {
-                [a, c, b]
-            } else {
-                [a, b, c]
-            })?;
+            match determinant < 0.0 {
+                true => surface.add([a, c, b], [d, f, e])?,
+                false => surface.add([a, b, c], [d, e, f])?,
+            };
         }
     }
     Ok(surfaces)
@@ -73,8 +93,9 @@ pub(super) fn scaled(
     stl::scale_mesh(surface.finish()?, scale, "Collada")
 }
 
-pub(super) fn painted(bytes: &[u8]) -> Result<Vec<(Material, TriangleMesh)>, MeshError> {
+pub(super) fn painted(bytes: &[u8], root: &Path) -> Result<Vec<Painted>, MeshError> {
     let scene = parse(bytes)?;
+    let mut images = Images::new(root);
     let mut vertices = 0;
     let mut parts = Vec::new();
     for (index, surface) in surfaces(&scene, Detail::Visible, |material| material)? {
@@ -82,12 +103,21 @@ pub(super) fn painted(bytes: &[u8]) -> Result<Vec<(Material, TriangleMesh)>, Mes
         if surface.is_empty() {
             continue;
         }
-        let mesh = surface.finish()?;
+        let (mesh, coordinates) = surface.finish_textured()?;
         vertices += mesh.vertices.len();
-        parts.push((
-            index.map_or(Ok(WHITE), |index| material(&scene.materials[index]))?,
+        let source = index.map(|index| &scene.materials[index]);
+        let image = source.and_then(|source| source.diffuse_texture.as_ref());
+        parts.push(Painted {
+            material: source.map_or(Ok(WHITE), material)?,
             mesh,
-        ));
+            texture: match image {
+                Some(image) => Some(Texture {
+                    image: images.load(&image.path)?,
+                    coordinates,
+                }),
+                None => None,
+            },
+        });
     }
     if parts.is_empty() {
         return Err(invalid(EMPTY));
@@ -112,10 +142,7 @@ fn material(source: &gz_collada::Material) -> Result<Material, MeshError> {
         let name = source.name.as_deref().unwrap_or_default();
         Err(invalid(format!("Collada material {name}: {what}")))
     };
-    if source.diffuse_texture.is_some() || source.transparent_texture.is_some() {
-        return refuse("textures are unsupported");
-    }
-    if source.opacity != 1.0 {
+    if source.opacity != 1.0 || source.transparent_texture.is_some() {
         return refuse("transparency is unsupported");
     }
     let specular = match source.shading {
@@ -125,7 +152,11 @@ fn material(source: &gz_collada::Material) -> Result<Material, MeshError> {
     };
     let color = |[r, g, b, _]: [f32; 4]| [r, g, b].map(|value| value.clamp(0.0, 1.0));
     Ok(Material {
-        diffuse: color(source.diffuse),
+        // As in Gazebo, the texture has it alone.
+        diffuse: match source.diffuse_texture {
+            Some(_) => [1.0; 3],
+            None => color(source.diffuse),
+        },
         specular: color(specular),
         emissive: color(source.emission),
         roughness: ROUGHNESS,

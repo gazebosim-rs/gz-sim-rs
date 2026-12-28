@@ -120,7 +120,7 @@ fn an_image_shows_each_material_of_the_scene() {
         parts.map(|parts| {
             parts
                 .into_iter()
-                .map(|(m, mesh)| (m, mesh.triangles.len()))
+                .map(|part| (part.material, part.mesh.triangles.len()))
                 .collect::<Vec<_>>()
         })
     };
@@ -174,8 +174,49 @@ fn what_an_image_cannot_show_is_refused_but_collides() {
         &text,
         "<color>0.2 0.4 0.6 1</color>",
         "<texture texture='i' texcoord='UV'/>",
-        "textures",
+        "no coordinates",
     );
+}
+
+/// It shows alone, without the diffuse color, and up in the file is up in the image.
+#[test]
+fn a_texture_has_the_place_of_each_corner() {
+    let library = "<library_images><image id='i'><init_from>steel.png</init_from></image></library_images><library_effects>";
+    let places = "<source id='t'><float_array id='b' count='8'>0 0 1 0 1 0.75 0 0.75</float_array><technique_common>\
+        <accessor source='#b' count='4' stride='2'><param name='S' type='float'/><param name='T' type='float'/></accessor>\
+        </technique_common></source><vertices id='v'>";
+    let paint = |shift: &str| {
+        let text = scene(shift)
+            .replace("<library_effects>", library)
+            .replace("<color>0.2 0.4 0.6 1</color>", "<texture texture='i' texcoord='UV'/>")
+            .replace("<vertices id='v'>", places)
+            .replace(
+                "<vcount>4</vcount><p>0 1 2 3</p>",
+                "<input semantic='TEXCOORD' source='#t' offset='1'/><vcount>4</vcount><p>0 0 1 1 2 2 3 3</p>",
+            );
+        let file = File::new(&text);
+        image::RgbaImage::from_pixel(1, 1, image::Rgba([1, 2, 3, 255]))
+            .save(file.0.path().join("steel.png"))
+            .expect("image");
+        load_painted(&file.path()).expect("parts")
+    };
+    for (shift, mirrored) in [("", false), ("<scale>1 -1 1</scale>", true)] {
+        let [white, steel] = &paint(shift)[..] else {
+            panic!("two materials")
+        };
+        assert!(white.texture.is_none());
+        assert_eq!(steel.material.diffuse, [1.0; 3]);
+        let texture = steel.texture.as_ref().expect("texture");
+        assert_eq!(texture.image.rgba, [1, 2, 3, 255]);
+        assert_eq!(texture.coordinates.len(), 4);
+        for ([x, y, _], place) in steel.mesh.vertices.iter().zip(&texture.coordinates) {
+            let up = if mirrored { -y } else { *y };
+            let expected = [x - 1.0, 1.0 - 0.375 * up];
+            for (actual, expected) in place.iter().zip(expected) {
+                assert!((f64::from(*actual) - expected).abs() < 1e-6, "{place:?}");
+            }
+        }
+    }
 }
 
 #[test]

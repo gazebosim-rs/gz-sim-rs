@@ -7,6 +7,7 @@ use std::{
     fs::File,
     io::Read,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 const FILE_BYTES: usize = 16 * 1024 * 1024;
@@ -23,10 +24,12 @@ mod obj;
 mod plane;
 pub use plane::{plane_rotation, plane_visual_glb};
 mod stl;
+mod texture;
 pub use capsule::capsule_visual_glb;
 pub use cylinder::cylinder_visual_glb;
 pub use obj::{Material, decode as decode_obj, visual_glb as obj_visual_glb};
 pub use stl::{decode as decode_stl, visual_glb as stl_visual_glb};
+pub use texture::Image;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -37,6 +40,22 @@ pub struct MeshError(pub String);
 pub struct TriangleMesh {
     pub vertices: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+}
+
+/// The part of a mesh that has one material.
+#[derive(Debug, Clone)]
+pub struct Painted {
+    pub material: Material,
+    pub mesh: TriangleMesh,
+    /// Its colors multiply the diffuse one.
+    pub texture: Option<Texture>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Texture {
+    pub image: Arc<Image>,
+    /// Where each vertex is in the image, which repeats: from 0 at the left and the top to 1.
+    pub coordinates: Vec<[f32; 2]>,
 }
 
 fn invalid(message: impl Into<String>) -> MeshError {
@@ -140,10 +159,10 @@ pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
 
 /// What an image of a Collada or OBJ mesh in the materials of its file shows, for a path from
 /// [`local_path`], unscaled: the triangles of each material.
-pub fn load_painted(path: &Path) -> Result<Vec<(Material, TriangleMesh)>, MeshError> {
+pub fn load_painted(path: &Path) -> Result<Vec<Painted>, MeshError> {
     let (root, bytes) = document(path)?;
     match has_own_materials(path) {
-        true if is_collada(path) => collada::painted(&bytes),
+        true if is_collada(path) => collada::painted(&bytes, &root),
         true => obj::painted(&bytes, &root),
         false => Err(invalid("no materials are read from this kind of mesh file")),
     }

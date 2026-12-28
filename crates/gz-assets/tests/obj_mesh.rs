@@ -326,7 +326,7 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     );
     let mtl = "newmtl unused\nmap_Kd a.png\nnewmtl glow\nKe 0 0.25 3\nPr 0.5\nnewmtl Red steel\nNs 250\nKa 1 1 1\nKd 1 0.5 0\nKs 0.5 0.5 0.25\nd 1\nillum 3\n";
     let parts = paint(&obj, mtl).expect("painted");
-    let [(glow, lit), (red, steel)] = &parts[..] else {
+    let [glow, steel] = &parts[..] else {
         panic!("{parts:?}")
     };
     let expected = Material {
@@ -335,20 +335,20 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         emissive: [0.0; 3],
         roughness: 0.0,
     };
-    assert_eq!(*red, expected);
+    assert_eq!(steel.material, expected);
     let expected = Material {
         diffuse: [0.0; 3],
         specular: [0.0; 3],
         emissive: [0.0, 0.25, 1.0],
         roughness: 0.5,
     };
-    assert_eq!(*glow, expected);
+    assert_eq!(glow.material, expected);
     let origin = [0.0; 3];
     let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    assert_eq!(lit.vertices, [x, z, y]);
-    assert_eq!(lit.triangles, [[0, 1, 2]]);
-    assert_eq!(steel.vertices, [origin, x, y, z]);
-    assert_eq!(steel.triangles, [[0, 1, 2], [0, 2, 3]]);
+    assert_eq!(glow.mesh.vertices, [x, z, y]);
+    assert_eq!(glow.mesh.triangles, [[0, 1, 2]]);
+    assert_eq!(steel.mesh.vertices, [origin, x, y, z]);
+    assert_eq!(steel.mesh.triangles, [[0, 1, 2], [0, 2, 3]]);
 
     let one = |material: &str, lines: &str| {
         let obj =
@@ -361,7 +361,7 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
         "d 1\nTr 1",
         "Pr 0.5 # rough",
         "Kd 1 0 0 # red",
-        "map_Kd\nillum 2.0\nNs",
+        "map_Kd\nmap_Ka a.png\nillum 2.0\nNs",
         "# caf\u{e9}",
         // No new material.
         "newmtl\nKd 1 1 1",
@@ -371,16 +371,17 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     // Of materials of one name the first, and names may have `#`, tabs before and spaces.
     let colors = "newmtl a\nKd 0 1 0\nnewmtl a #2\nKd 0 0 1\nnewmtl b\nKd 1";
     for name in ["a", "\ta", "a #2"] {
-        let [(material, _)] = &one(name, &format!("Kd 1 0 0\n{colors}")).expect(name)[..] else {
+        let [part] = &one(name, &format!("Kd 1 0 0\n{colors}")).expect(name)[..] else {
             panic!("{name}")
         };
         let blue = f32::from(u8::from(name.contains('#')));
-        assert_eq!(material.diffuse, [1.0 - blue, 0.0, blue], "{name}");
+        assert_eq!(part.material.diffuse, [1.0 - blue, 0.0, blue], "{name}");
     }
     for (lines, reason) in [
-        ("map_Kd a.png", "textures"),
-        ("map_Pr a.png", "textures"),
-        ("norm a.png", "textures"),
+        ("map_Kd a.png", "no coordinates"),
+        ("map_Kd -s 1 1 a.png", "no coordinates"),
+        ("map_Pr a.png", "only a diffuse texture"),
+        ("norm a.png", "only a diffuse texture"),
         ("d 0.5", "transparency"),
         ("Tr 0.5", "transparency"),
         ("Pm 1", "metal"),
@@ -422,4 +423,81 @@ fn an_obj_is_painted_in_the_materials_of_its_file() {
     fs::write(root.path().join("b.mtl"), &filler).expect("MTL");
     let error = paint(&format!("mtllib b.mtl\n{twice}"), &filler).expect_err("two large files");
     assert!(error.0.contains("exceed 16 MiB"), "{error}");
+}
+
+#[test]
+fn an_obj_has_the_texture_of_its_material() {
+    let model = tempfile::tempdir().expect("fixture");
+    let root = model.path().join("meshes");
+    let textures = model.path().join("materials/textures");
+    fs::create_dir_all(&root).expect("directory");
+    fs::create_dir_all(&textures).expect("directory");
+    let image = |path: std::path::PathBuf, size: [u32; 2], color: [u8; 4]| {
+        image::RgbaImage::from_pixel(size[0], size[1], image::Rgba(color))
+            .save(path)
+            .expect("image");
+    };
+    image(root.join("a b.png"), [2, 1], [9, 8, 7, 6]);
+    image(textures.join("shared.png"), [1, 1], [1, 2, 3, 255]);
+    fs::write(root.join("text.png"), "text").expect("file");
+    fs::write(root.join("a.gif"), b"GIF89a\x01\0\x01\0\0\0\0;").expect("file");
+    image(root.join("wide.png"), [8193, 1], [0; 4]);
+
+    let paint = |faces: &str, lines: &str| {
+        let obj = format!(
+            "mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nvt 0 0\nvt 1.5 0.25\nvt 0 1\nusemtl a\n{faces}\n"
+        );
+        fs::write(root.join("shape.obj"), obj).expect("OBJ");
+        fs::write(root.join("a.mtl"), format!("newmtl a\n{lines}\n")).expect("MTL");
+        load_painted(&root.join("shape.obj"))
+    };
+    let face = "f 1/1 2/2 3/3";
+    let parts = paint(
+        &format!("{face}\nf 1/3 3/3 4/1"),
+        "Kd 1 0 0\nmap_Kd a b.png",
+    )
+    .expect("OBJ");
+    let [part] = &parts[..] else {
+        panic!("{parts:?}")
+    };
+    assert_eq!(part.material.diffuse, [1.0, 0.0, 0.0]);
+    let texture = part.texture.as_ref().expect("texture");
+    assert_eq!((texture.image.width, texture.image.height), (2, 1));
+    assert_eq!(texture.image.rgba, [9, 8, 7, 6, 9, 8, 7, 6]);
+    // The first corner is at two places of the image. Down there is up in the file.
+    let places = [[0.0, 1.0], [1.5, 0.75], [0.0, 0.0], [0.0, 0.0], [0.0, 1.0]];
+    assert_eq!(texture.coordinates, places);
+    assert_eq!(part.mesh.triangles, [[0, 1, 2], [3, 2, 4]]);
+    assert_eq!(part.mesh.vertices[0], part.mesh.vertices[3]);
+
+    for (lines, diffuse) in [
+        ("map_Kd shared.png", 0.6),
+        ("map_Kd shared.png\nKd 0 0 0", 0.0),
+        ("map_Kd ../materials/textures/shared.png\nKd 1 1 1", 1.0),
+    ] {
+        let part = paint(face, lines).expect(lines).remove(0);
+        assert_eq!(part.material.diffuse, [diffuse; 3], "{lines}");
+        assert_eq!(part.texture.expect(lines).image.rgba, [1, 2, 3, 255]);
+    }
+
+    let outside = tempfile::NamedTempFile::new().expect("file");
+    let outside = format!("map_Kd {}", outside.path().display());
+    for (faces, lines, reason) in [
+        // Whatever the others have.
+        (
+            &*format!("{face}\nf 1/1 2 3/3"),
+            "map_Kd a b.png",
+            "no coordinates",
+        ),
+        ("f 1 2 3", "map_Kd a b.png", "no coordinates"),
+        (face, "map_Kd -s 2 2 a b.png", "without options"),
+        (face, "map_Kd none.png", "No such file"),
+        (face, "map_Kd text.png", "only PNG and JPEG"),
+        (face, "map_Kd a.gif", "only PNG and JPEG"),
+        (face, "map_Kd wide.png", "wide.png"),
+        (face, &*outside, "outside its model"),
+    ] {
+        let error = paint(faces, lines).expect_err(lines);
+        assert!(error.0.contains(reason), "{lines}: {error}");
+    }
 }
