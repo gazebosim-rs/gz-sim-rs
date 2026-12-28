@@ -3,10 +3,10 @@
 //! Real admitted M8 graphs; no original-System or no-slip trajectory oracle.
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    DiffDriveCommandError, DiffDriveSample, EntityKind, MAX_DIFF_DRIVES, Name, PhysicsEngine,
-    SceneResetError, WorldPose, diff_drive_binding_matches, initial_diff_drive_configurations,
-    initial_diff_drive_configurations_with_identity, load_world_with_sdf_step, remove_model,
-    reset_loaded_world, set_diff_drive_command,
+    DiffDriveCommandError, DiffDriveSample, EntityKind, LoadError, MAX_DIFF_DRIVES, Name,
+    PhysicsEngine, SceneResetError, WorldPose, diff_drive_binding_matches,
+    initial_diff_drive_configurations, initial_diff_drive_configurations_with_identity,
+    load_world_with_sdf_step, remove_model, reset_loaded_world, set_diff_drive_command,
 };
 use std::{collections::BTreeMap, time::Duration};
 const XML: &str = include_str!("../../../examples/m8_diff_drive.sdf");
@@ -53,15 +53,8 @@ fn pair_xml() -> String {
     };
     XML.replacen(robot, &(owner("left", -2) + &owner("right", 2)), 1)
 }
-fn load() -> Simulation {
-    load_world_with_sdf_step(
-        &pair_xml(),
-        "m59-two-drives.sdf",
-        "default",
-        &sdformat::NoResources,
-        PhysicsEngine::Rapier,
-    )
-    .unwrap()
+fn load(xml: &str, engine: PhysicsEngine) -> Result<Simulation, LoadError> {
+    load_world_with_sdf_step(xml, "drives.sdf", "default", &sdformat::NoResources, engine)
 }
 fn identities(sim: &Simulation) -> BTreeMap<String, u64> {
     initial_diff_drive_configurations_with_identity(sim)
@@ -85,7 +78,7 @@ fn two_real_drive_models_receive_independent_commands_and_measured_encoder_motio
         ),
         Err(SceneResetError::MissingInitialState)
     ));
-    let mut sim = load();
+    let mut sim = load(&pair_xml(), PhysicsEngine::Rapier).unwrap();
     let ids = identities(&sim);
     assert_eq!(ids.len(), 2);
     assert_eq!(initial_diff_drive_configurations(&sim).unwrap().count(), 2);
@@ -133,7 +126,7 @@ fn two_real_drive_models_receive_independent_commands_and_measured_encoder_motio
 
 #[test]
 fn removing_one_real_drive_retires_only_it_and_loaded_reset_restores_both_original_ids() {
-    let mut sim = load();
+    let mut sim = load(&pair_xml(), PhysicsEngine::Rapier).unwrap();
     let ids = identities(&sim);
     let left = ids["robot_left"];
     let right = ids["robot_right"];
@@ -193,7 +186,7 @@ fn fleet_counts_and_overflow_refusal_preserve_loaded_identity_domain() {
             &sdformat::NoResources,
             PhysicsEngine::Rapier,
         ),
-        Err(gz_sim_scene::LoadError::Unsupported {
+        Err(LoadError::Unsupported {
             feature: "multiple differential-drive systems",
             ..
         })
@@ -402,5 +395,97 @@ fn heavy_robots_keep_their_grip_and_height_on_any_wheels_and_steps() {
                 assert!(grip > 0.75, "{shapes:?} {mass} {step} {grip}");
             }
         }
+    }
+}
+
+const COURSE: &str = include_str!("../../../examples/wheel_course.sdf");
+
+/// The wheel course robot, with a lift that carries a sprung mast beside its wheels.
+fn lifting_robot() -> String {
+    let link = |name: &str, z: f64| {
+        format!(
+            "<link name='{name}'><pose>0 0 {z} 0 0 0</pose><inertial><mass>0.5</mass><inertia>\
+             <ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz></inertia></inertial><collision name='c'>\
+             <geometry><box><size>0.1 0.1 0.02</size></box></geometry></collision></link>"
+        )
+    };
+    let joint = |parent: &str, child: &str| {
+        format!(
+            "<joint name='{child}_joint' type='prismatic'><parent>{parent}</parent>\
+             <child>{child}</child><axis><xyz>0 0 1</xyz><limit><lower>-0.02</lower>\
+             <upper>0.02</upper></limit><dynamics><damping>20</damping>\
+             <spring_stiffness>1000</spring_stiffness></dynamics></axis></joint>"
+        )
+    };
+    let extra = [
+        link("lift", 0.3),
+        link("mast", 0.5),
+        joint("base_link", "lift"),
+        joint("lift", "mast"),
+    ];
+    let plugin = "<plugin filename=\"gz-sim-diff-drive-system\"";
+    COURSE.replacen(plugin, &(extra.concat() + plugin), 1)
+}
+
+#[test]
+fn a_drive_moves_a_robot_that_has_other_joints() {
+    let drive = |xml: &str| {
+        let mut sim = load(xml, PhysicsEngine::MultiFidelity).unwrap();
+        let id = identities(&sim)["robot"];
+        set_diff_drive_command(&mut sim, id, 0.4, 0.3).unwrap();
+        sim.step_exact(2000).unwrap();
+        let entity = entity_by_id(sim.world(), id).unwrap();
+        let odometry = sim.world().get::<DiffDriveSample>(entity).unwrap().pose;
+        let pose = sim.world().get::<WorldPose>(entity).unwrap();
+        let yaw = 2.0 * pose.rotation[2].atan2(pose.rotation[3]);
+        [pose.translation[0], pose.translation[1], yaw]
+            .into_iter()
+            .chain(odometry)
+    };
+    let plugin = "<plugin filename=\"gz-sim-diff-drive-system\"";
+    let hinged = |parent: &str| {
+        let mast = format!(
+            "<link name='mast'><pose>0 0 0.2 0 0 0</pose><inertial><mass>0.1</mass><inertia>\
+             <ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial>\
+             <collision name='c'><geometry><sphere><radius>0.05</radius></sphere></geometry>\
+             </collision></link><joint name='mast_joint' type='revolute'>\
+             <parent>{parent}</parent><child>mast</child><axis><xyz>0 0 1</xyz></axis></joint>"
+        );
+        XML.replacen(plugin, &(mast + plugin), 1)
+    };
+    for (robot, alone) in [(lifting_robot(), COURSE), (hinged("base_link"), XML)] {
+        for (value, alone) in drive(&robot).zip(drive(alone)) {
+            assert!(
+                alone > 0.1 && (value - alone).abs() < 0.05 * alone,
+                "{value} {alone}"
+            );
+        }
+    }
+    for (world, engine) in [
+        (hinged("base_link"), PhysicsEngine::Rapier),
+        (hinged("world"), PhysicsEngine::MultiFidelity),
+    ] {
+        let error = load(&world, engine).err().unwrap().to_string();
+        assert!(error.contains("DiffDrive wheel pair"), "{error}");
+    }
+
+    let left = "<parent>base_link</parent><child>left_wheel</child>";
+    let caster = "<parent>base_link</parent><child>caster</child>";
+    for (from, to, feature) in [
+        (
+            left,
+            left.replace("base_link", "lift"),
+            "DiffDrive wheel pair",
+        ),
+        (caster, left.to_owned(), "multiple parent joints"),
+        (
+            "<link name='lift'>",
+            "<link name='loose'/><link name='lift'>".into(),
+            "DiffDrive wheel pair",
+        ),
+    ] {
+        let world = lifting_robot().replace(from, &to);
+        let error = load(&world, PhysicsEngine::MultiFidelity).err().unwrap();
+        assert!(error.to_string().contains(feature), "{error}");
     }
 }
