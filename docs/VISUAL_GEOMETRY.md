@@ -28,3 +28,7 @@ final release on all four engines. Nested model controls also retain missing
 geometry and unresolved mesh URI/scale/source metadata in the correct order.
 This prerequisite does not implement rendering, material effects or mesh loading;
 those consumers must validate and support the geometry they use.
+
+Collision entities hold the shape they declare in `CollisionGeometry`, shared
+with the reset blueprint in the same way. It is a description too: editing it does
+not change the installed backend.
