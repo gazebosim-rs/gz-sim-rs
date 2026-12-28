@@ -78,14 +78,22 @@ does the back of a plane, but one that the camera's `<visibility_mask>` hides do
 without range shows nothing, nor does a spot without a cone, or with one of more than half a
 turn or an inner angle above the outer.
 
-Three things differ from Gazebo. A light with `<light_on>false` is off. An ellipsoid is
+Some things differ from Gazebo. It keeps the shadows of eight directional lights and drops
+the rest with a warning; here an eleventh light with shadows, or a seventeenth of any kind,
+ends the run. A light with `<light_on>false` is off. An ellipsoid is
 shaded by its true surface. A mesh has flat triangles, also where the normals of its file
 would make it look smooth.
 
 A world without a light shows each visual in its plain diffuse color on a dark background,
 while Gazebo still has the ambient light. An emissive color is refused there. Point and spot
 lights that cast shadows end the run, as do transparent, textured and physically based
-materials. A depth camera sees no lights, so it takes any.
+materials. Shadows need a Vulkan driver with depth clip control; a camera of a world with
+them stops without it. Far from the camera they are coarse. A depth camera sees no lights,
+so it takes any.
+
+An application that embeds the simulator can ship its own renderer program: one whose
+`main` is `gz_render_worker::run()`, built from the same revision, with its absolute path
+in `CameraServerOptions::worker_path`.
 
 ## Preparation and ownership
 
