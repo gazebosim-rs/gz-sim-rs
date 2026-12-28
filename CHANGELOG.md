@@ -27,6 +27,10 @@ Added:
   `set_battery_recharging`, `set_battery_draining` and `set_battery_power_load`
   read and drive it, also on `Server`; reset restores it. Its state and recharge
   topics are not served yet.
+- On the multifidelity engine, a model with a `DiffDrive` may have other links and
+  joints of the kinds that engine loads, such as a lift or sprung castors. Only one
+  ball caster was admitted. A fixed joint or damping still needs a joint in the model
+  that is neither fixed nor revolute.
 - `CollisionGeometry` holds the shape each collision declares, on collision
   entities, runtime clones included; reset restores it.
 - `DynamicBackend::ray_caster` prepares the current collision poses for many
