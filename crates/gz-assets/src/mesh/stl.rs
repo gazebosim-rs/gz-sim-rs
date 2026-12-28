@@ -3,7 +3,10 @@
 //! Resource envelopes around the maintained streaming STL reader.
 use super::{FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid};
 use glam::DVec3;
-use std::{collections::BTreeMap, io::Cursor};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Cursor,
+};
 
 /// Decode bounded local STL bytes into unscaled Z-up geometry.
 /// Exactly equal f32 coordinates share an index; signed zero is normalized.
@@ -91,7 +94,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
             .vertices
             .map(|point| point.0.map(|v| if v == 0.0 { 0.0 } else { v }));
         if shape_only && has_equal_corners(points) {
-            left_out.extend(points);
+            left_out.push(points);
             continue;
         }
         let mut indices = [0; 3];
@@ -116,7 +119,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
     if mesh.triangles.is_empty() {
         return Err(invalid("STL has no triangles"));
     }
-    on_surface(&left_out, &indexed, "STL")?;
+    on_surface(&left_out, &indexed, &mesh.triangles, "STL")?;
     Ok(mesh)
 }
 
@@ -125,17 +128,30 @@ pub(super) fn has_equal_corners([a, b, c]: [[f32; 3]; 3]) -> bool {
     a == b || b == c || c == a
 }
 
-/// The corners of triangles that are left out must be on others, else a part far from the
-/// origin could vanish.
+/// What is left of triangles that are left out must be an edge or a corner of others, else a
+/// thin part or one far from the origin could vanish.
 pub(super) fn on_surface(
-    left_out: &[[f32; 3]],
+    left_out: &[[[f32; 3]; 3]],
     indexed: &BTreeMap<[u32; 3], u32>,
+    triangles: &[[u32; 3]],
     kind: &str,
 ) -> Result<(), MeshError> {
-    if left_out
-        .iter()
-        .all(|point| indexed.contains_key(&point.map(f32::to_bits)))
-    {
+    if left_out.is_empty() {
+        return Ok(());
+    }
+    let mut edges = BTreeSet::new();
+    for &[a, b, c] in triangles {
+        edges.extend([a, b, c].map(|corner| (corner, corner)));
+        edges.extend([(a, b), (b, c), (c, a), (b, a), (c, b), (a, c)]);
+    }
+    let on_edge = |points: &[[f32; 3]; 3]| {
+        let ids = points.map(|point| indexed.get(&point.map(f32::to_bits)).copied());
+        let [Some(a), Some(b), Some(c)] = ids else {
+            return false;
+        };
+        edges.contains(&(a, if a == b { c } else { b }))
+    };
+    if left_out.iter().all(on_edge) {
         return Ok(());
     }
     Err(invalid(format!(

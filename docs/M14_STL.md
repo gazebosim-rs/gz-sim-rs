@@ -23,12 +23,12 @@ unbounded indexed-reader convenience API is not used. Input is at most 16 MiB,
 with at most 262144 triangles and 131072 unique vertices. Indices are constructed
 incrementally from exact f32 coordinate bits with signed zero normalized; no
 approximate welding, count-based reservation, face deletion or topology repair
-occurs, but for the exception below. Repeated vertices do not consume the unique-vertex budget. All coordinates
-and supplied normals must be finite. Every triangle must have representable,
+occurs. Repeated vertices do not consume the unique-vertex budget. All coordinates
+and supplied normals must be finite. Except in a collision, as said below, every triangle must have representable,
 nonzero f64 area before and after positive finite SDF scale.
 
-Binary STL must have exactly `84 + 50 * triangle_count` bytes and zero attribute
-words. Binary headers are arbitrary, including headers starting `solid `. A
+Binary STL must have exactly `84 + 50 * triangle_count` bytes and, except
+in a collision, zero attribute words. Binary headers are arbitrary, including headers starting `solid `. A
 bounded decoder-only copy masks the ignored first header byte to select the
 maintained binary reader after exact-length validation; original bytes are
 unchanged. Other inputs use the maintained ASCII facet grammar, with a resource
@@ -37,8 +37,8 @@ envelope closes the upstream reader's stop-at-first-terminator behavior, refusin
 trailing/concatenated documents rather than ignoring them. Empty geometry refuses.
 
 A collision needs only the shape, so `mesh::load` ignores attribute words. It also leaves
-out triangles of which two corners are one point, if all their corners are on other
-triangles; a mesh with one elsewhere is refused. A visual is refused for both.
+out triangles of which two corners are one point, if what is left of them is an edge of
+another triangle; a mesh with one elsewhere is refused. A visual is refused for both.
 
 STL coordinates are Z-up, with units supplied by the file/SDF scale convention;
 the format itself declares no units. Scale applies exactly once. The existing
@@ -49,7 +49,7 @@ Other backend capabilities do not change merely because another format decodes.
 
 ## Maintained viewer and immutable resources
 
-Collision loading and visualization share `gz_assets::mesh::decode_stl`.
+Collision loading and visualization share one decoder.
 The CLI asset boundary calls `stl_visual_glb` and captures one self-contained
 generated `.stl.glb` route per canonical source document. Captured model metadata
 retains the original STL URI and scale. Multiple visual instances share the

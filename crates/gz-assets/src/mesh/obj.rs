@@ -194,7 +194,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
                 }
             }
             if shape_only && stl::has_equal_corners(points) {
-                left_out.extend(points);
+                left_out.push(points);
                 continue;
             }
             let mut face = [0; 3];
@@ -220,7 +220,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
     if mesh.triangles.is_empty() {
         return Err(invalid("OBJ has no decoded triangles"));
     }
-    stl::on_surface(&left_out, &indexed, "OBJ")?;
+    stl::on_surface(&left_out, &indexed, &mesh.triangles, "OBJ")?;
     Ok(mesh)
 }
 
