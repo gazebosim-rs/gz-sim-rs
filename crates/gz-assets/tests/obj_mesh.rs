@@ -504,15 +504,21 @@ fn an_obj_has_the_texture_of_its_material() {
     let painted = paint(&format!("{face}\nf 1 1 2"), "map_Kd shared.png").expect("flat");
     assert_eq!(painted.parts[0].mesh.triangles.len(), 1);
     // Half of the light, which is 188 in sRGB.
-    for (name, bits) in [("grey8.png", 8), ("grey16.png", 16)] {
-        let path = root.join(name);
-        let saved = match bits {
-            8 => image::GrayImage::from_pixel(1, 1, image::Luma([128])).save(path),
-            _ => image::ImageBuffer::from_pixel(1, 1, image::Luma([32_896_u16])).save(path),
-        };
-        saved.expect("image");
-        let painted = paint(face, &format!("map_Kd {name}")).expect(name);
-        assert_eq!(painted.images[0].rgba, [188, 188, 188, 255], "{name}");
+    let grey = image::DynamicImage::from(image::GrayImage::from_pixel(1, 1, image::Luma([128])));
+    for (image, expected) in [
+        (grey.clone(), 188),
+        (grey.to_luma16().into(), 188),
+        (grey.to_luma_alpha16().into(), 188),
+        (grey.to_rgb16().into(), 188),
+        (grey.to_rgba16().into(), 188),
+        (grey.to_luma_alpha8().into(), 128),
+        (grey.to_rgb8().into(), 128),
+    ] {
+        let kind = image.color();
+        image.save(root.join("grey.png")).expect("image");
+        let painted = paint(face, "map_Kd grey.png").expect("grey");
+        let expected = [expected, expected, expected, 255];
+        assert_eq!(painted.images[0].rgba, expected, "{kind:?}");
     }
     // The second would exceed what all may have, so it is not decoded.
     let mut large = fs::read(textures.join("shared.png")).expect("image");
