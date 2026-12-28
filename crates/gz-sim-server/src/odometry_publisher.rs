@@ -11,8 +11,8 @@ use gz_sim_proto::msgs::{
 };
 use gz_sim_scene::{
     EntityKind, GroundTruthOdometryDimensions as Dimensions,
-    GroundTruthOdometryPublication as Metadata, GroundTruthOdometrySample as Sample, Name,
-    PendingResetRemoval,
+    GroundTruthOdometryPublication as Metadata, GroundTruthOdometrySample as Sample,
+    MAX_ODOMETRY_PUBLISHERS, Name, PendingResetRemoval,
 };
 pub(super) struct Stream {
     entity: Entity,
@@ -146,7 +146,6 @@ fn packets(
 }
 // Preserve the owner/metadata/channel/output prefix; append original full name.
 pub(super) type Prepared = BTreeMap<String, (u64, Metadata, Channel, Arc<Output>, String)>;
-const MAX_ODOMETRY_PUBLISHERS: usize = 8;
 struct Original {
     identity: u64,
     name: String,
@@ -367,9 +366,12 @@ pub(super) fn prepare_reset(
     Ok(result)
 }
 fn binding(sim: &Simulation, entity: Entity, id: u64, metadata: &Metadata) -> bool {
+    valid(metadata, id) && bound(sim, entity, id, metadata)
+}
+/// `entity` is still the model `id` that `metadata` names.
+fn bound(sim: &Simulation, entity: Entity, id: u64, metadata: &Metadata) -> bool {
     let world = sim.world();
-    valid(metadata, id)
-        && world.get::<EntityKind>(entity) == Some(&EntityKind::Model)
+    world.get::<EntityKind>(entity) == Some(&EntityKind::Model)
         && world.get::<EntityId>(entity).map(EntityId::get) == Some(id)
         && entity_by_id(world, id) == Some(entity)
         && world.get::<Name>(entity).is_some_and(|n| {
@@ -479,20 +481,17 @@ pub(super) fn streams(
 impl Stream {
     fn live(&self, sim: &Simulation) -> bool {
         sim.world().get::<Metadata>(self.entity) == Some(&self.metadata)
-            && binding(sim, self.entity, self.identity, &self.metadata)
+            && bound(sim, self.entity, self.identity, &self.metadata)
     }
 }
 impl Server {
     pub(super) fn publish_ground_truth_odometry(&mut self) {
         for stream in &mut self.ground_truth_odometries {
-            if !stream.live(&self.simulation) {
-                continue;
-            }
             let Some(sample) = self.simulation.world().get::<Sample>(stream.entity) else {
                 continue;
             };
             let key = (sample.epoch, sample.revision);
-            if stream.last_sample == Some(key) {
+            if stream.last_sample == Some(key) || !stream.live(&self.simulation) {
                 continue;
             }
             stream.last_sample = Some(key);
