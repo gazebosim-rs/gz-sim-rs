@@ -266,7 +266,7 @@ impl RapierBackend {
             .ok_or(PhysicsError::InvalidJoint)?;
         joint.initial.additional_pgs_iterations = iterations;
         self.world.bodies[self.bodies[&root].0]
-            .set_additional_pgs_iterations(usize::from(iterations));
+            .set_additional_pgs_iterations(joint.initial.extra_iterations());
         Ok(())
     }
 
