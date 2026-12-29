@@ -6,14 +6,9 @@ import json
 import struct
 import sys
 
-def send(value):
-    raw = json.dumps(value, separators=(",", ":")).encode()
-    if len(raw) > 2 * 1024 * 1024:
-        raise SystemExit(2)
-    sys.stdout.buffer.write(struct.pack("<I", len(raw)) + raw)
-    sys.stdout.buffer.flush()
+from peer import VERSION, send
 
-send({"Ready": {"version": 9}})
+send({"Ready": {"version": VERSION}})
 stamp = None
 depth = False
 width = height = 64

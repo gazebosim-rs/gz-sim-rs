@@ -66,7 +66,12 @@ Control polling has a finite per-tick budget. Pause is always applied. Nonzero
 multi_step overrides step; pending iterations are added only when pause=true.
 They pause the server on completion; an intervening pause preserves the count.
 Overflow is checked before changing state. Replies acknowledge command acceptance.
-Seed changes and run_to_sim_time return a successful service response with
+run_to_sim_time lets an unpaused world run to the first step at or past that time
+and pauses it there. As upstream, a time already reached asks for nothing, and the
+next accepted control replaces the target. With pending iterations the world pauses
+at whichever ends first, and iterations left over wait. Unlike upstream, a time
+given with a reset counts from zero, and a negative or malformed one is refused.
+That refusal and a seed change return a successful service response with
 Boolean.data=false. Loaded-scene all/time_only reset is queued for the next tick;
 model_only is ignored and acknowledged. See [SERVER_RESET.md](SERVER_RESET.md)
 for control overwrite, pending iteration, stream and cancellation boundaries.
@@ -187,8 +192,8 @@ The body lookup is consequently an internal construction invariant. No parallel
 canonical-selection implementation remains in this workspace.
 
 SDF also retains contact/friction metadata and uses its audited Linux GNU scalar
-conversion boundary. The scene rejects every explicit surface, including an empty
-one, until backend parameter mapping exists. It never silently accepts ignored
+conversion boundary. The scene rejects a surface whose parameters the engine does
+not honour, including an empty one. It never silently accepts ignored
 friction or collision filters. Parser conversion and resolver IO happen during
 loading, outside stepping; Linux GNU qualification remains explicit. The reviewed
 1.5 subset now passes the unchanged legacy-world physics/IMU assertions alongside

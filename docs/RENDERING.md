@@ -78,10 +78,10 @@ The optional `gz-renderer/gpu` feature builds a bounded Bevy 0.20.0 Vulkan
 renderer. A caller can supply a complete snapshot of up to 128 world-space
 boxes, a rebasing origin, an epoch and committed simulation time. It derives
 render transforms using `gz-render-frame`, updates or removes its private Bevy
-entities, and renders an unlit 64×64 scene to an offscreen image. Legacy
+entities, and renders an unlit scene to an offscreen image. Legacy
 `Snapshot` requests use a fixed camera at render (0,0,5), looking at the origin.
-Protocol v2 also accepts an explicit `CalibratedSnapshot` with a bounded 64×64
-pinhole camera and world pose; see [camera calibration](CAMERA_CALIBRATION.md).
+Protocol v2 also accepts an explicit `CalibratedSnapshot` with a pinhole camera
+and world pose; see [camera calibration](CAMERA_CALIBRATION.md).
 The optional `gz-render-scene` crate can explicitly extract a snapshot from a
 simulation; it does not schedule rendering or start a worker. This is not a GUI
 or a scheduled SDF camera sensor.
