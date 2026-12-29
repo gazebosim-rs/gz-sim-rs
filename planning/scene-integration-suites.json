@@ -11,6 +11,7 @@
       "crates/gz-sim-scene/tests/free_jaw_impact.rs",
       "crates/gz-sim-scene/tests/free_three_body.rs",
       "crates/gz-sim-scene/tests/headless_imu.rs",
+      "crates/gz-sim-scene/tests/held_links.rs",
       "crates/gz-sim-scene/tests/hinged_jaw_impact.rs",
       "crates/gz-sim-scene/tests/imu_world_heading.rs",
       "crates/gz-sim-scene/tests/input_imu.rs",
@@ -56,6 +57,7 @@
       "crates/gz-sim-scene/tests/wrench_odometry.rs"
     ],
     "scene_suite_02": [
+      "crates/gz-sim-scene/tests/actor_script.rs",
       "crates/gz-sim-scene/tests/air_speed_sensor.rs",
       "crates/gz-sim-scene/tests/air_speed_wind.rs",
       "crates/gz-sim-scene/tests/capsule_cable_guide.rs",
@@ -76,6 +78,7 @@
       "crates/gz-sim-scene/tests/scheduled_link_force.rs",
       "crates/gz-sim-scene/tests/sensor_schedule.rs",
       "crates/gz-sim-scene/tests/sliding_vertex.rs",
+      "crates/gz-sim-scene/tests/state_log.rs",
       "crates/gz-sim-scene/tests/tpe.rs",
       "crates/gz-sim-scene/tests/upstream_double_pendulum.rs",
       "crates/gz-sim-scene/tests/urdf_loading.rs",
