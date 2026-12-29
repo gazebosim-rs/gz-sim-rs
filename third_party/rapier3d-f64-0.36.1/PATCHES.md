@@ -58,6 +58,12 @@ unactuated, unlimited world-mounted revolute and validates a complete interval;
 this is not a general multibody or contact wrench interface.
 [Implementation and retained Rust controls](../../crates/gz-physics-rapier/src/joints/reaction.rs)
 
+A joint motor can have a dead band. Within `JointMotor::dead_band` of its target
+velocity it does nothing, and outside it brings the velocity back to the band's edge
+in one solver row. A zero target makes that a speed limit. The default of zero leaves
+every row as it was. The 2D wide rows ignore the field.
+[The robot speed limits](../../crates/gz-physics-rapier/src/joints/brakes.rs) use it.
+
 `Collider::set_support_stiffness` scales the stiffness of the contacts of a collider
 with fixed bodies, through their CFM; their ERP stays. Rapier derives that stiffness from
 the effective mass of the touching body alone, so the castors of a heavy chassis take the
