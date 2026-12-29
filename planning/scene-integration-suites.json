@@ -78,7 +78,8 @@
       "crates/gz-sim-scene/tests/sliding_vertex.rs",
       "crates/gz-sim-scene/tests/tpe.rs",
       "crates/gz-sim-scene/tests/upstream_double_pendulum.rs",
-      "crates/gz-sim-scene/tests/urdf_loading.rs"
+      "crates/gz-sim-scene/tests/urdf_loading.rs",
+      "crates/gz-sim-scene/tests/visual_links.rs"
     ],
     "scene_suite_03": [
       "crates/gz-sim-scene/tests/air_pressure_noise.rs",
