@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Original integration modules retain their source paths and run in separate processes.
+#[path = "../actor_script.rs"]
+mod actor_script;
 #[path = "../air_speed_sensor.rs"]
 mod air_speed_sensor;
 #[path = "../air_speed_wind.rs"]
