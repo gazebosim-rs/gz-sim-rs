@@ -5,8 +5,8 @@
 use crate::cdr::{Reader, Writer};
 use gz_sim_proto::{
     msgs::{
-        Clock, FloatV, Header, Imu, LaserScan, Odometry, Pose, PoseV, Quaternion, Time, Twist,
-        Vector3d,
+        Axis, Boolean, Clock, Double, FloatV, Header, Imu, LaserScan, Model, Odometry, Pose, PoseV,
+        Quaternion, StringMsg, Time, Twist, Vector3d,
     },
     prost::Message,
 };
@@ -94,6 +94,52 @@ pub(crate) fn imu(bytes: &[u8]) -> Option<Vec<u8>> {
     out.f64s(vector(imu.linear_acceleration.as_ref()));
     out.f64s(covariance(imu.linear_acceleration_covariance.as_ref())?);
     Some(out.finish())
+}
+
+/// The first axis of every joint that has one: a ROS joint state is one number.
+pub(crate) fn joint_state(bytes: &[u8]) -> Option<Vec<u8>> {
+    let model = Model::decode(bytes).ok()?;
+    let mut out = Writer::new();
+    stamp(&mut out, model.header.as_ref()?.stamp.as_ref())?;
+    // Joint states belong to no frame.
+    out.string("")?;
+    let joints: Vec<_> = model
+        .joint
+        .iter()
+        .filter_map(|joint| Some((&joint.name, joint.axis1.as_ref()?)))
+        .collect();
+    out.length(joints.len())?;
+    for (name, _) in &joints {
+        out.string(name)?;
+    }
+    let quantities: [fn(&Axis) -> f64; 3] = [|a| a.position, |a| a.velocity, |a| a.force];
+    for quantity in quantities {
+        out.length(joints.len())?;
+        out.f64s(joints.iter().map(|(_, axis)| quantity(axis)));
+    }
+    Some(out.finish())
+}
+
+pub(crate) fn string(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Writer::new();
+    out.string(&StringMsg::decode(bytes).ok()?.data)?;
+    Some(out.finish())
+}
+
+pub(crate) fn bool(bytes: &[u8]) -> Option<Vec<u8>> {
+    let message = Boolean {
+        data: Reader::new(bytes)?.bool()?,
+        ..Default::default()
+    };
+    Some(message.encode_to_vec())
+}
+
+pub(crate) fn float64(bytes: &[u8]) -> Option<Vec<u8>> {
+    let message = Double {
+        data: Reader::new(bytes)?.f64()?,
+        ..Default::default()
+    };
+    Some(message.encode_to_vec())
 }
 
 pub(crate) fn twist(bytes: &[u8]) -> Option<Vec<u8>> {

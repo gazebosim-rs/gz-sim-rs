@@ -209,8 +209,8 @@ fn xyz_five_keys_are_two_owners_with_atomic_reservation_rollback_and_poison_reco
     .unwrap();
     assert_eq!(
         owner.cloud.as_ref().unwrap().publisher.congestion_control(),
-        zenoh::qos::CongestionControl::Block,
-        "only the explicit cloud requests bounded transport backpressure"
+        zenoh::qos::CongestionControl::Drop,
+        "a cloud too large for a slow peer must not close its link"
     );
     for endpoint in &owner.endpoints {
         assert_eq!(
