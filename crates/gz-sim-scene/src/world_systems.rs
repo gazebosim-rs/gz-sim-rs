@@ -157,6 +157,55 @@ fn camera_targets(models: &[sdformat::Model], targets: &mut Vec<[u32; 2]>) {
     }
 }
 
+/// Move the `Sensors` systems of models to the world, which they serve wherever they
+/// are declared; robots described in URDF cannot declare them there. All
+/// configurations admitted are the same, so one is enough. Others stay, to be refused.
+pub(super) fn lift_sensors(world: &mut sdformat::World) {
+    fn take(model: &mut sdformat::Model, lifted: &mut Vec<sdformat::Plugin>) {
+        let sensors = |p: &mut _| is_system(p, SENSORS) && is_admitted(p, SENSORS);
+        lifted.extend(model.plugins.extract_if(.., sensors));
+        for nested in &mut model.models {
+            take(nested, lifted);
+        }
+    }
+    let mut lifted = Vec::new();
+    for model in &mut world.models {
+        take(model, &mut lifted);
+    }
+    if !world.plugins.iter().any(|p| is_system(p, SENSORS)) {
+        world.plugins.extend(lifted.pop());
+    }
+}
+
+fn is_system(plugin: &sdformat::Plugin, system: usize) -> bool {
+    let (name, filename, ..) = WORLD_SYSTEMS[system];
+    plugin.name == name && plugin.filename == filename
+}
+
+/// Whether the plugin, which is this system, has a configuration that is supported.
+fn is_admitted(plugin: &sdformat::Plugin, system: usize) -> bool {
+    let Ok(document) = roxmltree::Document::parse(&plugin.xml) else {
+        return false;
+    };
+    let root = document.root_element();
+    let attribute = |name| {
+        root.attribute(name)
+            .map(|s| s.trim_matches([' ', '\t', '\r', '\n']))
+    };
+    root.tag_name().name() == "plugin"
+        && root.namespaces().next().is_none()
+        && root
+            .attributes()
+            .all(|a| a.namespace().is_none() && matches!(a.name(), "name" | "filename"))
+        && attribute("name") == Some(plugin.name.as_str())
+        && attribute("filename") == Some(plugin.filename.as_str())
+        && match system {
+            PHYSICS => engine_metadata(&plugin.xml, root),
+            SENSORS => render_engine_metadata(&plugin.xml, root),
+            _ => content(root).next().is_none(),
+        }
+}
+
 pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
     let mut targets = Vec::new();
     camera_targets(&world.models, &mut targets);
@@ -190,9 +239,7 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
         {
             continue;
         }
-        let Some(system) = WORLD_SYSTEMS
-            .iter()
-            .position(|(name, filename, ..)| plugin.name == *name && plugin.filename == *filename)
+        let Some(system) = (0..WORLD_SYSTEMS.len()).find(|system| is_system(plugin, *system))
         else {
             return Err(LoadError::Unsupported {
                 entity: world.name.clone(),
@@ -202,33 +249,7 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
         let (_, _, duplicate, configuration) = WORLD_SYSTEMS[system];
         require(!seen[system], &world.name, duplicate)?;
         seen[system] = true;
-        let invalid = || LoadError::Unsupported {
-            entity: world.name.clone(),
-            feature: configuration,
-        };
-        let document = roxmltree::Document::parse(&plugin.xml).map_err(|_| invalid())?;
-        let root = document.root_element();
-        if root.tag_name().name() != "plugin"
-            || root.namespaces().next().is_some()
-            || root
-                .attributes()
-                .any(|a| a.namespace().is_some() || !matches!(a.name(), "name" | "filename"))
-            || root
-                .attribute("name")
-                .map(|s| s.trim_matches([' ', '\t', '\r', '\n']))
-                != Some(plugin.name.as_str())
-            || root
-                .attribute("filename")
-                .map(|s| s.trim_matches([' ', '\t', '\r', '\n']))
-                != Some(plugin.filename.as_str())
-            || !match system {
-                PHYSICS => engine_metadata(&plugin.xml, root),
-                SENSORS => render_engine_metadata(&plugin.xml, root),
-                _ => content(root).next().is_none(),
-            }
-        {
-            return Err(invalid());
-        }
+        require(is_admitted(plugin, system), &world.name, configuration)?;
         // The selected backend is already installed once by load_world_configured.
         // Legacy metadata does not create a second system or load a library.
     }

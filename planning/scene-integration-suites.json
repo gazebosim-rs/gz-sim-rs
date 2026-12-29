@@ -17,6 +17,7 @@
       "crates/gz-sim-scene/tests/local_free_offset.rs",
       "crates/gz-sim-scene/tests/local_robot_joints.rs",
       "crates/gz-sim-scene/tests/local_weld.rs",
+      "crates/gz-sim-scene/tests/mobile_base.rs",
       "crates/gz-sim-scene/tests/obj_collisions.rs",
       "crates/gz-sim-scene/tests/odometry_3d.rs",
       "crates/gz-sim-scene/tests/payload_carry.rs",
