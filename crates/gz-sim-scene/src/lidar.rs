@@ -146,7 +146,7 @@ pub struct LidarPublication {
 #[derive(Resource)]
 pub(super) struct Installed;
 #[derive(Resource, Default)]
-struct Interest(Vec<u64>);
+pub(super) struct Interest(Vec<u64>);
 
 /// Select connected consumers. No selection resource means local/manual acquisition;
 /// an explicitly empty selection performs no ray queries and owns no stale scan.
@@ -426,7 +426,7 @@ impl Due<'_> {
     }
 }
 
-fn sample(
+pub(super) fn sample(
     (time, interest): (Res<UpdateInfo>, Option<Res<Interest>>),
     backend: Res<PhysicsBackend>,
     fault: Res<StepFault>,

@@ -1325,12 +1325,11 @@ fn rgbd_peer(request: Request) -> (Client, Stamp) {
 }
 
 #[test]
-fn paired_submission_owns_a_distinct_mode_and_refuses_invalid_size_before_enqueue() {
+fn paired_submission_owns_a_distinct_mode_and_refuses_an_invalid_camera_before_enqueue() {
     let (client, rx) = client();
     let mut invalid = rgbd_snapshot(0);
     if let Request::CalibratedRgbdShapeSnapshot { camera, .. } = &mut invalid {
-        camera.width = 320;
-        camera.height = 240;
+        camera.skew = 0.5;
     }
     assert!(matches!(
         client.try_send(invalid),
@@ -1370,6 +1369,19 @@ fn former_version_eight_worker_is_refused_without_rgbd_fallback() {
 
 #[cfg(unix)]
 #[test]
+fn former_version_nine_worker_is_refused_before_its_json_pixels() {
+    let mut client = Client::start(
+        TrustedWorker::from_operator_config(fixture_peer("version-nine-peer.sh")).unwrap(),
+    )
+    .unwrap();
+    wait_error(&client, |error| {
+        matches!(error, ClientError::ProtocolVersion)
+    });
+    client.shutdown(Duration::from_secs(5)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn live_pair_reply_preserves_both_planes_and_releases_only_the_capture_slot() {
     let (mut client, stamp) = rgbd_peer(rgbd_snapshot(0));
     for id in [2, 3] {
@@ -1385,6 +1397,8 @@ fn live_pair_reply_preserves_both_planes_and_releases_only_the_capture_slot() {
             Reply::RgbdFrame {
                 request_id: id,
                 stamp,
+                width: 64,
+                height: 64,
                 rgba: [17, 34, 51, 255].repeat(4096),
                 metres_le: 1.25_f32.to_le_bytes().repeat(4096),
             }

@@ -712,6 +712,7 @@ fn paired_capture_holds_one_slot_through_pending_cancel_and_error_without_lone_f
         stamp,
         rgba,
         metres_le,
+        ..
     } = &reply
     else {
         panic!("paired capture returned a scalar frame")
@@ -798,6 +799,7 @@ fn cancelled_or_replaced_cohort_suppresses_a_completed_pair_then_accepts_a_fresh
             stamp,
             rgba,
             metres_le,
+            ..
         }) = slot.readback_rgbd(Ok(Some(fresh)), false)
         else {
             panic!("fresh generation did not return both owned planes")

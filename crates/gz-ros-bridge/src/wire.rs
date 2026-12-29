@@ -61,6 +61,26 @@ pub(crate) const TWIST_STAMPED: Type = message(
     "TwistStamped",
     "RIHS01_5f0fcd4f81d5d06ad9b4c4c63e3ea51b82d6ae4d0558f1d475229b1121db6f64",
 );
+pub(crate) const JOINT_STATE: Type = message(
+    "sensor_msgs",
+    "JointState",
+    "RIHS01_a13ee3a330e346c9d87b5aa18d24e11690752bd33a0350f11c5882bc9179260e",
+);
+pub(crate) const BOOL: Type = message(
+    "std_msgs",
+    "Bool",
+    "RIHS01_feb91e995ff9ebd09c0cb3d2aed18b11077585839fb5db80193b62d74528f6c9",
+);
+pub(crate) const FLOAT64: Type = message(
+    "std_msgs",
+    "Float64",
+    "RIHS01_705ba9c3d1a09df43737eb67095534de36fd426c0587779bda2bc51fe790182a",
+);
+pub(crate) const STRING: Type = message(
+    "std_msgs",
+    "String",
+    "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18",
+);
 
 impl Type {
     fn path(&self) -> String {

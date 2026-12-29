@@ -2678,7 +2678,7 @@ mod skew;
 mod visibility;
 
 #[test]
-fn larger_pair_metadata_is_refused_before_session_or_worker_setup() {
+fn a_pair_with_an_unsupported_image_is_refused_before_worker_setup() {
     let source = pair_xml();
     let second = source.find("<model name=\"robot_b\"").unwrap();
     let mixed = source[..second].to_owned()
@@ -2714,8 +2714,7 @@ fn larger_pair_metadata_is_refused_before_session_or_worker_setup() {
                 sdformat::SensorConfig::Camera(camera) => camera,
                 other => panic!("expected camera configuration {other:?}"),
             };
-            camera.image_width = 320;
-            camera.image_height = 240;
+            camera.image_width = 4097;
             sim.world_mut().get_mut::<CameraSensor>(entity).unwrap().0 =
                 std::sync::Arc::new(sensor);
             // A relative path would fail TrustedWorker admission on the first
