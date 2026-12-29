@@ -20,6 +20,11 @@ independent Rust message and transport libraries. It owns these endpoints:
 | `/pose/info` | gz.msgs.Pose_V with stable IDs and parent-relative poses |
 | `/remove` | gz.msgs.Entity to gz.msgs.Boolean; deferred command acceptance |
 | `/remove/blocking` | Same request; reply reports execution result |
+| `/set_pose` | gz.msgs.Pose to gz.msgs.Boolean; reply reports whether the model was put there |
+| `/set_pose_vector` | gz.msgs.Pose_V, set in order up to the first that cannot be |
+
+The pose services put a model anywhere that `set_model_state` can: a model of one
+link without joints or sensors, that nothing carries, in a world without cameras.
 
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source
@@ -161,8 +166,8 @@ The body lookup is consequently an internal construction invariant. No parallel
 canonical-selection implementation remains in this workspace.
 
 SDF also retains contact/friction metadata and uses its audited Linux GNU scalar
-conversion boundary. The scene rejects every explicit surface, including an empty
-one, until backend parameter mapping exists. It never silently accepts ignored
+conversion boundary. The scene rejects a surface whose parameters the engine does
+not honour, including an empty one. It never silently accepts ignored
 friction or collision filters. Parser conversion and resolver IO happen during
 loading, outside stepping; Linux GNU qualification remains explicit. The reviewed
 1.5 subset now passes the unchanged legacy-world physics/IMU assertions alongside

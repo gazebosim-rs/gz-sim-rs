@@ -260,6 +260,7 @@ fn actual_native_pose_multiplicity_preserves_all_65_vectors_and_95_keyed_pose_he
                     })
                     .collect();
                 let metadata = PosePublication {
+                    vector: true,
                     model_name: config.name.into(),
                     topic: if fixed {
                         config.static_topic
