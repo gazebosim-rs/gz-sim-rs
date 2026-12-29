@@ -76,8 +76,8 @@ and `base_link` IDs, and allows 0.5 simulation seconds to settle. It then runs:
    fresh paired Clock/Pose end cut after the entire window; disconnection and
    an unchanged cache cannot satisfy it. Both endpoint events and their actual
    arrival interval are retained. Unsupported
-   nonzero seed, run-to-time and malformed WorldControl must each return an
-   actual false Boolean. Empty reply bytes are a valid false Boolean.
+   nonzero seed, a negative run-to-time and malformed WorldControl must each
+   return an actual false Boolean. Empty reply bytes are a valid false Boolean.
 5. Three sequential `pause=true, multi_step=1` queries. Each true admission
    must be followed by the independently observed exact next +1 ms root/world
    Clock cut before the next query. A short post-cut observation rejects an

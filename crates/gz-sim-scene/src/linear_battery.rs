@@ -14,6 +14,8 @@ pub enum BatteryError {
     RechargeDisabled,
     #[error("power load must be finite and not negative")]
     InvalidLoad,
+    #[error("charge must be from zero to the battery's capacity")]
+    InvalidCharge,
 }
 
 /// Whether a battery charges, discharges or rests, as `gz.msgs.BatteryState`
@@ -277,7 +279,12 @@ impl Battery {
         } else {
             0.0
         };
-        let mut iraw = power / self.voltage;
+        // Without a voltage it powers nothing, though it may charge.
+        let mut iraw = if self.voltage.abs() < 1e-3 {
+            0.0
+        } else {
+            power / self.voltage
+        };
         if let Some(hours) = self.plan.charging_time
             && self.charging
             && self.soc < 0.9
@@ -285,9 +292,8 @@ impl Battery {
             iraw -= self.plan.capacity / hours;
         }
         self.ismooth += dt / self.tau * (iraw - self.ismooth);
-        self.q -= dt * self.ismooth / 3600.0;
-        self.voltage = self.plan.e0 + self.plan.e1 * (1.0 - self.q / self.plan.capacity)
-            - self.plan.resistance * self.ismooth;
+        self.q = (self.q - dt * self.ismooth / 3600.0).min(self.plan.capacity);
+        self.voltage = self.loaded_voltage();
         if self.plan.fix_issue_225 {
             self.soc = self.q / self.plan.capacity;
         } else {
@@ -299,6 +305,12 @@ impl Battery {
             let drawn: f64 = self.window.iter().map(|(i, dt)| i * dt / 3600.0).sum();
             self.soc -= drawn / self.plan.capacity;
         }
+    }
+
+    /// The voltage at the present charge and smoothed current.
+    fn loaded_voltage(&self) -> f64 {
+        self.plan.e0 + self.plan.e1 * (1.0 - self.q / self.plan.capacity)
+            - self.plan.resistance * self.ismooth
     }
 
     fn reading(&self) -> BatteryReading {
@@ -384,6 +396,26 @@ pub fn set_battery_draining(
     draining: bool,
 ) -> Result<(), BatteryError> {
     battery_mut(sim, model)?.draining = draining;
+    Ok(())
+}
+
+/// Set the charge `model`'s battery holds, in ampere-hours, from empty to its
+/// capacity. Its voltage and state of charge follow; its smoothed current does
+/// not change. Reset restores the initial charge.
+pub fn set_battery_charge(
+    sim: &mut Simulation,
+    model: u64,
+    charge: f64,
+) -> Result<(), BatteryError> {
+    let mut battery = battery_mut(sim, model)?;
+    if !(0.0..=battery.plan.capacity).contains(&charge) {
+        return Err(BatteryError::InvalidCharge);
+    }
+    battery.q = charge;
+    battery.soc = charge / battery.plan.capacity;
+    // The window holds what was drawn before.
+    battery.window.clear();
+    battery.voltage = battery.loaded_voltage();
     Ok(())
 }
 

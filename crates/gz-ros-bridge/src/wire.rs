@@ -3,6 +3,7 @@
 //! How `rmw_zenoh` names topics, announces nodes and labels messages. See
 //! docs/design.md in <https://github.com/ros2/rmw_zenoh>.
 use std::{
+    num::NonZeroUsize,
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -50,6 +51,16 @@ pub(crate) const IMU: Type = message(
     "Imu",
     "RIHS01_7d9a00ff131080897a5ec7e26e315954b8eae3353c3f995c55faf71574000b5b",
 );
+pub(crate) const IMAGE: Type = message(
+    "sensor_msgs",
+    "Image",
+    "RIHS01_d31d41a9a4c4bc8eae9be757b0beed306564f7526c88ea6a4588fb9582527d47",
+);
+pub(crate) const CAMERA_INFO: Type = message(
+    "sensor_msgs",
+    "CameraInfo",
+    "RIHS01_b3dfd68ff46c9d56c80fd3bd4ed22c7a4ddce8c8348f2f59c299e73118e7e275",
+);
 pub(crate) const TWIST: Type = message(
     "geometry_msgs",
     "Twist",
@@ -59,6 +70,26 @@ pub(crate) const TWIST_STAMPED: Type = message(
     "geometry_msgs",
     "TwistStamped",
     "RIHS01_5f0fcd4f81d5d06ad9b4c4c63e3ea51b82d6ae4d0558f1d475229b1121db6f64",
+);
+pub(crate) const JOINT_STATE: Type = message(
+    "sensor_msgs",
+    "JointState",
+    "RIHS01_a13ee3a330e346c9d87b5aa18d24e11690752bd33a0350f11c5882bc9179260e",
+);
+pub(crate) const BOOL: Type = message(
+    "std_msgs",
+    "Bool",
+    "RIHS01_feb91e995ff9ebd09c0cb3d2aed18b11077585839fb5db80193b62d74528f6c9",
+);
+pub(crate) const FLOAT64: Type = message(
+    "std_msgs",
+    "Float64",
+    "RIHS01_705ba9c3d1a09df43737eb67095534de36fd426c0587779bda2bc51fe790182a",
+);
+pub(crate) const STRING: Type = message(
+    "std_msgs",
+    "String",
+    "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18",
 );
 
 impl Type {
@@ -71,9 +102,6 @@ impl Type {
         format!("{package}::msg::dds_::{name}_/{hash}")
     }
 }
-
-/// Reliable and volatile, keeping the last ten: every other field is default.
-const QOS: &str = "::,10:,:,:,,";
 
 /// This process as one node of a ROS domain.
 pub(crate) struct Node {
@@ -136,7 +164,7 @@ pub(crate) struct Endpoint<'a> {
 }
 
 impl Endpoint<'_> {
-    pub fn token(&self, publishes: bool) -> String {
+    pub fn token(&self, publishes: bool, depth: NonZeroUsize) -> String {
         let Self {
             node,
             id,
@@ -146,7 +174,8 @@ impl Endpoint<'_> {
         } = self;
         let kind = if publishes { "MP" } else { "MS" };
         let (prefix, name) = (&node.prefix, &node.name);
-        format!("{prefix}/{id}/{kind}/%/%/{name}/{topic}/{path}/{QOS}")
+        // Reliable and volatile, keeping the last `depth`: the rest is default.
+        format!("{prefix}/{id}/{kind}/%/%/{name}/{topic}/{path}/::,{depth}:,:,:,,")
     }
 }
 
