@@ -144,7 +144,7 @@ fn mixed_pair_preflights_complete_kinds_bindings_rates_and_four_keys() {
                 else {
                     unreachable!("loaded camera metadata");
                 };
-                camera.image_width = 32;
+                camera.image_width = 4097;
             }
             _ => unreachable!(),
         }

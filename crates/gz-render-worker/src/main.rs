@@ -303,6 +303,8 @@ impl CaptureSlot {
                             seconds: frame.time.as_secs(),
                             nanoseconds: frame.time.subsec_nanos(),
                         },
+                        width: self.2[0],
+                        height: self.2[1],
                         rgba: frame.rgba,
                         metres_le: frame
                             .metres

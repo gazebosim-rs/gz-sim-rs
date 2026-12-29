@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+gz-sensors = { path = "../gz-sensors" }
 glam.workspace = true
 thiserror.workspace = true
 

@@ -6,7 +6,7 @@ M55 is under development. The scoped native reference and independent data audit
 integrated Rust verification and release acceptance remain pending. M1–M42 remain accepted and M40 is
 the installed preview. See [the delivery contract](M55_DELIVERY.md) for gates.
 
-Up to eight top-level flat Rapier models may each configure the existing
+Up to eight top-level flat models may each configure the existing
 PosePublisher built-in. Each owner selects at most 128 model/link frames,
 for at most 1,024 records across all owners and sixteen dynamic/static channels.
 These are resource bounds. Existing frame selection, local transforms, frame

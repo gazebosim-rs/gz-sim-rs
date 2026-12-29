@@ -42,22 +42,20 @@ pub(super) fn validate_for_engine(
         name,
         "world magnetic field",
     )?;
-    let atmosphere = &world.atmosphere;
-    let default_atmosphere = sdformat::Atmosphere::default();
-    require(
-        atmosphere.atmosphere_type == default_atmosphere.atmosphere_type
-            && atmosphere.temperature_kelvin == default_atmosphere.temperature_kelvin
-            && atmosphere.temperature_gradient == default_atmosphere.temperature_gradient
-            && atmosphere.pressure == default_atmosphere.pressure
-            && atmosphere.source.is_none()
-            && atmosphere.xml.is_none(),
-        name,
-        "world atmosphere",
-    )?;
+    require(default_atmosphere(world), name, "world atmosphere")?;
     for model in &world.models {
         validate_model(model, allow_local_robot, force_torque_consumer)?;
     }
     Ok(())
+}
+
+/// Whether a world has the values of an omitted `<atmosphere>`.
+pub(super) fn default_atmosphere(world: &sdformat::World) -> bool {
+    let (stated, default) = (&world.atmosphere, sdformat::Atmosphere::default());
+    stated.atmosphere_type == default.atmosphere_type
+        && stated.temperature_kelvin == default.temperature_kelvin
+        && stated.temperature_gradient == default.temperature_gradient
+        && stated.pressure == default.pressure
 }
 
 fn validate_model(
@@ -76,7 +74,7 @@ fn validate_model(
         require(link.projectors.is_empty(), name, "projectors")?;
         for collision in &link.collisions {
             require(
-                collision.surface.bounce.is_none(),
+                crate::bounceless(&collision.surface),
                 name,
                 "collision bounce metadata",
             )?;

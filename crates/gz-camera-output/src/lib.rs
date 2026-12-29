@@ -451,10 +451,12 @@ impl CameraOutput {
         let image = session
             .declare_publisher(image_key)
             .congestion_control(zenoh::qos::CongestionControl::Drop)
+            .priority(zenoh::qos::Priority::DataLow)
             .wait()?;
         let info = session
             .declare_publisher(info_key)
             .congestion_control(zenoh::qos::CongestionControl::Drop)
+            .priority(zenoh::qos::Priority::DataLow)
             .wait()?;
         let image_token = session.liveliness().declare_token(image_token).wait()?;
         let info_token = session.liveliness().declare_token(info_token).wait()?;
