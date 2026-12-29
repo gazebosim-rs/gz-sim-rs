@@ -493,7 +493,10 @@ fn omitted_config_explicit_zero_reference_and_continuous_rate_are_admitted_but_a
             Duration::from_millis(2)
         );
     }
-    let explicit_atmosphere = XML.replace("<gravity>", "<atmosphere type='adiabatic'/><gravity>");
+    let explicit_atmosphere = XML.replace(
+        "<gravity>",
+        "<atmosphere type='adiabatic'><pressure>100000</pressure></atmosphere><gravity>",
+    );
     assert!(matches!(
         load_world_with_sdf_step(
             &explicit_atmosphere,

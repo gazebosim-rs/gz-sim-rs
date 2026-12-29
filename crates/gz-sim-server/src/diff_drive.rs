@@ -265,7 +265,8 @@ impl Stream {
                 .entity(self.entity)
                 .contains::<PendingResetRemoval>()
     }
-    fn live(&self, sim: &Simulation) -> bool {
+    /// Whether the model is still this stream's, short of its wheel binding.
+    fn attached(&self, sim: &Simulation) -> bool {
         let world = sim.world();
         world.get::<EntityKind>(self.entity) == Some(&EntityKind::Model)
             && world.get::<DiffDriveConfiguration>(self.entity) == Some(&self.metadata)
@@ -277,8 +278,11 @@ impl Stream {
                     && world.get::<ChildOf>(self.entity).and_then(|parent| {
                         world.get::<EntityId>(parent.parent()).map(EntityId::get)
                     }) == self.parent
-                    && gz_sim_scene::diff_drive_binding_matches(sim, self.identity)
             })
+    }
+    fn live(&self, sim: &Simulation) -> bool {
+        self.attached(sim)
+            && (self.name.is_none() || gz_sim_scene::diff_drive_binding_matches(sim, self.identity))
     }
 }
 
@@ -287,26 +291,25 @@ pub(super) struct Drives {
     next_poll: usize,
 }
 
+/// The live owners, once the streams are checked against them.
 fn retained(
     sim: &Simulation,
     drives: &Drives,
     saved: &Option<BTreeMap<u64, Original>>,
     active: bool,
-) -> Result<(), Error> {
+) -> Result<BTreeMap<u64, Candidate>, Error> {
     if drives.streams.len() > if saved.is_some() { MAX_OWNERS } else { 1 } {
         return Err(Error::DiffDriveIdentity);
     }
     let mut keys = BTreeSet::new();
     let mut leases = BTreeSet::new();
+    let mut outputs = BTreeSet::new();
     for (id, stream) in &drives.streams {
         if *id != stream.identity
             || !leases.insert(stream.lease_id)
+            || !outputs.insert(Arc::as_ptr(&stream.output))
             || !keys.insert(stream.command_key.as_str())
             || !keys.insert(stream.odometry_key.as_str())
-            || drives
-                .streams
-                .range(..*id)
-                .any(|(_, earlier)| Arc::ptr_eq(&earlier.output, &stream.output))
             || if active {
                 !stream.output.matches_lease(
                     stream.lease_id,
@@ -331,12 +334,15 @@ fn retained(
             {
                 return Err(Error::DiffDriveIdentity);
             }
+        } else if stream.name.is_some() {
+            return Err(Error::DiffDriveIdentity);
         }
-        if !stream.removed(sim) && !stream.live(sim) {
+        if !stream.removed(sim) && !stream.attached(sim) {
             return Err(Error::DiffDriveIdentity);
         }
     }
-    Ok(())
+    // With a saved scene, this checks every wheel binding.
+    live_owners(sim, saved, false)
 }
 
 fn own_keys(metadata: &Metadata, config: &ServerOptions) -> Result<BTreeSet<String>, Error> {
@@ -411,12 +417,10 @@ fn own_set(
 ) -> Result<Admission, Error> {
     let saved = originals(sim)?;
     // The retained OLD declaration witness is checked before any NEW remap plan.
-    if let Some(server) = reset
-        && let Some(drives) = &server.diff_drive
-    {
-        retained(sim, drives, &saved, true)?;
-    }
-    let owners = live_owners(sim, &saved, false)?;
+    let owners = match reset.and_then(|server| server.diff_drive.as_ref()) {
+        Some(drives) => retained(sim, drives, &saved, true)?,
+        None => live_owners(sim, &saved, false)?,
+    };
     original_claims(&owners, &original_keys(&saved, config)?, config)?;
     let metadata: Metadata = if reset.is_some() {
         saved
@@ -618,17 +622,22 @@ fn live_owners(
     restoring: bool,
 ) -> Result<BTreeMap<u64, Candidate>, Error> {
     let owners = candidates(sim, saved, restoring)?;
-    if let Some(saved) = saved {
-        for (id, row) in saved {
-            let present = sim.world().iter_entities().any(|node| {
-                !node.contains::<PendingResetRemoval>()
-                    && (node.get::<EntityId>().map(EntityId::get) == Some(*id)
-                        || node.get::<Name>().map(|name| &name.0) == Some(&row.name))
-            });
-            if present && !owners.contains_key(id) {
-                return Err(Error::DiffDriveIdentity);
-            }
-        }
+    // Search the world only for owners without a live drive, and once for all.
+    let missing: Vec<_> = saved
+        .iter()
+        .flatten()
+        .filter(|(id, _)| !owners.contains_key(id))
+        .collect();
+    if !missing.is_empty()
+        && sim.world().iter_entities().any(|node| {
+            !node.contains::<PendingResetRemoval>()
+                && missing.iter().any(|(id, row)| {
+                    node.get::<EntityId>().map(EntityId::get) == Some(**id)
+                        || node.get::<Name>().map(|name| &name.0) == Some(&row.name)
+                })
+        })
+    {
+        return Err(Error::DiffDriveIdentity);
     }
     Ok(owners)
 }
@@ -636,8 +645,7 @@ fn live_owners(
 impl Drives {
     fn validate_live(&self, sim: &Simulation, active: bool) -> Result<(), Error> {
         let saved = originals(sim)?;
-        retained(sim, self, &saved, active)?;
-        let owners = live_owners(sim, &saved, false)?;
+        let owners = retained(sim, self, &saved, active)?;
         for (id, owner) in &owners {
             let stream = self.streams.get(id).ok_or(Error::DiffDriveIdentity)?;
             if stream.entity != owner.entity || stream.metadata != owner.metadata {
@@ -649,16 +657,19 @@ impl Drives {
 }
 
 impl Server {
-    pub(super) fn retire_diff_drive(&mut self) {
+    fn keep_drives(&mut self, keep: impl Fn(&Stream, &Simulation) -> bool) {
         if let Some(drives) = &mut self.diff_drive {
-            // This direct retirement operation preserves its old no-output contract.
             drives
                 .streams
-                .retain(|_, stream| stream.live(&self.simulation));
+                .retain(|_, stream| keep(stream, &self.simulation));
             if drives.streams.is_empty() {
                 self.diff_drive = None;
             }
         }
+    }
+    pub(super) fn retire_diff_drive(&mut self) {
+        // This direct retirement operation preserves its old no-output contract.
+        self.keep_drives(Stream::live);
     }
     pub(super) fn reconcile_diff_drive(&mut self) -> Result<(), Error> {
         let valid = if let Some(drives) = &self.diff_drive {
@@ -677,7 +688,8 @@ impl Server {
             self.reset_failed = true;
             return Err(error);
         }
-        self.retire_diff_drive();
+        // Validated above: what was not removed is live.
+        self.keep_drives(|stream, sim| !stream.removed(sim));
         Ok(())
     }
     pub(super) fn poll_diff_drive(&mut self) -> Result<(), Error> {

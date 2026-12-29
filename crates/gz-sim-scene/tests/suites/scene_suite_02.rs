@@ -11,6 +11,8 @@ mod capsule_cable_guide;
 mod compliant_weld;
 #[path = "../contact_promotion.rs"]
 mod contact_promotion;
+#[path = "../faults.rs"]
+mod faults;
 #[path = "../local_plane_readout.rs"]
 mod local_plane_readout;
 #[path = "../local_robot_contact_peers.rs"]
@@ -39,9 +41,13 @@ mod scheduled_link_force;
 mod sensor_schedule;
 #[path = "../sliding_vertex.rs"]
 mod sliding_vertex;
+#[path = "../state_log.rs"]
+mod state_log;
 #[path = "../tpe.rs"]
 mod tpe;
 #[path = "../upstream_double_pendulum.rs"]
 mod upstream_double_pendulum;
 #[path = "../urdf_loading.rs"]
 mod urdf_loading;
+#[path = "../visual_links.rs"]
+mod visual_links;

@@ -265,7 +265,7 @@ fn camera_worker_and_calibration_errors_fail_before_a_successful_run() {
     let directory = tempfile::tempdir().unwrap();
     let worker = directory.path().join("absent-worker");
     assert!(CAMERA.contains("<width>64</width>"));
-    let invalid = CAMERA.replacen("<width>64</width>", "<width>32</width>", 1);
+    let invalid = CAMERA.replacen("<width>64</width>", "<width>4097</width>", 1);
     let rejected = command(
         &invalid,
         Some(&worker),
@@ -284,7 +284,7 @@ fn camera_worker_and_calibration_errors_fail_before_a_successful_run() {
         rejected.stderr,
         b"default::rig::body::camera: unsupported non-IMU sensors\n"
     );
-    // Dimensions are checked by Scene admission. Keep the same admitted 64x64
+    // Dimensions are checked by Scene admission. Keep the same admitted
     // metadata for a separate render-calibration refusal: this near clip is
     // finite, normal and positive in f64, but narrows to zero in f32.
     assert!(CAMERA.contains("<near>0.1</near>"));
@@ -1948,9 +1948,10 @@ fn synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_bef
         "<horizontal_fov>1.2</horizontal_fov>",
         1,
     );
-    let dimensions = source.replace(
+    let dimensions = source.replacen(
         "<width>64</width><height>64</height>",
         "<width>320</width><height>240</height>",
+        1,
     );
     let no_intent = source.replace(SENSORS, "");
     for bad in [

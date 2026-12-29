@@ -164,7 +164,13 @@ pub enum Error {
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
+    Weld(#[from] gz_sim_scene::WeldError),
+    #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
+    #[error(transparent)]
+    Base(#[from] gz_sim_scene::BaseError),
+    #[error(transparent)]
+    Fault(#[from] gz_sim_scene::FaultError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -1610,6 +1616,7 @@ impl Server {
             .world()
             .iter_entities()
             .filter(|entity| entity.contains::<gz_sim_scene::CameraSensor>());
+        let has_cameras = external_camera.is_some();
         match (configured, cameras.next(), external_camera) {
             (true, Some(_), None) => return Err(Error::CameraOutputRequired),
             (true, Some(camera), Some(ExternalCamera::Single(id)))
@@ -1734,13 +1741,12 @@ impl Server {
         let control_key = world_key(&format!("/world/{world_name}/control"))?;
         let poses_key = world_key(&format!("/world/{world_name}/pose/info"))?;
         let world_io = match zenoh_config {
-            Some(zenoh_config) => world_io::WorldIo::new_with_config(
-                clock_key,
-                control_key,
-                poses_key,
+            Some(zenoh_config) => world_io::WorldIo::open(
+                [clock_key, control_key, poses_key],
                 config.capacity,
                 config.max_message_bytes,
                 zenoh_config,
+                has_cameras,
             ),
             None => world_io::WorldIo::new(
                 clock_key,
@@ -2095,7 +2101,8 @@ impl Server {
         &self.simulation
     }
 
-    fn admit_world_edit(&self) -> Result<(), Error> {
+    /// Refuse a command that a closed world, or a reset to come, would lose.
+    fn admit_command(&self) -> Result<(), Error> {
         if self.is_shutdown {
             return Err(Error::WorldClosed);
         }
@@ -2105,6 +2112,11 @@ impl Server {
         if self.pending_reset || self.prepared_reset.is_some() {
             return Err(Error::IoPreparationRequired);
         }
+        Ok(())
+    }
+
+    fn admit_world_edit(&self) -> Result<(), Error> {
+        self.admit_command()?;
         self.simulation.validate_steps(0)?;
         if self
             .simulation
@@ -2180,6 +2192,22 @@ impl Server {
         )?)
     }
 
+    /// Weld two links where they are, as [`gz_sim_scene::weld_links`].
+    pub fn weld_links(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::weld_links(
+            &mut self.simulation,
+            parent_link,
+            child_link,
+        )?)
+    }
+
+    /// Release two welded links, as [`gz_sim_scene::release_weld`].
+    pub fn release_weld(&mut self, a: u64, b: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::release_weld(&mut self.simulation, a, b)?)
+    }
+
     /// Remove only a model in the bounded world-edit domain: no registered
     /// sensor/controller endpoints can be introduced or retired through this API.
     pub fn remove_editable_model(&mut self, id: u64) -> Result<Vec<u64>, Error> {
@@ -2233,6 +2261,26 @@ impl Server {
         gz_sim_scene::set_imu_active(&mut self.simulation, id, active)?;
         Ok(())
     }
+    /// Move a base without wheels, as [`gz_sim_scene::command_base`].
+    pub fn command_base(
+        &mut self,
+        model: u64,
+        command: gz_sim_scene::BaseCommand,
+    ) -> Result<(), Error> {
+        self.admit_command()?;
+        Ok(gz_sim_scene::command_base(
+            &mut self.simulation,
+            model,
+            command,
+        )?)
+    }
+
+    /// Leave a base to physics, as [`gz_sim_scene::release_base`].
+    pub fn release_base(&mut self, model: u64) -> Result<(), Error> {
+        self.admit_command()?;
+        Ok(gz_sim_scene::release_base(&mut self.simulation, model)?)
+    }
+
     /// Start or stop recharging a model's battery, as
     /// [`gz_sim_scene::set_battery_recharging`].
     pub fn set_battery_recharging(&mut self, model: u64, recharging: bool) -> Result<(), Error> {
@@ -2246,6 +2294,34 @@ impl Server {
         )?)
     }
 
+    /// Give a lidar or an IMU a fault, as [`gz_sim_scene::set_sensor_fault`].
+    pub fn set_sensor_fault(
+        &mut self,
+        sensor: u64,
+        fault: Option<gz_sim_scene::SensorFault>,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_sensor_fault(
+            &mut self.simulation,
+            sensor,
+            fault,
+        )?)
+    }
+
+    /// Hold a drive's wheels still, as [`gz_sim_scene::set_drive_stalled`].
+    pub fn set_drive_stalled(&mut self, model: u64, stalled: bool) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_drive_stalled(
+            &mut self.simulation,
+            model,
+            stalled,
+        )?)
+    }
+
     /// Start or stop draining a model's battery, as
     /// [`gz_sim_scene::set_battery_draining`].
     pub fn set_battery_draining(&mut self, model: u64, draining: bool) -> Result<(), Error> {
@@ -2256,6 +2332,19 @@ impl Server {
             &mut self.simulation,
             model,
             draining,
+        )?)
+    }
+
+    /// Set the charge a model's battery holds, as
+    /// [`gz_sim_scene::set_battery_charge`].
+    pub fn set_battery_charge(&mut self, model: u64, charge: f64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_battery_charge(
+            &mut self.simulation,
+            model,
+            charge,
         )?)
     }
 
