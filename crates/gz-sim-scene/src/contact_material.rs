@@ -55,14 +55,10 @@ pub(super) fn parse(
             return Err(invalid());
         }
         let link = node.attribute("link").ok_or_else(invalid)?;
-        if !model.links.iter().any(|l| {
-            l.name == link
-                && l.collisions
-                    .iter()
-                    .any(|c| !crate::touches_nothing(&c.surface))
-        }) {
-            return Err(invalid());
-        }
+        let touches = |c: &sdformat::Collision| !crate::touches_nothing(&c.surface);
+        let mut links = model.links.iter();
+        let link_model = links.find(|l| l.name == link && l.collisions.iter().any(touches));
+        let collisions = &link_model.ok_or_else(invalid)?.collisions;
         let value = node
             .text()
             .unwrap_or("")
@@ -72,6 +68,12 @@ pub(super) fn parse(
         let material = values.entry(link.to_owned()).or_default();
         match node.tag_name().name() {
             "restitution" if material.restitution.is_none() => {
+                if value != 0. && collisions.iter().any(|c| c.surface.bounce.is_some()) {
+                    return Err(LoadError::Unsupported {
+                        entity: model.scoped_name.clone(),
+                        feature: "ContactMaterial restitution on a collision whose <bounce> states none",
+                    });
+                }
                 material.restitution = Some(Restitution::new(value).map_err(|_| invalid())?);
             }
             "normal_stiffness"

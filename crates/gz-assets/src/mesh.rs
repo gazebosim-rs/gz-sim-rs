@@ -72,12 +72,6 @@ fn relative(value: &str) -> bool {
         })
 }
 fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
-    if mesh.optimization != sdformat::MeshOptimization::None || mesh.convex_decomposition.is_some()
-    {
-        return Err(invalid(
-            "mesh collision optimization/decomposition requests are unsupported",
-        ));
-    }
     if !mesh.submesh.is_empty() || mesh.center_submesh {
         return Err(invalid(
             "mesh collision submesh selection/recentering is unsupported",
@@ -89,6 +83,9 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     let base = url::Url::parse(&mesh.source.uri).map_err(|e| invalid(e.to_string()))?;
     if base.scheme() != "file" {
         return Err(invalid("mesh collision source must be a local SDF file"));
+    }
+    if crate::is_resource(&mesh.uri) {
+        return Err(invalid(format!("no resource path has {}", mesh.uri)));
     }
     let uri = base.join(&mesh.uri).map_err(|e| invalid(e.to_string()))?;
     if uri.scheme() != "file" || uri.query().is_some() || uri.fragment().is_some() {
@@ -122,8 +119,29 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
 /// Decode a default (otherwise first) glTF scene or an admitted STL/OBJ surface.
 /// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up.
 /// All formats apply the positive finite SDF scale once before the rigid pose.
+/// Materials of an OBJ, attributes of an STL, and triangles of both that have two equal
+/// corners on an edge of another, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
+/// A mesh that asks for another surface than its own is refused.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
+    if mesh.optimization != sdformat::MeshOptimization::None || mesh.convex_decomposition.is_some()
+    {
+        return Err(invalid(
+            "mesh collision optimization/decomposition requests are unsupported",
+        ));
+    }
+    decode(mesh)
+}
+
+/// Decode the vertices of a mesh whose convex hull is the collision, as [`load`] does.
+pub fn load_hull_points(mesh: &sdformat::Mesh) -> Result<Vec<[f64; 3]>, MeshError> {
+    if mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition {
+        return Err(invalid("mesh collision decomposition is unsupported"));
+    }
+    decode(mesh).map(|mesh| mesh.vertices)
+}
+
+fn decode(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
     let path = local_path(mesh)?;
     let root = path
         .parent()

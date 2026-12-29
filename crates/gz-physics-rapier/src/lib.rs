@@ -110,6 +110,7 @@ pub use joints::{
     MAX_GROUNDED_TREE_LINKS, MAX_PAYLOAD_TREE_LINKS, MOTOR_TREE_IMAGE_LIMIT, MovingReaction,
     PAYLOAD_TREE_IMAGE_LIMIT, STOPPED_TREE_IMAGE_LIMIT, WARM_GRASP_MEMBER_IMAGE_LIMIT,
 };
+mod hull;
 mod mesh;
 #[cfg(feature = "partition-checkpoint")]
 pub use checkpoint::{
@@ -713,7 +714,7 @@ impl RapierBackend {
         inertia: Option<Inertia>,
         mode: PrimitiveMode,
         surface: PrimitiveSurface,
-        parts: &[gz_physics::CollisionSpec],
+        parts: &[gz_physics::CollisionPart],
     ) -> Result<BodyId, PhysicsError> {
         let kinematic = matches!(
             mode,
@@ -818,28 +819,14 @@ impl RapierBackend {
         }
         Ok(id)
     }
-}
 
-impl DynamicBackend for RapierBackend {
-    fn engine(&self) -> &'static str {
-        "rapier"
-    }
-
-    /// Creates one centered collider with optional explicit link inertia.
-    fn spawn_link(
-        &mut self,
-        spec: BodySpec,
-        rotational: RotationSpec,
-        inertia: Option<Inertia>,
-    ) -> Result<BodyId, PhysicsError> {
-        self.spawn_primitive(spec, rotational, inertia, PrimitiveMode::Ordinary)
-    }
-
-    fn spawn_mesh_link(
+    /// [`DynamicBackend::spawn_mesh_link`] with a friction coefficient.
+    pub fn spawn_material_mesh_link(
         &mut self,
         spec: MeshBodySpec<'_>,
         rotational: RotationSpec,
         inertia: Option<Inertia>,
+        friction: Option<IsotropicFriction>,
     ) -> Result<BodyId, PhysicsError> {
         if !finite(spec.position)
             || !finite(spec.velocity)
@@ -856,12 +843,15 @@ impl DynamicBackend for RapierBackend {
         let builder = mesh::collider(spec.vertices, spec.triangles, spec.mass.is_some())?.position(
             Pose::from_parts(Vector::from(spec.collision_position), collision_orientation),
         );
-        let shape = if let Some(mass) = spec.mass {
+        let mut shape = if let Some(mass) = spec.mass {
             builder.mass(mass)
         } else {
             builder.density(0.0)
         }
         .build();
+        if let Some(friction) = friction {
+            friction.apply(&mut shape);
+        }
         let bounds = shape.shape().compute_aabb(
             &(Pose::from_parts(Vector::from(spec.position), orientation) * *shape.position()),
         );
@@ -920,6 +910,31 @@ impl DynamicBackend for RapierBackend {
         self.add_entry(id, (handle, construction, rotational, inertia, None));
         self.next_id = next;
         Ok(id)
+    }
+}
+
+impl DynamicBackend for RapierBackend {
+    fn engine(&self) -> &'static str {
+        "rapier"
+    }
+
+    /// Creates one centered collider with optional explicit link inertia.
+    fn spawn_link(
+        &mut self,
+        spec: BodySpec,
+        rotational: RotationSpec,
+        inertia: Option<Inertia>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.spawn_primitive(spec, rotational, inertia, PrimitiveMode::Ordinary)
+    }
+
+    fn spawn_mesh_link(
+        &mut self,
+        spec: MeshBodySpec<'_>,
+        rotational: RotationSpec,
+        inertia: Option<Inertia>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.spawn_material_mesh_link(spec, rotational, inertia, None)
     }
 
     /// Whether a registered body has dynamic mass rather than a fixed solver body.

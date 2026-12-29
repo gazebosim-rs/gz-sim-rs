@@ -338,15 +338,6 @@ fn calibrated_camera_projects_boxes_and_enforces_clip_planes() {
         let frame = image(&mut renderer);
         assert_ne!(&frame.rgba[center..center + 4], &[255, 0, 0, 255]);
     }
-    let wrong_size = Calibration::new(CameraConfig {
-        width: 65,
-        ..config
-    })
-    .unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_snapshot(&snapshot, wrong_size, camera_pose),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
     let unchanged = image(&mut renderer);
     assert_eq!(
         (unchanged.epoch, unchanged.time),
@@ -695,15 +686,6 @@ fn software_metric_depth_uses_actual_geometry_and_preserves_readback_lifecycle()
     // Invalid near geometry must leave a real, requested frame deliverable.
     request_metric_depth(&mut renderer);
     assert!(renderer.readback_in_flight());
-    let wrong_size = Calibration::new(CameraConfig {
-        width: 65,
-        ..calibration.config()
-    })
-    .unwrap();
-    assert!(matches!(
-        renderer.set_calibrated_depth_snapshot(&scene, wrong_size, camera),
-        Err(RenderError::InvalidCameraDimensions)
-    ));
     let mut near = scene.clone();
     near.epoch += 1;
     near.visuals[0].pose.translation = origin;

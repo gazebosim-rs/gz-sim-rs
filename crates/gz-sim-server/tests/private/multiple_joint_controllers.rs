@@ -856,7 +856,7 @@ fn four_distinct_double_declarations_are_bounded_and_a_fifth_never_installs() {
             receivers,
         )
     };
-    let (invalid, _held) = setup(17);
+    let (invalid, _held) = setup(crate::joint_controllers::MAX_INPUTS + 1);
     assert!(server.world_io.joint_controller_inputs(invalid).is_err());
     let (valid, _held) = setup(4);
     let leases = server.world_io.joint_controller_inputs(valid).unwrap();

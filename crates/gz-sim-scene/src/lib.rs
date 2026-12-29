@@ -24,6 +24,10 @@ pub use articulation::{
     ArticulationTier, FidelityError, articulation_root_pose, begin_model_free_coast,
     model_fidelity, set_model_fidelity, validate_model_demotion,
 };
+mod faults;
+pub use faults::{
+    FaultError, SensorFault, drive_stalled, sensor_fault, set_drive_stalled, set_sensor_fault,
+};
 mod force_torque;
 pub use force_torque::{
     ForceTorquePublication, ForceTorqueSample, clear_force_torque_interest,
@@ -40,8 +44,8 @@ pub mod joint_posture;
 mod joint_state_publisher;
 mod linear_battery;
 pub use linear_battery::{
-    BatteryError, BatteryReading, BatteryStatus, battery_state, set_battery_draining,
-    set_battery_power_load, set_battery_recharging,
+    BatteryError, BatteryReading, BatteryStatus, battery_state, set_battery_charge,
+    set_battery_draining, set_battery_power_load, set_battery_recharging,
 };
 mod motion_columns;
 mod occupancy_map;
@@ -58,6 +62,7 @@ pub use apply_link_wrench::{
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,
+    MAX_CONTROLLER_INPUTS, MAX_CONTROLLER_OWNERS, MAX_MODEL_CONTROLLERS,
     held_joint_controller_target, joint_controller_binding_matches,
     joint_controller_binding_matches_configuration, set_joint_controller_command,
     set_joint_position_drives_enabled, set_joint_position_response_period,
@@ -71,7 +76,7 @@ pub use occupancy_map::{MAX_MAP_CELLS, MapSlice, OccupancyMap, OccupancyMapError
 pub use odometry_publisher::{
     GroundTruthOdometryDimensions, GroundTruthOdometryError, GroundTruthOdometryNoise,
     GroundTruthOdometryOffsets, GroundTruthOdometryPublication, GroundTruthOdometrySample,
-    GroundTruthOdometryScheduleFault,
+    GroundTruthOdometryScheduleFault, MAX_ODOMETRY_PUBLISHERS,
 };
 pub use pose_publisher::{
     PoseFramePublication, PoseFrameValue, PosePublication, PoseSample, StaticPosePublication,
@@ -125,6 +130,8 @@ pub use tpe::PhysicsEngine;
 
 mod lifecycle;
 pub use lifecycle::{RemoveError, remove_model};
+mod mobile_base;
+pub use mobile_base::{BaseCommand, BaseError, base_command, command_base, release_base};
 mod payload_carry;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
@@ -191,8 +198,8 @@ pub use initial::{
 use bevy_ecs::prelude::*;
 use glam::{DQuat, DVec3};
 use gz_physics::{
-    BodyId, BodySpec, CollisionSpec, Inertia, MeshBodySpec, PhysicsBackend, PhysicsError,
-    PhysicsReset, PlaneSpec, RotationSpec, Shape,
+    BodyId, BodySpec, CollisionPart, Inertia, MeshBodySpec, PartGeometry, PhysicsBackend,
+    PhysicsError, PhysicsReset, PlaneSpec, RotationSpec, Shape,
 };
 use gz_physics_multifidelity::{IsotropicFriction, MaterialLinkMotion, MultiFidelityBackend};
 use gz_physics_rapier::RapierBackend;
@@ -202,7 +209,11 @@ use gz_sim_core::{
     assign_id,
 };
 use sdformat::{Geometry, Model, ResourceResolver, Sdf, Transform};
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    sync::Arc,
+    time::Duration,
+};
 
 // Semantic frame composition introduces rounding even for coincident frames.
 const POSE_TOLERANCE: f64 = 1e-12;
@@ -283,7 +294,7 @@ pub struct VisualGeometry(pub Arc<Geometry>);
 #[derive(Component, Debug, Clone)]
 pub struct CameraSensor(pub Arc<sdformat::Sensor>);
 
-/// Recognized bare world Sensors intent. Metadata alone installs no callbacks,
+/// Recognized bare Sensors intent, of the world or a model. Metadata alone installs no callbacks,
 /// rendering resources or workers; an explicit camera application consumes it.
 #[derive(Component, Clone, Copy, Debug)]
 #[component(immutable)]
@@ -295,7 +306,7 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
     value == u32::MAX || value & !0x0FFF_FFFF == 0
 }
 
-/// Whether RGB/depth metadata uses the admitted 64×64 or scalar 320×240 target.
+/// Whether an RGB or depth camera can be rendered.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     let Some(camera) = sensor.camera() else {
@@ -308,10 +319,7 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
         && !sensor.enable_metrics
         && sensor.plugins.is_empty()
         && sensor.extensions.is_empty()
-        && matches!(
-            (camera.image_width, camera.image_height),
-            (64, 64) | (320, 240)
-        )
+        && gz_sensors::supports_image_size(camera.image_width, camera.image_height)
         && camera.pixel_format == sdformat::CameraPixelFormat::RgbInt8
         && camera.anti_aliasing == 4
         && !camera.triggered
@@ -490,10 +498,17 @@ pub struct ImuPublication {
     pub topic: String,
 }
 
+/// What a mesh's hull depends on: its document, URI, scale, submesh and whether that is
+/// centered, and whether it asks for a decomposition.
+type MeshKey = (String, String, [u64; 3], String, bool, bool);
+
 struct SceneContext<'a> {
     gpu_tool_scene: bool,
     sole_observers: bool,
     contact_compounds: bool,
+    convex_hulls: bool,
+    /// The vertices of meshes by file and scale.
+    hull_points: BTreeMap<MeshKey, Arc<[[f64; 3]]>>,
     world: &'a str,
     engine: PhysicsEngine,
     spherical_coordinates: Option<sdformat::SphericalCoordinates>,
@@ -745,8 +760,14 @@ pub struct WorldRuntimeOptions<'a> {
     pub stiff_static_contacts: bool,
     /// Apply the SDFormat friction coefficient when an inline collision omits its surface.
     pub sdf_default_friction: bool,
+    /// Collide with the convex hull of each mesh of a moving link in local multi-fidelity,
+    /// as if it stated `optimization="convex_hull"`. Such a mesh is refused otherwise.
+    pub convex_hulls: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
+    /// Where to find meshes with a `model://` or `package://` URI. The resolver finds only
+    /// included models.
+    pub mesh_resources: Option<&'a gz_assets::LocalResources>,
     /// SDF plugins the application implements; they load instead of failing admission.
     pub plugin_claims: Option<&'a PluginClaims>,
 }
@@ -798,6 +819,11 @@ fn load_world_with_automatic_owner(
         "stiff static contacts require local multi-fidelity physics",
     )?;
     require(
+        !runtime.convex_hulls || options.engine == PhysicsEngine::MultiFidelity,
+        world_name,
+        "convex hulls require local multi-fidelity physics",
+    )?;
+    require(
         !runtime.rapier_axial_cap_impact
             || matches!(
                 options.engine,
@@ -841,9 +867,13 @@ fn load_world_with_automatic_owner(
         .iter()
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
+    if let Some(resources) = runtime.mesh_resources {
+        resources.locate_meshes(&mut sdf.worlds[world_index].models);
+    }
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
+    world_systems::lift_sensors(&mut sdf.worlds[world_index]);
     let world = &sdf.worlds[world_index];
     if named_imu_streams {
         local_replay::validate(world)?;
@@ -989,6 +1019,8 @@ fn load_world_with_automatic_owner(
         gpu_tool_scene,
         sole_observers: sole_plan.is_some(),
         contact_compounds,
+        convex_hulls: runtime.convex_hulls,
+        hull_points: BTreeMap::new(),
         world: world_name,
         engine,
         spherical_coordinates: world.spherical_coordinates.clone(),
@@ -1251,16 +1283,37 @@ fn retain_visual_geometry(
 #[derive(Resource)]
 struct SdfDefaultFriction;
 
+/// Whether a surface states no bounce. Its threshold is the speed below which
+/// a bounce is ignored, so with no bounce it says nothing.
+fn bounceless(surface: &sdformat::Surface) -> bool {
+    let bounce = surface.bounce.as_ref();
+    bounce.is_none_or(|bounce| bounce.restitution_coefficient == 0.)
+}
+
+/// Whether a surface keeps the masks of an omitted `<contact>`.
+fn default_masks(surface: &sdformat::Surface) -> bool {
+    let default = sdformat::Contact::default().collide_bitmask;
+    let contact = &surface.contact;
+    contact.collide_bitmask == default
+        && contact.category_bitmask.is_none_or(|mask| mask == default)
+}
+
+/// Whether a surface states nothing besides its ODE friction. Zero torsional
+/// friction says what every engine already does, since none models it.
+fn only_ode_friction(surface: &sdformat::Surface) -> bool {
+    let law = &surface.friction;
+    bounceless(surface)
+        && default_masks(surface)
+        && law.bullet.is_none()
+        && law.torsional.as_ref().is_none_or(|t| t.coefficient == 0.)
+}
+
 /// Whether a collision states surface parameters an engine must honour. A
-/// surface that only zeroes torsional friction says what every engine already
-/// does, since none models it, so it loads as an omitted one.
+/// surface that only zeroes torsional friction loads as an omitted one.
 fn explicit_surface(surface: &sdformat::Surface) -> bool {
     let law = &surface.friction;
-    let zero_torsion_only = surface.bounce.is_none()
-        && surface.contact.source.is_none()
-        && law.ode.source.is_none()
-        && law.bullet.is_none()
-        && law.torsional.as_ref().is_some_and(|t| t.coefficient == 0.);
+    let zero_torsion_only =
+        only_ode_friction(surface) && law.ode.source.is_none() && law.torsional.is_some();
     surface.source.is_some() && !zero_torsion_only
 }
 
@@ -1275,19 +1328,15 @@ fn surface_coefficient(surface: &sdformat::Surface, use_sdf_default: bool) -> Op
 }
 
 fn local_isotropic_friction(surface: &sdformat::Surface) -> Option<IsotropicFriction> {
-    let law = &surface.friction;
-    let ode = &law.ode;
+    let ode = &surface.friction.ode;
     (ode.source.is_some()
-        && surface.bounce.is_none()
+        && only_ode_friction(surface)
         && ode.mu == ode.mu2
         && ode.fdir1 == [0.; 3]
         && ode.slip1 == 0.
-        && ode.slip2 == 0.
-        && law.bullet.is_none()
-        && law.torsional.is_none()
-        && surface.contact.source.is_none())
-    .then(|| IsotropicFriction::new(ode.mu).ok())
-    .flatten()
+        && ode.slip2 == 0.)
+        .then(|| IsotropicFriction::new(ode.mu).ok())
+        .flatten()
 }
 
 /// The SDF surface is immutable construction data, including when a server
@@ -1363,7 +1412,7 @@ fn build_model(
     let controller_plan = if gpu_arm {
         None
     } else {
-        joint_controller::parse(model)?
+        joint_controller::parse(model, context.engine)?
     };
     if let Some(plan) = &controller_plan {
         plan.validate(
@@ -1406,14 +1455,12 @@ fn build_model(
         )?;
     }
     let drive_plan = diff_drive::parse(model, context.engine == PhysicsEngine::MultiFidelity)?;
-    let drive_pose = sdf.pose_of(&model.scoped_name, context.world)?;
     if let Some(plan) = &drive_plan {
         plan.validate(
             model,
             sim,
             backend.as_ref().map(|backend| backend.engine()),
             (top_level, parent.is_static || model.is_static),
-            drive_pose,
         )?;
     }
     let actuated: Vec<_> = drive_plan
@@ -1605,13 +1652,6 @@ fn build_model(
                 name,
                 "collision surface parameters",
             )?;
-            if matches!(&collision.geometry, Geometry::Mesh(_)) {
-                require(
-                    backend.as_ref().is_some_and(|b| b.engine() == "rapier"),
-                    name,
-                    "collision geometry",
-                )?;
-            }
             let local = sdf.resolve_pose(&collision.pose, &model.scoped_name, name, name)?;
             require(
                 identity(local)
@@ -1625,17 +1665,54 @@ fn build_model(
                                 | Geometry::Cylinder { .. }
                                 | Geometry::Capsule { .. }
                         ))
-                    || (matches!(&collision.geometry, Geometry::Mesh(_))
-                        && backend.as_ref().is_some_and(|b| b.engine() == "rapier")),
+                    || matches!(&collision.geometry, Geometry::Mesh(_)),
                 name,
                 "offset collision pose",
             )?;
             if let Geometry::Mesh(mesh) = &collision.geometry {
-                require(collisions.len() == 1, name, "compound mesh collision")?;
-                let geometry = gz_assets::mesh::load(mesh).map_err(|source| LoadError::Mesh {
+                let local_engine = context.engine == PhysicsEngine::MultiFidelity;
+                require(
+                    local_engine || backend.as_ref().is_some_and(|b| b.engine() == "rapier"),
+                    name,
+                    "collision geometry",
+                )?;
+                let mesh_error = |source| LoadError::Mesh {
                     entity: name.clone(),
                     source,
-                })?;
+                };
+                let hull = mesh.optimization == sdformat::MeshOptimization::ConvexHull
+                    || context.convex_hulls && !is_static;
+                if local_engine && hull {
+                    // A fleet of one robot reads its files once.
+                    let key = (
+                        mesh.source.uri.clone(),
+                        mesh.uri.clone(),
+                        mesh.scale.map(f64::to_bits),
+                        mesh.submesh.clone(),
+                        mesh.center_submesh,
+                        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
+                    );
+                    let points = match context.hull_points.entry(key) {
+                        Entry::Occupied(points) => points.get().clone(),
+                        Entry::Vacant(slot) => {
+                            let points = gz_assets::mesh::load_hull_points(mesh);
+                            slot.insert(points.map_err(mesh_error)?.into()).clone()
+                        }
+                    };
+                    solids.push(CollisionPart {
+                        geometry: PartGeometry::ConvexHull(points),
+                        position: local.translation,
+                        orientation: local.rotation,
+                    });
+                    continue;
+                }
+                require(
+                    !local_engine || is_static,
+                    name,
+                    "mesh collision on a moving link without the convex_hull optimization",
+                )?;
+                require(collisions.len() == 1, name, "compound mesh collision")?;
+                let geometry = gz_assets::mesh::load(mesh).map_err(mesh_error)?;
                 mesh_collision = Some((geometry, local));
                 continue;
             }
@@ -1664,8 +1741,8 @@ fn build_model(
                     });
                 }
             };
-            solids.push(CollisionSpec {
-                shape,
+            solids.push(CollisionPart {
+                geometry: PartGeometry::Primitive(shape),
                 position: local.translation,
                 orientation: local.rotation,
             });
@@ -1760,26 +1837,30 @@ fn build_model(
                 let backend = backend
                     .as_mut()
                     .expect("mesh backend admitted before asset IO");
-                let id = backend.spawn_mesh_link(
-                    MeshBodySpec {
-                        vertices: &geometry.vertices,
-                        triangles: &geometry.triangles,
-                        collision_position: local.translation,
-                        collision_orientation: local.rotation,
-                        position: pose.translation,
-                        velocity: [0.0; 3],
-                        mass: (!is_static).then_some(link.inertial.mass),
-                    },
-                    RotationSpec {
-                        orientation: pose.rotation,
-                        ..Default::default()
-                    },
-                    Some(Inertia {
-                        center: inertial_pose.translation,
-                        orientation: inertial_pose.rotation,
-                        tensor: link.inertial.inertia,
-                    }),
-                )?;
+                let spec = MeshBodySpec {
+                    vertices: &geometry.vertices,
+                    triangles: &geometry.triangles,
+                    collision_position: local.translation,
+                    collision_orientation: local.rotation,
+                    position: pose.translation,
+                    velocity: [0.0; 3],
+                    mass: (!is_static).then_some(link.inertial.mass),
+                };
+                let rotation = RotationSpec {
+                    orientation: pose.rotation,
+                    ..Default::default()
+                };
+                let inertia = Some(Inertia {
+                    center: inertial_pose.translation,
+                    orientation: inertial_pose.rotation,
+                    tensor: link.inertial.inertia,
+                });
+                let id = match backend.downcast_mut::<MultiFidelityBackend>() {
+                    Some(local) => {
+                        local.spawn_material_mesh_link(spec, rotation, inertia, local_friction)?
+                    }
+                    None => backend.spawn_mesh_link(spec, rotation, inertia)?,
+                };
                 if !model.joints.is_empty() || (top_level && model.links.len() > 1) {
                     let group = sim
                         .world()
@@ -1792,9 +1873,12 @@ fn build_model(
             }
             None => {
                 let spec = BodySpec {
-                    shape: solids
-                        .first()
-                        .map_or(Shape::Sphere { radius: 1. }, |part| part.shape),
+                    shape: match solids.first().map(|part| &part.geometry) {
+                        Some(&PartGeometry::Primitive(shape)) => shape,
+                        // The parts give a link with a hull its shape, and none has any
+                        // where nothing touches the link.
+                        Some(PartGeometry::ConvexHull(_)) | None => Shape::Sphere { radius: 1. },
+                    },
                     position: pose.translation,
                     velocity: velocity.linear_at_com,
                     mass: (!is_static).then_some(link.inertial.mass),
@@ -1818,10 +1902,11 @@ fn build_model(
                     }
                     let compound = solids.len() > 1
                         || solids.first().is_some_and(|part| {
-                            !identity(Transform {
-                                translation: part.position,
-                                rotation: part.orientation,
-                            })
+                            matches!(part.geometry, PartGeometry::ConvexHull(_))
+                                || !identity(Transform {
+                                    translation: part.position,
+                                    rotation: part.orientation,
+                                })
                         });
                     let id = if untouchable {
                         backend
@@ -1837,7 +1922,7 @@ fn build_model(
                         backend
                             .downcast_mut::<gz_physics_rapier::RapierBackend>()
                             .expect("validated Rapier contact plan")
-                            .spawn_compound_link(
+                            .spawn_link_of_parts(
                                 &solids,
                                 spec,
                                 rotation,
@@ -1860,7 +1945,7 @@ fn build_model(
                         } else {
                             MaterialLinkMotion::Ordinary
                         };
-                        native.spawn_compound_link(
+                        native.spawn_link_of_parts(
                             &solids,
                             spec,
                             rotation,

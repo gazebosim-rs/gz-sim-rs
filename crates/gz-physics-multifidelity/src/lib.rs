@@ -1845,6 +1845,41 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Make the contacts of a dynamic body with fixed ones as soft as if it had `mass`,
+    /// which is at most its own, so that a chassis on castors leaves its wheels their load.
+    pub fn set_support_mass(&mut self, id: BodyId, mass: f64) -> Result<(), PhysicsError> {
+        self.solver.set_support_mass(id, mass).map_err(engine_error)
+    }
+
+    /// Create one link with offset collisions, of which some may be convex hulls. The
+    /// shape of `body` has no effect.
+    pub fn spawn_link_of_parts(
+        &mut self,
+        parts: &[gz_physics::CollisionPart],
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        motion: MaterialLinkMotion,
+        friction: Option<IsotropicFriction>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_link_of_parts(parts, body, rotation, inertia, motion, friction)
+            .map_err(engine_error)
+    }
+
+    /// [`DynamicBackend::spawn_mesh_link`] with a friction coefficient.
+    pub fn spawn_material_mesh_link(
+        &mut self,
+        spec: MeshBodySpec<'_>,
+        rotation: RotationSpec,
+        inertia: Option<Inertia>,
+        friction: Option<IsotropicFriction>,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_material_mesh_link(spec, rotation, inertia, friction)
+            .map_err(engine_error)
+    }
+
     /// Use the local solver's 120 Hz fixed-body contact response.
     pub fn use_stiff_static_contacts(&mut self) {
         self.solver.use_stiff_static_contacts();

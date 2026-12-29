@@ -87,6 +87,9 @@ struct Args {
     /// Use a 120 Hz fixed-body contact response in local multi-fidelity physics (default 60 Hz).
     #[arg(long, conflicts_with = "replay")]
     stiff_static_contacts: bool,
+    /// Collide with the convex hulls of the meshes of moving links in local multi-fidelity physics.
+    #[arg(long, conflicts_with = "replay")]
+    convex_hulls: bool,
     /// Use SDFormat friction for omitted collision surfaces in the local CPU engine.
     #[arg(long, conflicts_with = "replay")]
     sdf_default_friction: bool,
@@ -115,6 +118,10 @@ struct Args {
     /// Override the SDF physics step, in nanoseconds.
     #[arg(long)]
     step_ns: Option<NonZeroU64>,
+    /// Seed of the sensor and odometry noise. The same seed gives each the same
+    /// sequence of noise; a reset starts it again.
+    #[arg(long, default_value_t = 0, conflicts_with = "replay")]
+    seed: u64,
     /// Serve one local gzweb-rs WebSocket client; default HTTP ports are 8080, 8081 and 8082.
     #[arg(long, requires = "server", value_parser = clap::value_parser!(u16).range(1..))]
     web_viewer: Option<u16>,
@@ -137,7 +144,7 @@ struct Args {
     /// Explicitly run one RGB and one depth camera with independent outputs.
     #[arg(long, requires = "camera_worker", conflicts_with = "camera_rgbd_pair")]
     camera_mixed_pair: bool,
-    /// Explicitly run one co-located synchronized 64x64 RGB and depth pair.
+    /// Explicitly run one co-located synchronized RGB and depth pair.
     #[arg(long, requires = "camera_worker", conflicts_with_all = ["camera_mixed_pair", "web_lifecycle", "record_scene", "replay"])]
     camera_rgbd_pair: bool,
     /// Publish an organized six-field XYZ+RGB cloud from the same RGBD capture.
@@ -230,10 +237,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
         let resource = resolver.read_world(&args.file)?;
+        let mut noise_seed = [0; 32];
+        noise_seed[..8].copy_from_slice(&args.seed.to_le_bytes());
         let options = gz_sim_scene::WorldLoadOptions {
             engine,
             step: args.step_ns.map(|step| Duration::from_nanos(step.get())),
-            noise_seed: [0; 32],
+            noise_seed,
             gpu_worker: args.physics_worker.as_deref(),
         };
         // Scene features may also be enabled by another workspace consumer.
@@ -242,8 +251,10 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             rapier_per_point_friction: args.rapier_per_point_friction,
             rapier_axial_cap_impact: args.rapier_axial_cap_impact,
             stiff_static_contacts: args.stiff_static_contacts,
+            convex_hulls: args.convex_hulls,
             sdf_default_friction: args.sdf_default_friction,
             gpu_adapter: args.gpu_adapter.as_deref(),
+            mesh_resources: Some(&resolver),
             ..Default::default()
         };
         let loader = if args.urdf {
@@ -260,11 +271,11 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             runtime,
         )?;
         let lifecycle_sdf = if args.web_lifecycle {
-            Some(sdformat::load_str(
-                &resource.xml,
-                &resource.canonical_uri,
-                &resolver,
-            )?)
+            let mut sdf = sdformat::load_str(&resource.xml, &resource.canonical_uri, &resolver)?;
+            for world in &mut sdf.worlds {
+                resolver.locate_meshes(&mut world.models);
+            }
+            Some(sdf)
         } else {
             None
         };

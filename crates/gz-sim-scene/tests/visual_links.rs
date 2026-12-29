@@ -170,6 +170,15 @@ fn a_jointed_link_without_collisions_moves_and_weighs_but_touches_nothing() {
     }
 }
 
+#[test]
+fn a_marking_needs_an_engine_that_allows_links_without_a_body() {
+    let error = load(MARKING, PhysicsEngine::Tpe).err();
+    assert!(
+        matches!(&error, Some(LoadError::Unsupported { feature, .. }) if feature.contains("collision count")),
+        "{error:?}"
+    );
+}
+
 /// A collision 1 m up with these masks, on a slab whose top is at 0.2 m.
 fn ghost(masks: &str) -> String {
     format!(

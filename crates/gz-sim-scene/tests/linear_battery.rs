@@ -5,8 +5,8 @@
 use gz_sim_core::{EntityId, Simulation};
 use gz_sim_scene::{
     BatteryError, BatteryStatus, LoadError, Name, PhysicsEngine, battery_state,
-    load_world_with_sdf_step, remove_model, set_battery_draining, set_battery_power_load,
-    set_battery_recharging,
+    load_world_with_sdf_step, remove_model, set_battery_charge, set_battery_draining,
+    set_battery_power_load, set_battery_recharging,
 };
 use sdformat::NoResources;
 
@@ -226,4 +226,101 @@ fn an_empty_battery_stops_and_recharge_stops_at_ninety_percent() {
         (1.08..1.08 + 1.2 * 0.001 / 3600.0).contains(&full),
         "{full}"
     );
+}
+
+#[test]
+fn a_battery_takes_the_charge_it_is_given_until_reset() {
+    // The voltage falls 2 V from full to empty; 1 A drops it 0.5 V more.
+    let sloped = FLAT.replace("<capacity>", "<resistance>0.5</resistance><open_circuit_voltage_linear_coef>-2</open_circuit_voltage_linear_coef><capacity>");
+    for (issue_225, whole) in [("true", 100.0), ("false", 1.0)] {
+        let plugin = sloped.replace(
+            "<fix_issue_225>true",
+            &format!("<fix_issue_225>{issue_225}"),
+        );
+        let mut sim = load(&format!(
+            "{plugin}<power_load>0</power_load><start_draining>true</start_draining>"
+        ))
+        .unwrap();
+        let robot = robot(&sim);
+        set_battery_power_load(&mut sim, robot, 7, 12.0).unwrap();
+        sim.step_exact(1000).unwrap();
+        let before = battery_state(&sim, robot).unwrap();
+
+        set_battery_charge(&mut sim, robot, 0.3).unwrap();
+        let state = battery_state(&sim, robot).unwrap();
+        close(state.charge, 0.3);
+        close(state.percentage, 0.25 * whole);
+        close(state.current, before.current);
+        close(state.voltage, 12.0 - 2.0 * 0.75 - 0.5 * before.current);
+
+        // What it drew before no longer counts against it.
+        set_battery_draining(&mut sim, robot, false).unwrap();
+        set_battery_power_load(&mut sim, robot, 7, 0.0).unwrap();
+        set_battery_draining(&mut sim, robot, true).unwrap();
+        sim.step_exact(1).unwrap();
+        close(battery_state(&sim, robot).unwrap().percentage, 0.25 * whole);
+
+        for refused in [-0.1, 1.3, f64::NAN] {
+            assert_eq!(
+                set_battery_charge(&mut sim, robot, refused),
+                Err(BatteryError::InvalidCharge)
+            );
+        }
+        close(battery_state(&sim, robot).unwrap().charge, 0.3);
+        sim.reset().unwrap();
+        close(battery_state(&sim, robot).unwrap().charge, 1.2);
+    }
+}
+
+#[test]
+fn an_empty_battery_runs_again_once_charged() {
+    let mut sim = load(&format!(
+        "{FLAT}<power_load>12</power_load><start_draining>true</start_draining>"
+    ))
+    .unwrap();
+    let robot = robot(&sim);
+    set_battery_charge(&mut sim, robot, 0.0).unwrap();
+    // Below empty it stops.
+    sim.step_exact(100).unwrap();
+    let empty = battery_state(&sim, robot).unwrap().charge;
+    sim.step_exact(100).unwrap();
+    close(battery_state(&sim, robot).unwrap().charge, empty);
+
+    set_battery_charge(&mut sim, robot, 0.6).unwrap();
+    sim.step_exact(10_000).unwrap();
+    close(
+        battery_state(&sim, robot).unwrap().charge,
+        0.6 - 10.0 / 3600.0,
+    );
+}
+
+#[test]
+fn a_battery_without_voltage_charges_and_a_full_one_takes_no_more() {
+    // No voltage when empty, and it charges at 1.2 A.
+    let steep = FLAT.replace(
+        "<capacity>",
+        "<open_circuit_voltage_linear_coef>-12</open_circuit_voltage_linear_coef><capacity>",
+    );
+    let mut sim = load(&format!(
+        "{steep}<power_load>0</power_load><start_draining>true</start_draining>\
+         <enable_recharge>true</enable_recharge><charging_time>1</charging_time>"
+    ))
+    .unwrap();
+    let robot = robot(&sim);
+    set_battery_power_load(&mut sim, robot, 7, 12.0).unwrap();
+    set_battery_charge(&mut sim, robot, 0.0).unwrap();
+    assert_eq!(battery_state(&sim, robot).unwrap().voltage, 0.0);
+    set_battery_recharging(&mut sim, robot, true).unwrap();
+    sim.step_exact(1).unwrap();
+    let state = battery_state(&sim, robot).unwrap();
+    assert!(state.current < 0.0 && state.charge > 0.0, "{state:?}");
+
+    set_battery_draining(&mut sim, robot, false).unwrap();
+    sim.step_exact(5000).unwrap();
+    let state = battery_state(&sim, robot).unwrap();
+    assert!(state.current < -1.0, "{state:?}");
+    set_battery_charge(&mut sim, robot, 1.2).unwrap();
+    sim.step_exact(100).unwrap();
+    let state = battery_state(&sim, robot).unwrap();
+    assert_eq!((state.charge, state.percentage), (1.2, 100.0));
 }
