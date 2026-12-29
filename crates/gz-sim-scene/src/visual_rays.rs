@@ -70,16 +70,17 @@ impl Surface {
         Some(surface)
     }
 
+    /// The bounds of the surface whose frame stands at `pose`.
     fn bounds(&self, pose: &Pose) -> Aabb {
         let local = self.shape.compute_local_aabb();
         let stretched = Aabb::new(local.mins * self.scale, local.maxs * self.scale);
-        stretched.transform_by(&(*pose * self.frame))
+        stretched.transform_by(pose)
     }
 
     /// Where a ray enters the surface through a front face. A ray that starts
     /// inside a solid leaves through a back face, which is not drawn.
     fn enter(&self, pose: &Pose, ray: &Ray, limit: f64) -> Option<f64> {
-        let mut ray = ray.inverse_transform_by(&(*pose * self.frame));
+        let mut ray = ray.inverse_transform_by(pose);
         ray.origin /= self.scale;
         ray.dir /= self.scale;
         if let Some(mesh) = self.shape.as_trimesh() {
@@ -105,13 +106,7 @@ pub(super) fn prepare(sim: &mut Simulation) -> Result<(), LoadError> {
             Geometry::Empty => continue,
             Geometry::Mesh(mesh) => {
                 // A fleet of one robot reads its files once.
-                let key = (
-                    mesh.source.uri.as_str(),
-                    mesh.uri.as_str(),
-                    mesh.scale.map(f64::to_bits),
-                    mesh.submesh.as_str(),
-                );
-                match meshes.entry(key) {
+                match meshes.entry(mesh_key(mesh)) {
                     Entry::Occupied(surface) => Surface::clone(surface.get()),
                     Entry::Vacant(slot) => {
                         let surface = read(mesh).map_err(|source| LoadError::VisualMesh {
@@ -152,6 +147,7 @@ pub(super) type Visual<'a> = (
 
 struct Seen<'a> {
     id: u64,
+    /// Where the surface's frame stands in the world.
     pose: Pose,
     properties: &'a sdformat::VisualProperties,
     surface: &'a Surface,
@@ -171,7 +167,7 @@ impl<'a> VisualRays<'a> {
                 pose: Pose::from_parts(
                     Vector::from(pose.translation),
                     Rotation::from_array(pose.rotation),
-                ),
+                ) * surface.frame,
                 properties: &properties.0,
                 surface,
             })
@@ -205,11 +201,11 @@ impl<'a> VisualRays<'a> {
                 .unwrap_or(f64::MAX)
         };
         // The search skips what costs as much as the best so far, but a tie counts.
-        self.tree.find_best(limit.next_up(), enter, |leaf, _| {
+        self.tree.find_best(limit.next_up(), enter, |leaf, best| {
             let index = leaf as usize;
             let visual = &self.visuals[index];
             if visual.properties.visibility_flags & mask != 0
-                && let Some(distance) = visual.surface.enter(&visual.pose, &ray, limit)
+                && let Some(distance) = visual.surface.enter(&visual.pose, &ray, best.min(limit))
             {
                 let hit = (distance, visual.id, index);
                 if nearest.get().is_none_or(|best| hit < best) {

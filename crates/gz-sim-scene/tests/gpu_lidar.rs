@@ -38,7 +38,7 @@ fn visual(name: &str, pose: &str, inside: &str, geometry: &str) -> String {
 fn target(pose: &str, visuals: &str) -> String {
     format!(
         "<model name='target'><static>true</static><pose>{pose}</pose><link name='body'>
-        <collision name='c'><pose>0 0 0 0 0 0</pose><geometry><sphere><radius>0.01</radius>
+        <collision name='c'><geometry><sphere><radius>0.01</radius>
         </sphere></geometry></collision>{visuals}</link></model>"
     )
 }

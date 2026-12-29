@@ -495,9 +495,20 @@ pub struct ImuPublication {
     pub topic: String,
 }
 
-/// What a mesh's hull depends on: its document, URI, scale, submesh and whether that is
+/// What a mesh's hull or surface depends on: its document, URI, scale, submesh and whether that is
 /// centered, and whether it asks for a decomposition.
 type MeshKey = (String, String, [u64; 3], String, bool, bool);
+
+fn mesh_key(mesh: &sdformat::Mesh) -> MeshKey {
+    (
+        mesh.source.uri.clone(),
+        mesh.uri.clone(),
+        mesh.scale.map(f64::to_bits),
+        mesh.submesh.clone(),
+        mesh.center_submesh,
+        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
+    )
+}
 
 struct SceneContext<'a> {
     gpu_tool_scene: bool,
@@ -1634,15 +1645,7 @@ fn build_model(
                     || context.convex_hulls && !is_static;
                 if local_engine && hull {
                     // A fleet of one robot reads its files once.
-                    let key = (
-                        mesh.source.uri.clone(),
-                        mesh.uri.clone(),
-                        mesh.scale.map(f64::to_bits),
-                        mesh.submesh.clone(),
-                        mesh.center_submesh,
-                        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
-                    );
-                    let points = match context.hull_points.entry(key) {
+                    let points = match context.hull_points.entry(mesh_key(mesh)) {
                         Entry::Occupied(points) => points.get().clone(),
                         Entry::Vacant(slot) => {
                             let points = gz_assets::mesh::load_hull_points(mesh);
