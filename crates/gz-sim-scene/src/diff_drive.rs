@@ -106,11 +106,56 @@ fn set_motor(
     backend.set_joint_velocity_servo(joint, motor)
 }
 
+/// Make fixed ground yield as much under the rest of the model as under its wheels, so
+/// that castors which belong to a heavy chassis leave the wheels their load and grip.
+/// The robot sinks in proportion to its load, payload included, over a wheel's mass.
+fn share_load_with_wheels(
+    sim: &Simulation,
+    model: &Model,
+    backend: &mut PhysicsBackend,
+    plan: &Plan,
+) -> Result<(), PhysicsError> {
+    let wheels: Vec<_> = plan
+        .names()
+        .filter_map(|name| model.joints.iter().find(|joint| joint.name == name))
+        .map(|joint| &joint.child)
+        .collect();
+    let (wheels, others): (Vec<_>, Vec<_>) = model
+        .links
+        .iter()
+        .partition(|link| wheels.contains(&&link.name));
+    let wheel_mass = wheels
+        .iter()
+        .map(|link| link.inertial.mass)
+        .fold(f64::INFINITY, f64::min);
+    for link in others {
+        if link.inertial.mass <= wheel_mass {
+            continue;
+        }
+        let body = sim
+            .world()
+            .iter_entities()
+            .find(|node| {
+                node.get::<Name>()
+                    .is_some_and(|name| name.0 == link.scoped_name)
+            })
+            .and_then(|node| node.get::<BodyHandle>())
+            .ok_or(PhysicsError::MissingBody)?
+            .id();
+        if let Some(local) = backend.downcast_mut::<MultiFidelityBackend>() {
+            local.set_support_mass(body, wheel_mass)?;
+        } else if let Some(local) = backend.downcast_mut::<RapierBackend>() {
+            local.set_support_mass(body, wheel_mass)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn build(
     sim: &mut Simulation,
     model: &Model,
     entity: Entity,
-    backend: &PhysicsBackend,
+    backend: &mut PhysicsBackend,
     plan: &Plan,
 ) -> Result<(), LoadError> {
     let parameters = &plan.0;
@@ -129,6 +174,7 @@ pub(super) fn build(
         ids.push(handle.id());
     }
     let joints = [ids[0], ids[1]];
+    share_load_with_wheels(sim, model, backend, plan)?;
     for (joint, force) in joints.into_iter().zip(parameters.wheel_force) {
         validate_motor(
             backend,
