@@ -22,6 +22,10 @@ impl Writer {
         self.0.extend(bytes);
     }
 
+    pub fn u8(&mut self, value: u8) {
+        self.put([value]);
+    }
+
     pub fn i32(&mut self, value: i32) {
         self.put(value.to_le_bytes());
     }
@@ -45,6 +49,12 @@ impl Writer {
     /// None when the length does not fit the wire's 32 bits.
     pub fn length(&mut self, length: usize) -> Option<()> {
         self.u32(length.try_into().ok()?);
+        Some(())
+    }
+
+    pub fn bytes(&mut self, values: &[u8]) -> Option<()> {
+        self.length(values.len())?;
+        self.0.extend(values);
         Some(())
     }
 
@@ -83,6 +93,14 @@ impl<'a> Reader<'a> {
 
     pub fn u32(&mut self) -> Option<u32> {
         self.take().map(u32::from_le_bytes)
+    }
+
+    pub fn bool(&mut self) -> Option<bool> {
+        match self.take::<1>()? {
+            [0] => Some(false),
+            [1] => Some(true),
+            _ => None,
+        }
     }
 
     pub fn f64(&mut self) -> Option<f64> {

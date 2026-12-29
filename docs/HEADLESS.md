@@ -20,6 +20,16 @@ independent Rust message and transport libraries. It owns these endpoints:
 | `/pose/info` | gz.msgs.Pose_V with stable IDs and parent-relative poses |
 | `/remove` | gz.msgs.Entity to gz.msgs.Boolean; deferred command acceptance |
 | `/remove/blocking` | Same request; reply reports execution result |
+| `/set_pose` | gz.msgs.Pose to gz.msgs.Boolean; reply reports whether the model was put there |
+| `/set_pose_vector` | gz.msgs.Pose_V, set in order up to the first that cannot be |
+| `/set_physics` | gz.msgs.Physics to gz.msgs.Boolean; sets `real_time_factor`, refuses another step or gravity |
+
+As upstream, `/set_physics` acts on `real_time_factor` and `max_step_size` alone: a
+value that is not positive asks for no change, and solver settings, the update rate
+and the magnetic field are ignored. Its reply speaks for those two and gravity.
+
+The pose services put a model anywhere that `set_model_state` can: a model of one
+link without joints or sensors, that nothing carries, in a world without cameras.
 
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source
@@ -40,7 +50,12 @@ Control polling has a finite per-tick budget. Pause is always applied. Nonzero
 multi_step overrides step; pending iterations are added only when pause=true.
 They pause the server on completion; an intervening pause preserves the count.
 Overflow is checked before changing state. Replies acknowledge command acceptance.
-Seed changes and run_to_sim_time return a successful service response with
+run_to_sim_time lets an unpaused world run to the first step at or past that time
+and pauses it there. As upstream, a time already reached asks for nothing, and the
+next accepted control replaces the target. With pending iterations the world pauses
+at whichever ends first, and iterations left over wait. Unlike upstream, a time
+given with a reset counts from zero, and a negative or malformed one is refused.
+That refusal and a seed change return a successful service response with
 Boolean.data=false. Loaded-scene all/time_only reset is queued for the next tick;
 model_only is ignored and acknowledged. See [SERVER_RESET.md](SERVER_RESET.md)
 for control overwrite, pending iteration, stream and cancellation boundaries.
@@ -161,8 +176,8 @@ The body lookup is consequently an internal construction invariant. No parallel
 canonical-selection implementation remains in this workspace.
 
 SDF also retains contact/friction metadata and uses its audited Linux GNU scalar
-conversion boundary. The scene rejects every explicit surface, including an empty
-one, until backend parameter mapping exists. It never silently accepts ignored
+conversion boundary. The scene rejects a surface whose parameters the engine does
+not honour, including an empty one. It never silently accepts ignored
 friction or collision filters. Parser conversion and resolver IO happen during
 loading, outside stepping; Linux GNU qualification remains explicit. The reviewed
 1.5 subset now passes the unchanged legacy-world physics/IMU assertions alongside
