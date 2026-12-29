@@ -776,7 +776,13 @@ impl CameraServer {
         // Raw topic/known lower budget checks precede a possibly committed reset.
         // Full five-key/envelope admission uses the actually restored scene below.
         let cloud = cloud_options
-            .map(|settings| synchronized_rgbd::resolve_cloud(self.server.options(), settings))
+            .map(|settings| {
+                synchronized_rgbd::resolve_cloud(
+                    self.server.simulation(),
+                    self.server.options(),
+                    settings,
+                )
+            })
             .transpose()?;
         let cloud_peer = if self.xyz_cloud_mode && !self.shared_server_session {
             Some(synchronized_rgbd::xyz_cloud_peer_config(&options.zenoh)?)
@@ -1295,11 +1301,7 @@ fn prepare_pair_kind(
     // Validate the complete pair before any worker-path admission or owner preparation.
     for &entity in &cameras {
         let sensor = world.get::<CameraSensor>(entity).expect("selected camera");
-        if !sensor
-            .0
-            .camera()
-            .is_some_and(|camera| camera.image_width == 64 && camera.image_height == 64)
-        {
+        if !gz_sim_scene::supports_camera_sensor(&sensor.0) {
             let id = world
                 .get::<gz_sim_core::EntityId>(entity)
                 .ok_or(CameraOutputError::OwnerInvalid)?

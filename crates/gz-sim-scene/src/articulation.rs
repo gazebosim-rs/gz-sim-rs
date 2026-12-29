@@ -124,7 +124,7 @@ pub enum FidelityError {
     NotSwitchable(u64),
     #[error("loaded articulation bindings do not match their owner")]
     InvalidBinding,
-    #[error("the articulation has an active joint force command")]
+    #[error("the articulation has an active joint force command or controller")]
     PendingCommand,
     #[error(transparent)]
     Physics(#[from] PhysicsError),
@@ -389,9 +389,10 @@ fn validate_change(
             return Err(FidelityError::InvalidBinding);
         }
         if target == ArticulationTier::Prescribed
-            && world
-                .get::<JointForceCommand>(entity)
-                .is_some_and(|command| command.torque() != 0.0)
+            && (joint_controller::commands_force(world, entity)
+                || world
+                    .get::<JointForceCommand>(entity)
+                    .is_some_and(|command| command.torque() != 0.0))
         {
             return Err(FidelityError::PendingCommand);
         }

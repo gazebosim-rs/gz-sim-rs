@@ -2630,6 +2630,7 @@ dependencies = [
  "gz-render-client",
  "gz-render-protocol",
  "gz-render-scene",
+ "gz-sensors",
  "gz-sim-core",
  "gz-sim-proto",
  "gz-sim-scene",
@@ -2812,6 +2813,7 @@ name = "gz-render-frame"
 version = "2.6.0"
 dependencies = [
  "glam 0.33.12",
+ "gz-sensors",
  "thiserror 2.0.18",
 ]
 
@@ -2819,6 +2821,7 @@ dependencies = [
 name = "gz-render-protocol"
 version = "2.6.0"
 dependencies = [
+ "gz-sensors",
  "serde",
  "serde_json",
 ]
