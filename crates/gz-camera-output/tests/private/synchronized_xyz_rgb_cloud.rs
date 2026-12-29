@@ -209,7 +209,7 @@ fn xyz_rgb_family_reservation_format_and_transport_are_distinct_from_unchanged_x
     assert_eq!(owner.xyz_cloud_config(), Some(&cloud()));
     assert_eq!(
         owner.cloud.as_ref().unwrap().publisher.congestion_control(),
-        zenoh::qos::CongestionControl::Block
+        zenoh::qos::CongestionControl::Drop
     );
     for e in &owner.endpoints {
         assert_eq!(

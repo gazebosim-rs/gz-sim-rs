@@ -6,16 +6,9 @@ import json
 import struct
 import sys
 
+from peer import VERSION, send
 
-def send(value):
-    raw = json.dumps(value, separators=(",", ":")).encode()
-    if len(raw) > 2 * 1024 * 1024:
-        raise SystemExit(2)
-    sys.stdout.buffer.write(struct.pack("<I", len(raw)) + raw)
-    sys.stdout.buffer.flush()
-
-
-send({"Ready": {"version": 9}})
+send({"Ready": {"version": VERSION}})
 accepted = None
 while True:
     header = sys.stdin.buffer.read(4)

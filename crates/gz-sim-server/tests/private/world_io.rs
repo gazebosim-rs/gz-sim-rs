@@ -15,6 +15,15 @@ fn joint_setup(
     }
 }
 
+impl WorldIo {
+    pub(crate) fn removal_inputs(
+        &self,
+        keys: [String; 2],
+    ) -> std::result::Result<[mpsc::Receiver<ControlRequest>; 2], crate::Error> {
+        self.service_inputs(keys.map(|key| vec![(key, "gz.msgs.Entity")]))
+    }
+}
+
 #[test]
 fn joint_input_install_refuses_actual_world_service_keys_and_closed_or_invalid_setup() {
     let mut io = isolated_world(1024);
@@ -188,7 +197,7 @@ fn tcp_profile_sets_finite_defaults_without_changing_endpoints() {
         .insert_json5("listen/endpoints", "[\"tcp/127.0.0.1:0\"]")
         .unwrap();
     let endpoints = config.get_json("listen/endpoints").unwrap();
-    configure_tcp_profile(&mut config).unwrap();
+    configure_tcp_profile(&mut config, false).unwrap();
     for (path, expected) in TCP_PROFILE {
         assert_eq!(
             config.get_json(path).unwrap().parse::<u64>().unwrap(),
@@ -196,7 +205,15 @@ fn tcp_profile_sets_finite_defaults_without_changing_endpoints() {
         );
     }
     assert_eq!(config.get_json("listen/endpoints").unwrap(), endpoints);
-    configure_tcp_profile(&mut config).unwrap();
+    configure_tcp_profile(&mut config, false).unwrap();
+}
+
+#[test]
+fn tcp_profile_lets_the_fragments_of_images_wait_in_a_world_with_cameras() {
+    let mut config = zenoh::Config::default();
+    configure_tcp_profile(&mut config, true).unwrap();
+    let read = |(path, _): (&str, u64)| config.get_json(path).unwrap().parse::<u64>().unwrap();
+    assert_eq!(TCP_PROFILE.map(read), [1000, 4, 100_000, 1000, 50_000]);
 }
 
 #[test]
@@ -206,13 +223,15 @@ fn tcp_profile_rejects_unqualified_and_infinite_waits_before_open() {
         config
             .insert_json5(path, &(expected + 1).to_string())
             .unwrap();
-        let error = configure_tcp_profile(&mut config).unwrap_err().to_string();
+        let error = configure_tcp_profile(&mut config, false)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(path), "{error}");
     }
     for path in [TCP_PROFILE[2].0, TCP_PROFILE[3].0, TCP_PROFILE[4].0] {
         let mut config = zenoh::Config::default();
         config.insert_json5(path, "-1").unwrap();
-        assert!(configure_tcp_profile(&mut config).is_err());
+        assert!(configure_tcp_profile(&mut config, false).is_err());
     }
 }
 
@@ -516,6 +535,7 @@ fn concurrent_io_polling_never_rejects_an_empty_cpu_reply_slot() {
         let (response, replies) = mpsc::sync_channel(1);
         requests.send(replies).unwrap();
         ControlRequest {
+            service: 0,
             payload: Vec::new(),
             response,
             reply_failures: Arc::clone(&failures),
@@ -528,6 +548,7 @@ fn concurrent_io_polling_never_rejects_an_empty_cpu_reply_slot() {
     drop(replies);
     assert!(
         ControlRequest {
+            service: 0,
             payload: Vec::new(),
             response,
             reply_failures: Arc::clone(&failures),
@@ -544,6 +565,7 @@ fn reply_discard_after_empty_observation_counts_only_admitted_responses() {
     let (response, replies) = mpsc::sync_channel(1);
     assert!(matches!(replies.try_recv(), Err(mpsc::TryRecvError::Empty)));
     ControlRequest {
+        service: 0,
         payload: Vec::new(),
         response,
         reply_failures: Arc::clone(&failures),
@@ -557,6 +579,7 @@ fn reply_discard_after_empty_observation_counts_only_admitted_responses() {
     let (response, replies) = mpsc::sync_channel(1);
     let duplicate = response.clone();
     ControlRequest {
+        service: 0,
         payload: Vec::new(),
         response,
         reply_failures: Arc::clone(&failures),
@@ -565,6 +588,7 @@ fn reply_discard_after_empty_observation_counts_only_admitted_responses() {
     .unwrap();
     assert!(
         ControlRequest {
+            service: 0,
             payload: Vec::new(),
             response: duplicate,
             reply_failures: Arc::clone(&failures),
@@ -825,7 +849,7 @@ fn actual_query_discard_after_empty_observation_is_counted_once() {
         .unwrap();
     let (commands, incoming) = mpsc::sync_channel(1);
     let mut pending = Vec::new();
-    queue_request(query, &commands, &mut pending, &io.reply_failures).unwrap();
+    queue_request(query, &commands, 0, &mut pending, &io.reply_failures).unwrap();
     let plain = incoming.recv_timeout(Duration::from_secs(2)).unwrap();
     let request = pending.pop().unwrap();
     assert!(matches!(
@@ -864,7 +888,7 @@ fn closed_session_ready_reply_failure_is_counted_once() {
         .unwrap();
     let (commands, incoming) = mpsc::sync_channel(1);
     let mut pending = Vec::new();
-    queue_request(query, &commands, &mut pending, &io.reply_failures).unwrap();
+    queue_request(query, &commands, 0, &mut pending, &io.reply_failures).unwrap();
     incoming
         .recv_timeout(Duration::from_secs(2))
         .unwrap()
