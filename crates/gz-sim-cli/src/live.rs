@@ -276,7 +276,7 @@ pub struct CameraOptions {
     pub mixed_pair: bool,
 }
 
-/// Explicit synchronized 64 by 64 camera mode. Existing independent camera
+/// Explicit synchronized camera mode. Existing independent camera
 /// option literals and entry points retain their behavior.
 pub struct SynchronizedCameraOptions {
     pub worker: PathBuf,
@@ -321,7 +321,7 @@ impl CameraSelection {
                             CameraOutputMode::XyzRgb(Box::new(
                                 gz_camera_output::XyzRgbCloudOptions {
                                     topic,
-                                    max_message_bytes: NonZeroUsize::new(65_536)
+                                    max_message_bytes: NonZeroUsize::new(16 * 1024 * 1024)
                                         .expect("fixed bounded cloud envelope"),
                                 },
                             ))
@@ -546,7 +546,7 @@ mod tests {
                 panic!("cloud mode missing")
             };
             assert_eq!(cloud.topic, "/r14/points");
-            assert_eq!(cloud.max_message_bytes.get(), 65_536);
+            assert_eq!(cloud.max_message_bytes.get(), 16 * 1024 * 1024);
         }
         #[cfg(not(feature = "rgb-camera"))]
         {

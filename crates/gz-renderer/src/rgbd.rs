@@ -5,7 +5,7 @@ use super::*;
 use bevy::render::render_resource::{BufferDescriptor, Texture};
 use glam::DMat4;
 
-/// Coincident color and optical-forward axial metres from one 64×64 render.
+/// Coincident color and optical-forward axial metres from one render.
 #[derive(Debug)]
 pub struct RgbdFrame {
     pub epoch: u64,
@@ -21,6 +21,7 @@ struct PlaneResult {
 }
 pub(super) struct RgbdPending {
     stamp: (u64, Duration),
+    size: [u32; 2],
     valid: bool,
     inverse_projection: DMat4,
     planes: [Arc<PlaneResult>; 2],
@@ -52,10 +53,11 @@ impl RgbdPending {
         let [rgba, depth] = self.completed;
         let rgba = rgba.flatten().ok_or(RenderError::ReadbackFailed)?;
         let depth = depth.flatten().ok_or(RenderError::ReadbackFailed)?;
-        if rgba.len() != (WIDTH * HEIGHT * 4) as usize {
+        let [width, height] = self.size;
+        if rgba.len() != (width * height * 4) as usize {
             return Err(RenderError::ReadbackFailed);
         }
-        let metres = depth::decode_at_size(&depth, self.inverse_projection, [WIDTH, HEIGHT])?;
+        let metres = depth::decode_at_size(&depth, self.inverse_projection, self.size)?;
         Ok(Some(RgbdFrame {
             epoch: self.stamp.0,
             time: self.stamp.1,
@@ -74,17 +76,15 @@ pub(super) fn request(
     calibration: Calibration,
 ) -> Result<RgbdPending, RenderError> {
     let config = calibration.config();
-    if (config.width, config.height) != (WIDTH, HEIGHT) {
-        return Err(RenderError::InvalidCameraDimensions);
-    }
+    let (width, height) = (config.width, config.height);
     for (texture, format) in [
         (color, TextureFormat::Rgba8UnormSrgb),
         (depth, TextureFormat::Depth32Float),
     ] {
         if texture.format() != format
             || texture.sample_count() != 1
-            || texture.width() != WIDTH
-            || texture.height() != HEIGHT
+            || texture.width() != width
+            || texture.height() != height
             || !texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
         {
             return Err(RenderError::NotReady);
@@ -93,7 +93,7 @@ pub(super) fn request(
     let buffers = std::array::from_fn::<_, 2, _>(|_| {
         device.create_buffer(&BufferDescriptor {
             label: Some("rgbd_cut_readback"),
-            size: u64::from(WIDTH) * u64::from(HEIGHT) * 4,
+            size: u64::from(depth::padded_row(width)) * u64::from(height),
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         })
@@ -119,13 +119,13 @@ pub(super) fn request(
                 buffer,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(WIDTH * 4),
-                    rows_per_image: Some(HEIGHT),
+                    bytes_per_row: Some(depth::padded_row(width)),
+                    rows_per_image: Some(height),
                 },
             },
             wgpu::Extent3d {
-                width: WIDTH,
-                height: HEIGHT,
+                width,
+                height,
                 depth_or_array_layers: 1,
             },
         );
@@ -144,7 +144,7 @@ pub(super) fn request(
                     let bytes = mapped
                         .slice(..)
                         .get_mapped_range()
-                        .map(|view| view.to_vec())
+                        .map(|view| depth::without_padding(&view, width))
                         .ok();
                     mapped.unmap();
                     bytes
@@ -159,6 +159,7 @@ pub(super) fn request(
     }
     Ok(RgbdPending {
         stamp,
+        size: [width, height],
         valid: true,
         inverse_projection: calibration.render_projection().as_dmat4().inverse(),
         planes,
@@ -173,6 +174,7 @@ mod tests {
     fn pending() -> RgbdPending {
         RgbdPending {
             stamp: (7, Duration::from_millis(11)),
+            size: [WIDTH, HEIGHT],
             valid: true,
             inverse_projection: DMat4::IDENTITY,
             planes: std::array::from_fn(|_| Arc::new(PlaneResult::default())),

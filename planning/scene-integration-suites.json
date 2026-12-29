@@ -41,6 +41,7 @@
       "crates/gz-sim-scene/tests/logical_camera.rs",
       "crates/gz-sim-scene/tests/material_force.rs",
       "crates/gz-sim-scene/tests/model_contacts.rs",
+      "crates/gz-sim-scene/tests/occupancy_map.rs",
       "crates/gz-sim-scene/tests/odometry_publisher.rs",
       "crates/gz-sim-scene/tests/odometry_rotation_offsets.rs",
       "crates/gz-sim-scene/tests/prospective_box_timing.rs",
@@ -61,6 +62,7 @@
       "crates/gz-sim-scene/tests/capsule_cable_guide.rs",
       "crates/gz-sim-scene/tests/compliant_weld.rs",
       "crates/gz-sim-scene/tests/contact_promotion.rs",
+      "crates/gz-sim-scene/tests/faults.rs",
       "crates/gz-sim-scene/tests/local_plane_readout.rs",
       "crates/gz-sim-scene/tests/local_robot_contact_peers.rs",
       "crates/gz-sim-scene/tests/local_robot_screw.rs",
@@ -77,7 +79,8 @@
       "crates/gz-sim-scene/tests/sliding_vertex.rs",
       "crates/gz-sim-scene/tests/tpe.rs",
       "crates/gz-sim-scene/tests/upstream_double_pendulum.rs",
-      "crates/gz-sim-scene/tests/urdf_loading.rs"
+      "crates/gz-sim-scene/tests/urdf_loading.rs",
+      "crates/gz-sim-scene/tests/visual_links.rs"
     ],
     "scene_suite_03": [
       "crates/gz-sim-scene/tests/air_pressure_noise.rs",

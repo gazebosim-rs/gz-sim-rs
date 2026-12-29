@@ -3,6 +3,10 @@
 
 # M5: bounded RGB camera delivery
 
+Images now take any supported size; see
+[image sizes](CAMERA_CALIBRATION.md#image-sizes). This page records the original
+64×64 work.
+
 Accepted at simulator Main `60a3a710`; see [M5_ACCEPTANCE.md](M5_ACCEPTANCE.md).
 One configured SDF RGB camera uses existing offscreen Bevy rendering and bounded
 canonical image publication. Network/GPU waits stay outside critical simulation

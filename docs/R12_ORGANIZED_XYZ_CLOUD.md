@@ -3,6 +3,10 @@
 
 # R12: one organized 64 by 64 XYZ depth cloud
 
+Images now take any supported size; see
+[image sizes](CAMERA_CALIBRATION.md#image-sizes). This page records the original
+64×64 work.
+
 Root adopted the original independently Source-cleared contract at SHA
 `8a8e65b0625fe9def8a88e18f30847ff59627c6040a9cfda036933d638d22a88`
 over accepted R11 Main `1ddf459e10453b081086a8c6e3225aa4fae8641b`.

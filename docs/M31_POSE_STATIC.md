@@ -4,8 +4,8 @@
 # Static-vector PosePublisher
 
 The built-in `gz::sim::systems::PosePublisher` accepts `static_publisher=true`
-for one loaded flat top-level Rapier model. All direct links must be selected;
-model pose is optional, and the total selection is bounded to 128 records.
+for one loaded flat top-level model on the Rapier or multifidelity engine. Links,
+the model's pose or both may be selected, up to 128 records.
 The model must have a valid direct canonical link and joints must name direct
 links without scopes (`world` is allowed as a parent). Existing joint/backend
 restrictions apply. Ordinary M27 publication and defaults are unchanged.
@@ -72,7 +72,6 @@ that authoring Source alone has executed them.
 Pinned reference: Sim `71c60db31fddd5c98d2aa689e9a2cccb3548a0a3`,
 `src/systems/pose_publisher/PosePublisher.cc` SHA-256
 `e70f34969f0fa128da64e60803423d83327ab7a6e9ca9d1f6caf6761582e705b`.
-Nested models, sensor/visual/collision poses, individual Pose messages, multiple
-publishers, dynamic system plugins, native hash order and performance parity
+Nested models, sensor/visual/collision poses, dynamic system plugins, native hash order and performance parity
 remain outside this bounded feature. This is a Source feature increment, with
 no new installer/browser proof or change to the accepted M29 installed preview.
