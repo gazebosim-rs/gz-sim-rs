@@ -3,7 +3,7 @@
 //! Bounded built-in JointStatePublisher, following gz-sim 71c60db3.
 //! No force measurement is available: the canonical consumer must omit force.
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Immutable loaded publication metadata; mutation does not reconfigure a system.
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -33,6 +33,8 @@ impl JointStateKind {
 /// Native joint pose is construction pose relative to the child, not world pose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct JointStateJointPublication {
+    /// Which of the model's publisher plugins names the joint. Each sends its own message.
+    pub plugin: usize,
     pub kind: JointStateKind,
     pub id: u64,
     pub name: String,
@@ -78,7 +80,8 @@ pub(super) struct Publisher {
 pub(super) struct Installed;
 
 pub(super) struct Plan {
-    names: BTreeSet<String>,
+    /// Each published joint, with the index of its publisher.
+    names: BTreeMap<String, usize>,
     topic: String,
     period: Duration,
 }
@@ -120,16 +123,33 @@ fn valid_topic(topic: &str) -> bool {
             .any(|part| topic.contains(part))
 }
 
+/// The model's publishers send at one instant to one topic, each its own joints.
 pub(super) fn parse(model: &Model) -> Result<Option<Plan>, LoadError> {
-    let mut plugins = model.plugins.iter().filter(|plugin| is_plugin(plugin));
-    let Some(plugin) = plugins.next() else {
-        return Ok(None);
-    };
-    require(
-        plugins.next().is_none(),
-        &model.scoped_name,
-        "multiple joint-state publishers",
-    )?;
+    let mut merged: Option<Plan> = None;
+    for (index, plugin) in model.plugins.iter().filter(|p| is_plugin(p)).enumerate() {
+        let mut plan = parse_plugin(model, index, plugin)?;
+        if let Some(earlier) = merged {
+            let count = earlier.names.len() + plan.names.len();
+            plan.names.extend(earlier.names);
+            require(
+                plan.names.len() == count
+                    && plan.topic == earlier.topic
+                    && plan.period == earlier.period,
+                &model.scoped_name,
+                "joint-state publishers with different topics or rates, or a shared joint",
+            )?;
+        }
+        require(
+            plan.names.len() <= 128,
+            &model.scoped_name,
+            "joint-state joint count",
+        )?;
+        merged = Some(plan);
+    }
+    Ok(merged)
+}
+
+fn parse_plugin(model: &Model, index: usize, plugin: &sdformat::Plugin) -> Result<Plan, LoadError> {
     require(
         plugin.xml.len() <= 65536,
         &model.scoped_name,
@@ -189,7 +209,7 @@ pub(super) fn parse(model: &Model) -> Result<Option<Plan>, LoadError> {
         names.extend(model.joints.iter().map(|joint| joint.name.clone()));
     }
     require(
-        !names.is_empty() && names.len() <= 128,
+        !names.is_empty(),
         &model.scoped_name,
         "joint-state joint count",
     )?;
@@ -201,11 +221,11 @@ pub(super) fn parse(model: &Model) -> Result<Option<Plan>, LoadError> {
     )?;
     let topic = topic.unwrap_or_else(|| format!("/world/{world}/model/{}/joint_state", model.name));
     require(valid_topic(&topic), &model.scoped_name, "joint-state topic")?;
-    Ok(Some(Plan {
-        names,
+    Ok(Plan {
+        names: names.into_iter().map(|name| (name, index)).collect(),
         topic,
         period: rate.unwrap_or(Duration::ZERO),
-    }))
+    })
 }
 
 impl Plan {
@@ -242,7 +262,7 @@ impl Plan {
             model
                 .joints
                 .iter()
-                .filter(|j| self.names.contains(&j.name))
+                .filter(|j| self.names.contains_key(&j.name))
                 .all(|j| {
                     use sdformat::JointKind::{
                         Ball, Prismatic, Revolute, Revolute2, Screw, Universal,
@@ -279,7 +299,7 @@ pub(super) fn build(
     plan: &Plan,
 ) -> Result<(), LoadError> {
     let mut metadata = Vec::with_capacity(plan.names.len());
-    for name in &plan.names {
+    for (name, &plugin) in &plan.names {
         let scoped = format!("{}::{name}", model.scoped_name);
         let node = sim
             .world()
@@ -348,6 +368,7 @@ pub(super) fn build(
             ([0.0; 3], 0.0, 0.0, 0.0)
         };
         metadata.push(JointStateJointPublication {
+            plugin,
             kind,
             id: node.get::<EntityId>().expect("loaded joint identity").get(),
             name: name.clone(),

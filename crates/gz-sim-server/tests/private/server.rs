@@ -1030,7 +1030,7 @@ fn pose_publication_reports_invalid_frames_and_bounded_transport_failure() {
     assert_eq!(bounded.counters().poses_queued, 0);
 }
 
-fn public_id(server: &Server, name: &str) -> u64 {
+pub(crate) fn public_id(server: &Server, name: &str) -> u64 {
     server
         .simulation()
         .world()
