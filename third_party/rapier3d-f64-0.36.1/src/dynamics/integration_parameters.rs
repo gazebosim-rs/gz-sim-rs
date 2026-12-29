@@ -1,7 +1,7 @@
 #[cfg(all(doc, feature = "alloc"))]
 use super::RigidBodyActivation;
-use crate::math::Real;
-use simba::simd::SimdRealField;
+use crate::math::{Real, SimdReal};
+use simba::simd::{SimdBool, SimdPartialOrd, SimdRealField, SimdValue};
 
 // NOTE: the 2x2 block solver (`block-solver` feature) runs in BOTH passes and solves the COMPLIANT
 //       LCP `(K + C, b)`, `C = diag((1/ms_i - 1) k_ii)` — the coupled soft step — so it shares
@@ -339,6 +339,33 @@ pub struct IntegrationParameters {
 }
 
 impl IntegrationParameters {
+    /// The CFM factor and ERP (over the timestep) of each lane's contacts. Lanes where
+    /// `is_static` is one, not zero, touch a fixed body, `stiffness` times as stiff.
+    pub(crate) fn contact_coefficients(
+        &self,
+        is_static: SimdReal,
+        stiffness: SimdReal,
+    ) -> (SimdReal, SimdReal) {
+        let dynamic = &self.contact_softness;
+        let fixed = &self.static_contact_softness;
+        let mut fixed_cfm = SimdReal::splat(fixed.cfm_factor(self.dt));
+        if stiffness.simd_ne(SimdReal::splat(1.0)).any() {
+            let one = SimdReal::splat(1.0);
+            fixed_cfm = one / (one + SimdReal::splat(fixed.cfm_coeff(self.dt)) / stiffness);
+        }
+        let blend = |dynamic: Real, fixed: SimdReal| {
+            let dynamic = SimdReal::splat(dynamic);
+            dynamic + is_static * (fixed - dynamic)
+        };
+        (
+            blend(dynamic.cfm_factor(self.dt), fixed_cfm),
+            blend(
+                dynamic.erp_inv_dt(self.dt),
+                SimdReal::splat(fixed.erp_inv_dt(self.dt)),
+            ),
+        )
+    }
+
     /// The inverse of the time-stepping length, i.e. the steps per seconds (Hz).
     ///
     /// This is zero if `self.dt` is zero.

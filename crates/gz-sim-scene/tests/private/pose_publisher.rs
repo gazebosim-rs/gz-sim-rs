@@ -54,6 +54,7 @@ fn pose_configuration_preserves_native_defaults_and_checked_frequency_without_se
     assert!(!p.model && p.links);
     assert_eq!(p.topic, "/model/rig/pose");
     assert_eq!(p.period, Duration::ZERO);
+    assert!(p.vector && !parse(&configured("")).unwrap().unwrap().vector);
     let p=parse(&configured("<use_pose_vector_msg>true</use_pose_vector_msg><publish_link_pose>false</publish_link_pose><publish_model_pose>true</publish_model_pose><update_frequency>3</update_frequency><topic>/custom/pose</topic>")).unwrap().unwrap();
     assert!(p.model && !p.links);
     assert_eq!(p.period, Duration::from_nanos(333_333_333));
@@ -74,10 +75,7 @@ fn pose_configuration_preserves_native_defaults_and_checked_frequency_without_se
 #[test]
 fn pose_configuration_refuses_unsupported_publication_without_dropping_scene_entities() {
     for content in [
-        "",
-        "<use_pose_vector_msg>false</use_pose_vector_msg>",
-        "<use_pose_vector_msg>true</use_pose_vector_msg><publish_link_pose>false</publish_link_pose>",
-        "<use_pose_vector_msg>true</use_pose_vector_msg><static_publisher>true</static_publisher><publish_model_pose>true</publish_model_pose><publish_link_pose>false</publish_link_pose>",
+        "<publish_link_pose>false</publish_link_pose>",
         "<use_pose_vector_msg>true</use_pose_vector_msg><static_update_frequency>1</static_update_frequency>",
     ] {
         assert!(parse(&configured(content)).is_err(), "{content}");
@@ -176,6 +174,8 @@ fn pose_plan_domain_is_flat_rapier_and_one_publisher_static_models_are_not_stati
     let p = parse(&m).unwrap().unwrap();
     p.validate(&m, &sim, Some("rapier"), (true, false)).unwrap();
     p.validate(&m, &sim, Some("rapier"), (true, true)).unwrap();
+    p.validate(&m, &sim, Some("multifidelity"), (true, true))
+        .unwrap();
     for engine in [None, Some("tpe")] {
         assert!(p.validate(&m, &sim, engine, (true, false)).is_err());
     }
