@@ -1226,6 +1226,7 @@ impl Multibody {
                 rhs_wo_bias: 0.0,
                 cfm_coeff: 0.0,
                 cfm_gain: 0.0,
+                dead_band: 0.0,
                 writeback_id: WritebackId::Dof(0),
             };
 

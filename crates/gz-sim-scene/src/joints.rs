@@ -67,7 +67,7 @@ pub struct UniversalJointSample {
     pub epoch: u64,
 }
 
-fn mixed_robot(model: &Model) -> bool {
+pub(super) fn mixed_robot(model: &Model) -> bool {
     model.joints.iter().any(|j| {
         matches!(
             j.kind,
@@ -110,7 +110,9 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
             ) && joint.axis.as_ref().is_some_and(|axis| {
                 (joint.kind == sdformat::JointKind::Prismatic
                     || axis.lower == f64::NEG_INFINITY && axis.upper == f64::INFINITY)
+                    && axis.velocity == f64::INFINITY
                     && axis.dynamics.damping == 0.
+                    && axis.dynamics.friction == 0.
                     && axis.dynamics.spring_stiffness == 0.
             })
         })
@@ -367,7 +369,7 @@ fn validate_axis(
     name: &str,
     driven: bool,
     allow_stops: bool,
-    allow_spring: bool,
+    robot: bool,
 ) -> Result<bool, LoadError> {
     let axis = settings.ok_or_else(|| LoadError::Unsupported {
         entity: name.to_owned(),
@@ -402,13 +404,7 @@ fn validate_axis(
                             | sdformat::JointKind::Universal
                             | sdformat::JointKind::Revolute2
                     ) && axis.effort >= 0.)
-                    && (axis.velocity == f64::INFINITY
-                        || matches!(
-                            kind,
-                            sdformat::JointKind::Universal
-                                | sdformat::JointKind::Revolute2
-                                | sdformat::JointKind::Screw
-                        ) && axis.velocity >= 0.)
+                    && (axis.velocity == f64::INFINITY || robot && axis.velocity >= 0.)
             })
             && axis.stiffness == 1e8
             && axis.dissipation == 1.0,
@@ -417,25 +413,32 @@ fn validate_axis(
     )?;
     let dynamics = &axis.dynamics;
     require(
-        dynamics.friction == 0.0
-            && if allow_spring {
-                dynamics.damping.is_finite()
-                    && dynamics.damping >= 0.
-                    && dynamics.spring_stiffness.is_finite()
-                    && dynamics.spring_stiffness >= 0.
-                    && dynamics.spring_reference.is_finite()
-                    && (dynamics.spring_stiffness > 0. || dynamics.spring_reference == 0.)
-            } else {
-                dynamics.damping == 0.
-                    && dynamics.spring_reference == 0.
-                    && dynamics.spring_stiffness == 0.
-            },
+        if robot {
+            (dynamics.friction == 0.
+                || dynamics.friction > 0.
+                    && matches!(
+                        kind,
+                        sdformat::JointKind::Revolute | sdformat::JointKind::Prismatic
+                    ))
+                && dynamics.damping.is_finite()
+                && dynamics.damping >= 0.
+                && dynamics.spring_stiffness.is_finite()
+                && dynamics.spring_stiffness >= 0.
+                && dynamics.spring_reference.is_finite()
+                && (dynamics.spring_stiffness > 0. || dynamics.spring_reference == 0.)
+        } else {
+            dynamics.friction == 0.
+                && dynamics.damping == 0.
+                && dynamics.spring_reference == 0.
+                && dynamics.spring_stiffness == 0.
+        },
         name,
         "joint dynamics",
     )?;
     Ok(bounded)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build(
     sdf: &Sdf,
     model: &Model,
@@ -444,6 +447,7 @@ pub(super) fn build(
     sim: &mut Simulation,
     backend: &mut PhysicsBackend,
     construction: JointConstruction<'_>,
+    drive_wheels: &[&str],
 ) -> Result<(), LoadError> {
     let robot = mixed_robot(model);
     let mut order: Vec<_> = (0..model.joints.len()).collect();
@@ -572,14 +576,22 @@ pub(super) fn build(
             } else {
                 local.add_robot_joint(parent_body, body, pose.translation, motion)?
             };
+            let friction = joint.axis.as_ref().map_or(0., |a| a.dynamics.friction);
+            if friction != 0. {
+                local.set_robot_joint_friction(id, friction)?;
+            }
             let limits = [joint.axis.as_ref(), joint.axis2.as_ref()]
                 .map(|axis| axis.map(|a| a.velocity).filter(|v| v.is_finite()));
-            if matches!(
-                motion,
-                RobotJoint::Universal { .. } | RobotJoint::Screw { .. }
-            ) && limits.iter().any(Option::is_some)
-            {
-                local.set_joint_angular_speed_limits(id, limits)?;
+            // A drive bounds the speed of its own wheels.
+            if limits.iter().any(Option::is_some) && !drive_wheels.contains(&joint.name.as_str()) {
+                if matches!(
+                    motion,
+                    RobotJoint::Universal { .. } | RobotJoint::Screw { .. }
+                ) {
+                    local.set_joint_angular_speed_limits(id, limits)?;
+                } else {
+                    local.set_robot_joint_speed_limit(id, limits[0])?;
+                }
             }
             id
         } else if joint.kind == sdformat::JointKind::Fixed {

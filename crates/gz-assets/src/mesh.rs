@@ -73,12 +73,6 @@ fn relative(value: &str) -> bool {
 }
 /// The file of a whole local glTF, STL or OBJ mesh with a positive scale. Does not read it.
 pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
-    if mesh.optimization != sdformat::MeshOptimization::None || mesh.convex_decomposition.is_some()
-    {
-        return Err(invalid(
-            "mesh collision optimization/decomposition requests are unsupported",
-        ));
-    }
     if !mesh.submesh.is_empty() || mesh.center_submesh {
         return Err(invalid(
             "mesh collision submesh selection/recentering is unsupported",
@@ -90,6 +84,9 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     let base = url::Url::parse(&mesh.source.uri).map_err(|e| invalid(e.to_string()))?;
     if base.scheme() != "file" {
         return Err(invalid("mesh collision source must be a local SDF file"));
+    }
+    if crate::is_resource(&mesh.uri) {
+        return Err(invalid(format!("no resource path has {}", mesh.uri)));
     }
     let uri = base.join(&mesh.uri).map_err(|e| invalid(e.to_string()))?;
     if uri.scheme() != "file" || uri.query().is_some() || uri.fragment().is_some() {
@@ -126,8 +123,23 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
 /// Materials of an OBJ, attributes of an STL, and triangles of both that have two equal
 /// corners on an edge of another, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
+/// A mesh that asks for another surface than its own is refused.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
+    if mesh.optimization != sdformat::MeshOptimization::None || mesh.convex_decomposition.is_some()
+    {
+        return Err(invalid(
+            "mesh collision optimization/decomposition requests are unsupported",
+        ));
+    }
     load_file(&local_path(mesh)?, mesh.scale, Detail::Shape)
+}
+
+/// Decode the vertices of a mesh whose convex hull is the collision, as [`load`] does.
+pub fn load_hull_points(mesh: &sdformat::Mesh) -> Result<Vec<[f64; 3]>, MeshError> {
+    if mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition {
+        return Err(invalid("mesh collision decomposition is unsupported"));
+    }
+    load_file(&local_path(mesh)?, mesh.scale, Detail::Shape).map(|mesh| mesh.vertices)
 }
 
 /// What an image of a mesh in one color shows, for a path from [`local_path`], unscaled. Unlike
