@@ -40,6 +40,7 @@ mod poses;
 mod rates;
 mod removals;
 mod reset;
+mod set_physics;
 mod set_pose;
 mod world_io;
 
@@ -161,9 +162,13 @@ pub enum Error {
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
+    Weld(#[from] gz_sim_scene::WeldError),
+    #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
     #[error(transparent)]
     Base(#[from] gz_sim_scene::BaseError),
+    #[error(transparent)]
+    Actor(#[from] gz_sim_scene::ActorError),
     #[error(transparent)]
     Fault(#[from] gz_sim_scene::FaultError),
 }
@@ -247,6 +252,8 @@ pub struct Counters {
     pub interest_failures: u64,
     pub pose_failures: u64,
     pub invalid_pose_frames: u64,
+    pub physics_set: u64,
+    pub physics_requests_rejected: u64,
     pub poses_set: u64,
     pub pose_requests_rejected: u64,
     pub removals_queued: u64,
@@ -1401,6 +1408,15 @@ fn time(nanos: i128) -> Result<Time, Error> {
     })
 }
 
+/// The inverse of [`time`], for a time that is not negative.
+fn duration(time: Time) -> Result<Duration, Error> {
+    let nanos = u32::try_from(time.nsec).ok().filter(|&n| n < 1_000_000_000);
+    match (u64::try_from(time.sec), nanos) {
+        (Ok(sec), Some(nanos)) => Ok(Duration::new(sec, nanos)),
+        _ => Err(Error::TimeRange),
+    }
+}
+
 fn clock(sim: Duration, real: Duration, system: SystemTime) -> Result<Clock, Error> {
     let system = match system.duration_since(UNIX_EPOCH) {
         Ok(duration) => duration.as_nanos() as i128,
@@ -1428,12 +1444,16 @@ pub struct Server {
     interest_policy: InterestPolicy,
     removals: removals::Removals,
     pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    real_time_factor: f64,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
     joint_controllers: Option<joint_controllers::Controllers>,
     command_budget: NonZeroUsize,
     pending_steps: u64,
+    /// The simulation time to pause at.
+    run_until: Option<Duration>,
     pending_reset: bool,
     prepared_reset: Option<UpdateInfo>,
     reset_failed: bool,
@@ -1714,15 +1734,18 @@ impl Server {
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
         let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
-        let [remove, remove_blocking, pose_requests] = world_io.service_inputs([
-            vec![(service("remove")?, "gz.msgs.Entity")],
-            vec![(service("remove/blocking")?, "gz.msgs.Entity")],
-            vec![
-                (service("set_pose")?, "gz.msgs.Pose"),
-                (service("set_pose_vector")?, "gz.msgs.Pose_V"),
-            ],
-        ])?;
+        let [remove, remove_blocking, pose_requests, physics_requests] =
+            world_io.service_inputs([
+                vec![(service("remove")?, "gz.msgs.Entity")],
+                vec![(service("remove/blocking")?, "gz.msgs.Entity")],
+                vec![
+                    (service("set_pose")?, "gz.msgs.Pose"),
+                    (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+                ],
+                vec![(service("set_physics")?, "gz.msgs.Physics")],
+            ])?;
         let removals = removals::Removals::new([remove, remove_blocking]);
+        let real_time_factor = gz_sim_scene::declared_real_time_factor(&simulation);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()
@@ -1943,12 +1966,15 @@ impl Server {
             interest_policy: InterestPolicy::default(),
             removals,
             pose_requests,
+            physics_requests,
+            real_time_factor,
             rates,
             forces,
             diff_drive,
             joint_controllers,
             command_budget,
             pending_steps: 0,
+            run_until: None,
             pending_reset: false,
             prepared_reset: None,
             reset_failed: false,
@@ -2142,6 +2168,22 @@ impl Server {
         )?)
     }
 
+    /// Weld two links where they are, as [`gz_sim_scene::weld_links`].
+    pub fn weld_links(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::weld_links(
+            &mut self.simulation,
+            parent_link,
+            child_link,
+        )?)
+    }
+
+    /// Release two welded links, as [`gz_sim_scene::release_weld`].
+    pub fn release_weld(&mut self, a: u64, b: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::release_weld(&mut self.simulation, a, b)?)
+    }
+
     /// Remove only a model in the bounded world-edit domain: no registered
     /// sensor/controller endpoints can be introduced or retired through this API.
     pub fn remove_editable_model(&mut self, id: u64) -> Result<Vec<u64>, Error> {
@@ -2225,6 +2267,33 @@ impl Server {
             &mut self.simulation,
             model,
             recharging,
+        )?)
+    }
+
+    /// Move a kinematic model along a script, as [`gz_sim_scene::set_actor_script`].
+    pub fn set_actor_script(
+        &mut self,
+        model: u64,
+        script: &gz_sim_scene::ActorScript,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_actor_script(
+            &mut self.simulation,
+            model,
+            script,
+        )?)
+    }
+
+    /// Stop a scripted model, as [`gz_sim_scene::clear_actor_script`].
+    pub fn clear_actor_script(&mut self, model: u64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::clear_actor_script(
+            &mut self.simulation,
+            model,
         )?)
     }
 
@@ -2600,6 +2669,10 @@ impl Server {
                 self.set_paused(true);
             }
         }
+        if !info.paused && self.run_until.is_some_and(|end| info.sim_time >= end) {
+            self.run_until = None;
+            self.set_paused(true);
+        }
         self.counters.controls_rejected = self.counters.controls_rejected.saturating_add(
             self.world_io
                 .rejected
@@ -2637,6 +2710,7 @@ impl Server {
         self.removals
             .poll(&self.world_io, self.command_budget, &mut self.counters)?;
         self.poll_set_pose()?;
+        self.poll_set_physics()?;
         if let Some(forces) = &mut self.forces {
             forces.poll(
                 &mut self.simulation,
@@ -2799,9 +2873,12 @@ impl Server {
         if self.simulation.validate_steps(0).is_err() {
             return false;
         }
-        if control.seed != 0 || control.run_to_sim_time.is_some() {
+        if control.seed != 0 {
             return false;
         }
+        let Ok(run_until) = control.run_to_sim_time.map(duration).transpose() else {
+            return false;
+        };
         let rewind = control
             .reset
             .is_some_and(|reset| reset.all || reset.time_only);
@@ -2834,6 +2911,13 @@ impl Server {
         };
         self.pending_steps = pending;
         self.pending_reset = rewind;
+        // A time already reached asks for nothing, as upstream.
+        let from = if rewind {
+            Duration::ZERO
+        } else {
+            self.simulation.elapsed()
+        };
+        self.run_until = run_until.filter(|&end| end > from);
         self.set_paused(control.pause && count == 0);
         true
     }

@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use gz_sim_core::Simulation;
-use gz_sim_scene::WorldPhysics;
 use gz_sim_server::Server;
 use signal_hook::{
     consts::{SIGINT, SIGTERM},
@@ -435,13 +434,10 @@ fn run_selected_camera_http_port(
         lifecycle_sdf,
         recording_path,
     } = viewer;
-    let factor = simulation
-        .world()
-        .get_resource::<WorldPhysics>()
-        .and_then(WorldPhysics::selected)
-        .map_or(1.0, |physics| physics.real_time_factor);
-    let period = wall_period(simulation.step_duration(), factor)?;
     // Validate the wall-clock range before creating workers or advancing physics.
+    let step = simulation.step_duration();
+    let factor = gz_sim_scene::declared_real_time_factor(&simulation);
+    let period = wall_period(step, factor)?;
     Instant::now()
         .checked_add(period)
         .ok_or_else(|| io::Error::other("real-time update period exceeds wall-clock range"))?;
@@ -501,7 +497,11 @@ fn run_selected_camera_http_port(
         if iterations != 0 && completed == iterations {
             break;
         }
-        let delay = if info.paused { POLL_INTERVAL } else { period };
+        let delay = if info.paused {
+            POLL_INTERVAL
+        } else {
+            wall_period(step, runtime.server().real_time_factor())?
+        };
         let deadline = started
             .checked_add(delay)
             .ok_or_else(|| io::Error::other("real-time update deadline overflow"))?;

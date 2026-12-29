@@ -405,3 +405,49 @@ fn listen_line(process: &mut Process) -> String {
     process.0.as_mut().unwrap().stderr = Some(err);
     line.unwrap()
 }
+
+#[test]
+fn a_running_world_takes_a_new_real_time_factor() {
+    use gz_sim_proto::{
+        msgs::{Boolean, Physics},
+        prost::Message,
+    };
+    use zenoh::Wait;
+
+    // 200 steps take 20 s at the factor the world declares.
+    let directory = tempfile::tempdir().unwrap();
+    let world = directory.path().join("slow.sdf");
+    std::fs::write(
+        &world,
+        "<sdf version='1.12'><world name='default'><physics type='ode'>\
+         <max_step_size>0.001</max_step_size><real_time_factor>0.01</real_time_factor>\
+         </physics></world></sdf>",
+    )
+    .unwrap();
+    let mut network = Network::new();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+    command
+        .arg(&world)
+        .args(["--server", "--run", "--iterations", "200"]);
+    let mut server = Process(Some(network.spawn_server(&mut command)));
+    let session = network.session();
+    let faster = Physics {
+        real_time_factor: 10.0,
+        ..Default::default()
+    };
+    let key = network.key("/world/default/set_physics");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let set = loop {
+        assert!(Instant::now() < deadline, "no reply from set_physics");
+        let replies = session.get(&key).payload(faster.encode_to_vec());
+        let replies = replies.timeout(Duration::from_secs(2)).wait().unwrap();
+        if let Ok(sample) = replies.recv().map(|reply| reply.into_result().unwrap()) {
+            break Boolean::decode(sample.payload().to_bytes().as_ref()).unwrap();
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert!(set.data);
+    let output = server.wait(Duration::from_secs(5));
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"simulation_ns=200000000 iterations=200\n");
+}
