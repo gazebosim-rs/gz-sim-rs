@@ -293,15 +293,8 @@ pub(super) fn preflight(
                     &world.name,
                     "air_speed finite world wind",
                 )?;
-                let expected = sdformat::Atmosphere::default();
-                let at = &world.atmosphere;
                 require(
-                    at.atmosphere_type == expected.atmosphere_type
-                        && at.temperature_kelvin == expected.temperature_kelvin
-                        && at.temperature_gradient == expected.temperature_gradient
-                        && at.pressure == expected.pressure
-                        && at.source.is_none()
-                        && at.xml.is_none(),
+                    crate::producer_guard::default_atmosphere(world),
                     &world.name,
                     "air_speed default atmosphere",
                 )?;
