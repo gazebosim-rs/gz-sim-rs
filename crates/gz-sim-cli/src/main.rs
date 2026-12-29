@@ -118,6 +118,10 @@ struct Args {
     /// Override the SDF physics step, in nanoseconds.
     #[arg(long)]
     step_ns: Option<NonZeroU64>,
+    /// Seed of the sensor and odometry noise. The same seed gives each the same
+    /// sequence of noise; a reset starts it again.
+    #[arg(long, default_value_t = 0, conflicts_with = "replay")]
+    seed: u64,
     /// Serve one local gzweb-rs WebSocket client; default HTTP ports are 8080, 8081 and 8082.
     #[arg(long, requires = "server", value_parser = clap::value_parser!(u16).range(1..))]
     web_viewer: Option<u16>,
@@ -233,10 +237,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
         let resource = resolver.read_world(&args.file)?;
+        let mut noise_seed = [0; 32];
+        noise_seed[..8].copy_from_slice(&args.seed.to_le_bytes());
         let options = gz_sim_scene::WorldLoadOptions {
             engine,
             step: args.step_ns.map(|step| Duration::from_nanos(step.get())),
-            noise_seed: [0; 32],
+            noise_seed,
             gpu_worker: args.physics_worker.as_deref(),
         };
         // Scene features may also be enabled by another workspace consumer.

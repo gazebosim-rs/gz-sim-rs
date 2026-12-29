@@ -253,6 +253,54 @@ fn finite_budget_counts_advancing_steps_across_pause_and_reset() {
 }
 
 #[test]
+fn the_seed_flag_chooses_the_sensor_noise() {
+    use gz_sim_proto::{
+        msgs::{Altimeter, WorldControl},
+        prost::Message,
+    };
+    use zenoh::Wait;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let position = |seed: &[&str]| {
+        let mut network = Network::new();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+        command
+            .arg(root.join("examples/m21_altimeter_noise.sdf"))
+            .args(["--server", "--iterations", "100"])
+            .args(seed)
+            .env_remove("SDF_PATH")
+            .env_remove("GZ_SIM_RESOURCE_PATH");
+        let mut server = Process(Some(network.spawn_server(&mut command)));
+        let session = network.session();
+        let samples = session
+            .declare_subscriber(network.key("/m21/altimeter"))
+            .wait()
+            .unwrap();
+        network.control(
+            &session,
+            WorldControl {
+                pause: true,
+                multi_step: 100,
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        );
+        let sample = samples
+            .recv_timeout(Duration::from_secs(8))
+            .unwrap()
+            .expect("a sample within the timeout");
+        let stopped = server.wait(Duration::from_secs(5));
+        assert!(stopped.status.success(), "{stopped:?}");
+        Altimeter::decode(sample.payload().to_bytes().as_ref())
+            .unwrap()
+            .vertical_position
+    };
+    let default = position(&[]);
+    let five = position(&["--seed", "5"]);
+    assert_eq!(position(&["--seed", "5"]), five);
+    assert_ne!(five, default);
+}
+
+#[test]
 fn second_termination_signal_exits_when_final_output_is_blocked() {
     use gz_sim_proto::{msgs::Clock, prost::Message};
     use std::{
