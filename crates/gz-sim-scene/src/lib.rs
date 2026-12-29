@@ -1446,14 +1446,12 @@ fn build_model(
         )?;
     }
     let drive_plan = diff_drive::parse(model, context.engine == PhysicsEngine::MultiFidelity)?;
-    let drive_pose = sdf.pose_of(&model.scoped_name, context.world)?;
     if let Some(plan) = &drive_plan {
         plan.validate(
             model,
             sim,
             backend.as_ref().map(|backend| backend.engine()),
             (top_level, parent.is_static || model.is_static),
-            drive_pose,
         )?;
     }
     let actuated: Vec<_> = drive_plan

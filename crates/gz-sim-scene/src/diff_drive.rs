@@ -63,7 +63,6 @@ impl Plan {
         sim: &Simulation,
         engine: Option<&str>,
         placement: (bool, bool),
-        pose: Transform,
     ) -> Result<(), LoadError> {
         require(
             matches!(engine, Some("rapier" | "multifidelity")) && placement.0 && !placement.1,
@@ -79,11 +78,6 @@ impl Plan {
                 < MAX_DIFF_DRIVES,
             &model.scoped_name,
             "multiple differential-drive systems",
-        )?;
-        require(
-            pose.rotation[0].abs() <= POSE_TOLERANCE && pose.rotation[1].abs() <= POSE_TOLERANCE,
-            &model.scoped_name,
-            "non-planar DiffDrive initial frame",
         )?;
         model::Geometry::new(self.0.radius, self.0.separation).map_err(|_| {
             LoadError::Unsupported {
