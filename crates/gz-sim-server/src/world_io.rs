@@ -38,7 +38,7 @@ pub(super) use crate::magnetometer_io::MagnetometerOutput;
 pub(super) use crate::odometry_publisher_io::{
     GroundTruthOdometryChannel, GroundTruthOdometryOutput,
 };
-pub(super) use crate::pose_publisher_io::PosePublisherOutput;
+pub(super) use crate::pose_publisher_io::{PoseMessage, PosePublisherOutput};
 
 const TCP_PROFILE: [(&str, u64); 5] = [
     ("transport/link/tx/lease", 1000),
@@ -95,12 +95,25 @@ impl Drop for ControlResponse {
 }
 
 pub(super) struct ControlRequest {
+    /// The place of its service among those of its queue.
+    pub(super) service: usize,
     pub(super) payload: Vec<u8>,
     response: mpsc::SyncSender<ControlResponse>,
     reply_failures: Arc<AtomicU64>,
 }
 
 impl ControlRequest {
+    /// The next request that waits, if any.
+    pub(super) fn next(
+        requests: &mpsc::Receiver<Self>,
+    ) -> std::result::Result<Option<Self>, crate::Error> {
+        match requests.try_recv() {
+            Ok(request) => Ok(Some(request)),
+            Err(mpsc::TryRecvError::Empty) => Ok(None),
+            Err(mpsc::TryRecvError::Disconnected) => Err(crate::Error::WorldClosed),
+        }
+    }
+
     pub(super) fn reply(self, bytes: Vec<u8>) -> Result<()> {
         match self.response.try_send(ControlResponse {
             bytes,
@@ -133,25 +146,35 @@ pub(super) enum ControlWork {
     World(Query),
     #[cfg(feature = "gpu-batch")]
     GpuRequest(Query, mpsc::SyncSender<ControlRequest>),
-    Remove(usize, Query),
-    InstallRemovals {
-        keys: [String; 2],
-        inputs: [mpsc::SyncSender<ControlRequest>; 2],
+    Service(usize, Query),
+    InstallServices {
+        services: Vec<Service>,
         receipt: mpsc::SyncSender<std::result::Result<(), String>>,
     },
     Rate(crate::rates::RateRequest),
     Stop,
 }
 
-struct RemovalDeclarations {
+pub(super) struct Service {
+    key: String,
+    /// The type of its requests.
+    message: &'static str,
+    input: ServiceInput,
+}
+
+/// A service's queue, and its place among the services of that queue.
+type ServiceInput = (mpsc::SyncSender<ControlRequest>, usize);
+
+struct ServiceDeclarations {
     _queries: Vec<Queryable<()>>,
     _presence: Vec<LivelinessToken>,
-    inputs: [mpsc::SyncSender<ControlRequest>; 2],
+    inputs: Vec<ServiceInput>,
 }
 
 fn queue_request(
     query: Query,
     commands: &mpsc::SyncSender<ControlRequest>,
+    service: usize,
     pending: &mut Vec<PendingControl>,
     failures: &Arc<AtomicU64>,
 ) -> std::result::Result<(), mpsc::TrySendError<ControlRequest>> {
@@ -161,6 +184,7 @@ fn queue_request(
         .map(|value| value.to_bytes().into_owned())
         .unwrap_or_default();
     commands.try_send(ControlRequest {
+        service,
         payload,
         response,
         reply_failures: Arc::clone(failures),
@@ -254,6 +278,7 @@ enum WorldWork {
     ),
     InstallPosePublisher(
         String,
+        PoseMessage,
         mpsc::SyncSender<std::result::Result<Arc<PosePublisherOutput>, String>>,
     ),
     InstallMagnetometer(
@@ -321,7 +346,7 @@ pub(super) struct WorldIo {
     pub(super) max_message_bytes: usize,
     capacity: usize,
     control_key: String,
-    removal_keys: std::sync::OnceLock<[String; 2]>,
+    pub(super) service_keys: std::sync::OnceLock<Vec<String>>,
     #[cfg(feature = "gpu-batch")]
     gpu_keys: std::sync::OnceLock<[String; 2]>,
     pub(super) session: zenoh::Session,
@@ -469,9 +494,9 @@ impl WorldIo {
         let worker_rejected = Arc::clone(&rejected);
         let worker_ingress_lost = Arc::clone(&ingress_drops);
         let worker_session = session.clone();
-        let removal_ingress = control_incoming.clone();
-        let removal_process = process.clone();
-        let removal_node = node.clone();
+        let service_ingress = control_incoming.clone();
+        let service_process = process.clone();
+        let service_node = node.clone();
         let worker_clock = Arc::clone(&clock);
         let worker_poses = Arc::clone(&poses);
         let epoch = Arc::new(AtomicU64::new(0));
@@ -484,7 +509,7 @@ impl WorldIo {
                 .name("world-controls".into())
                 .spawn(move || {
                     let _declarations = (endpoint, control_presence);
-                    let mut removals: Option<RemovalDeclarations> = None;
+                    let mut services: Option<ServiceDeclarations> = None;
                     let mut pending = Vec::with_capacity(capacity);
                     while !worker_stop.load(Ordering::Acquire) {
                         reply_controls(&mut pending, &worker_session, &failed);
@@ -498,7 +523,7 @@ impl WorldIo {
                         match incoming {
                             Ok(ControlWork::World(query)) if pending.len() < capacity => {
                                 if let Err(error) =
-                                    queue_request(query, &commands, &mut pending, &failed)
+                                    queue_request(query, &commands, 0, &mut pending, &failed)
                                 {
                                     worker_rejected.fetch_add(1, Ordering::Relaxed);
                                     if matches!(error, mpsc::TrySendError::Full(_)) {
@@ -513,7 +538,7 @@ impl WorldIo {
                             #[cfg(feature = "gpu-batch")]
                             Ok(ControlWork::GpuRequest(query, commands)) => {
                                 if pending.len() >= capacity
-                                    || queue_request(query, &commands, &mut pending, &failed)
+                                    || queue_request(query, &commands, 0, &mut pending, &failed)
                                         .is_err()
                                 {
                                     worker_rejected.fetch_add(1, Ordering::Relaxed);
@@ -525,34 +550,46 @@ impl WorldIo {
                                     failed.fetch_add(1, Ordering::Relaxed);
                                 }
                             }
-                            Ok(ControlWork::Remove(index, query)) => {
-                                let input = removals
+                            Ok(ControlWork::Service(index, query)) => {
+                                let input = services
                                     .as_ref()
                                     .and_then(|declarations| declarations.inputs.get(index));
                                 if pending.len() >= capacity {
                                     worker_ingress_lost.fetch_add(1, Ordering::Relaxed);
-                                } else if let Some(input) = input
+                                } else if let Some((input, service)) = input
                                     && matches!(
-                                        queue_request(query, input, &mut pending, &failed),
+                                        queue_request(
+                                            query,
+                                            input,
+                                            *service,
+                                            &mut pending,
+                                            &failed
+                                        ),
                                         Err(mpsc::TrySendError::Full(_))
                                     )
                                 {
                                     worker_ingress_lost.fetch_add(1, Ordering::Relaxed);
                                 }
                             }
-                            Ok(ControlWork::InstallRemovals {
-                                keys,
-                                inputs,
+                            Ok(ControlWork::InstallServices {
+                                services: declared,
                                 receipt,
                             }) => {
-                                let result = (|| -> Result<RemovalDeclarations> {
-                                    if removals.is_some() {
-                                        return Err("removal services already installed".into());
+                                let result = (|| -> Result<ServiceDeclarations> {
+                                    if services.is_some() {
+                                        return Err("world services already installed".into());
                                     }
-                                    let mut queries = Vec::with_capacity(2);
-                                    let mut presence_tokens = Vec::with_capacity(2);
-                                    for (index, key) in keys.into_iter().enumerate() {
-                                        let sender = removal_ingress.clone();
+                                    let mut queries = Vec::with_capacity(declared.len());
+                                    let mut presence_tokens = Vec::with_capacity(declared.len());
+                                    let mut inputs = Vec::with_capacity(declared.len());
+                                    for (index, service) in declared.into_iter().enumerate() {
+                                        let Service {
+                                            key,
+                                            message,
+                                            input,
+                                        } = service;
+                                        inputs.push(input);
+                                        let sender = service_ingress.clone();
                                         let drops = Arc::clone(&worker_ingress_lost);
                                         queries.push(
                                             worker_session
@@ -564,7 +601,7 @@ impl WorldIo {
                                                         return;
                                                     }
                                                     if matches!(
-                                                        sender.try_send(ControlWork::Remove(
+                                                        sender.try_send(ControlWork::Service(
                                                             index, query
                                                         )),
                                                         Err(mpsc::TrySendError::Full(_))
@@ -579,15 +616,15 @@ impl WorldIo {
                                                 .liveliness()
                                                 .declare_token(presence(
                                                     &key,
-                                                    &removal_process,
-                                                    &removal_node,
+                                                    &service_process,
+                                                    &service_node,
                                                     "SS",
-                                                    "gz.msgs.Entity&gz.msgs.Boolean",
+                                                    &format!("{message}&gz.msgs.Boolean"),
                                                 )?)
                                                 .wait()?,
                                         );
                                     }
-                                    Ok(RemovalDeclarations {
+                                    Ok(ServiceDeclarations {
                                         _queries: queries,
                                         _presence: presence_tokens,
                                         inputs,
@@ -596,7 +633,7 @@ impl WorldIo {
                                 match result {
                                     Ok(declarations) => {
                                         if receipt.try_send(Ok(())).is_ok() {
-                                            removals = Some(declarations);
+                                            services = Some(declarations);
                                         }
                                     }
                                     Err(error) => {
@@ -1320,7 +1357,7 @@ impl WorldIo {
                                     .fetch_add(1, Ordering::Relaxed);
                             }
                         }
-                        Ok(WorldWork::InstallPosePublisher(key, receipt)) => {
+                        Ok(WorldWork::InstallPosePublisher(key, message, receipt)) => {
                             let declarations = pose_publishers.get_or_insert_with(
                                 crate::pose_publisher_io::PosePublisherDeclarations::new,
                             );
@@ -1330,6 +1367,7 @@ impl WorldIo {
                                 .get_or_create(
                                     &publication_session,
                                     key,
+                                    message,
                                     &publication_process,
                                     &publication_node,
                                     retired.clone(),
@@ -1468,7 +1506,7 @@ impl WorldIo {
             max_message_bytes: max_bytes,
             capacity,
             control_key,
-            removal_keys: std::sync::OnceLock::new(),
+            service_keys: std::sync::OnceLock::new(),
             #[cfg(feature = "gpu-batch")]
             gpu_keys: std::sync::OnceLock::new(),
             session,
@@ -1495,28 +1533,39 @@ impl WorldIo {
         }
     }
 
-    pub(super) fn removal_inputs(
+    /// Serve each key, whose request is the message named with it and whose reply
+    /// is a `Boolean`. The keys given together share the receiver at their place,
+    /// where their requests are in the order they came.
+    pub(super) fn service_inputs<const N: usize>(
         &self,
-        keys: [String; 2],
-    ) -> std::result::Result<[mpsc::Receiver<ControlRequest>; 2], crate::Error> {
+        queues: [Vec<(String, &'static str)>; N],
+    ) -> std::result::Result<[mpsc::Receiver<ControlRequest>; N], crate::Error> {
         if self.session.is_closed() {
             return Err(crate::Error::WorldClosed);
         }
-        if keys[0] == keys[1] || keys.iter().any(|key| key == &self.control_key) {
+        let mut services = Vec::new();
+        let receivers = queues.map(|queue| {
+            let (input, receiver) = mpsc::sync_channel(self.capacity);
+            for (index, (key, message)) in queue.into_iter().enumerate() {
+                let input = (input.clone(), index);
+                services.push(Service {
+                    key,
+                    message,
+                    input,
+                });
+            }
+            receiver
+        });
+        let keys: Vec<_> = services.iter().map(|service| service.key.clone()).collect();
+        let distinct: std::collections::BTreeSet<_> = keys.iter().collect();
+        if distinct.len() != keys.len() || keys.contains(&self.control_key) {
             return Err(crate::Error::WorldNetwork(
                 "world service keys collide".into(),
             ));
         }
-        let retained_keys = keys.clone();
-        let [(first, first_input), (second, second_input)] =
-            std::array::from_fn(|_| mpsc::sync_channel(self.capacity));
         let (receipt, ready) = mpsc::sync_channel(1);
         self.control_incoming
-            .try_send(ControlWork::InstallRemovals {
-                keys,
-                inputs: [first, second],
-                receipt,
-            })
+            .try_send(ControlWork::InstallServices { services, receipt })
             .map_err(|_| {
                 crate::Error::WorldNetwork("world control setup queue unavailable".into())
             })?;
@@ -1527,8 +1576,8 @@ impl WorldIo {
         result
             .map_err(|error| crate::Error::WorldNetwork(error.to_string()))?
             .map_err(crate::Error::WorldNetwork)?;
-        let _ = self.removal_keys.set(retained_keys);
-        Ok([first_input, second_input])
+        let _ = self.service_keys.set(keys);
+        Ok(receivers)
     }
 
     pub(super) fn reply_boolean(
@@ -1597,15 +1646,15 @@ impl WorldIo {
         ])
     }
 
-    /// Actual world publication/query keys, including removal services once installed.
+    /// Actual world publication/query keys, including world services once installed.
     pub(super) fn reserved_keys(&self) -> std::collections::BTreeSet<String> {
         let mut keys = self.fixed_keys();
         #[cfg(feature = "gpu-batch")]
         if let Some(names) = self.gpu_keys.get() {
             keys.extend(names.iter().cloned());
         }
-        if let Some(removals) = self.removal_keys.get() {
-            keys.extend(removals.iter().cloned());
+        if let Some(services) = self.service_keys.get() {
+            keys.extend(services.iter().cloned());
         }
         keys
     }
@@ -1840,7 +1889,11 @@ impl WorldIo {
             .map_err(Into::into)
     }
 
-    pub(super) fn pose_publisher_output(&self, key: String) -> Result<Arc<PosePublisherOutput>> {
+    pub(super) fn pose_publisher_output(
+        &self,
+        key: String,
+        message: PoseMessage,
+    ) -> Result<Arc<PosePublisherOutput>> {
         if self.reserved_keys().contains(&key) {
             return Err("pose-publisher key collides with world publication or service".into());
         }
@@ -1850,7 +1903,10 @@ impl WorldIo {
         let deadline = Instant::now() + Duration::from_secs(5);
         let (receipt, ready) = mpsc::sync_channel(1);
         self.incoming
-            .send_deadline(WorldWork::InstallPosePublisher(key, receipt), deadline)
+            .send_deadline(
+                WorldWork::InstallPosePublisher(key, message, receipt),
+                deadline,
+            )
             .map_err(|error| format!("pose-publisher setup admission failed: {error}"))?;
         ready
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))?
@@ -1866,7 +1922,7 @@ impl WorldIo {
                 || endpoint.key == self.poses.key_expr().as_str()
                 || endpoint.key == self.control_key
                 || self
-                    .removal_keys
+                    .service_keys
                     .get()
                     .is_some_and(|keys| keys.contains(&endpoint.key))
         }) {
@@ -2252,15 +2308,16 @@ impl WorldIo {
     pub(super) fn publish_pose_publisher(
         &self,
         output: &Arc<PosePublisherOutput>,
-        bytes: Vec<u8>,
+        messages: Vec<Vec<u8>>,
     ) -> Result<()> {
-        if bytes.len() > self.max_message_bytes || self.session.is_closed() {
+        let too_long = |message: &Vec<u8>| message.len() > self.max_message_bytes;
+        if messages.iter().any(too_long) || self.session.is_closed() {
             return Err("invalid pose-publisher publication".into());
         }
         self.incoming
             .try_send(WorldWork::PosePublisher(
                 self.epoch.load(Ordering::Acquire),
-                crate::pose_publisher_io::PosePublisherJob::new(output, bytes),
+                crate::pose_publisher_io::PosePublisherJob::new(output, messages),
             ))
             .map_err(|_| "world publication queue unavailable".into())
     }

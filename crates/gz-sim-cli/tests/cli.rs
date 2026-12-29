@@ -501,6 +501,29 @@ fn offline_fuel_cache_override_and_environment_drive_both_headless_engines() {
 }
 
 #[test]
+fn a_cached_fuel_world_runs_from_its_url() {
+    let cache = tempfile::tempdir().unwrap();
+    let directory = cache.path().join("fuel.gazebosim.org/alice/worlds/yard/1");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::copy(fixture(), directory.join("yard.sdf")).unwrap();
+    let cached = cache.path().to_str().unwrap();
+    let run = |name: &str| {
+        let url = format!("https://fuel.gazebosim.org/1.0/alice/worlds/{name}");
+        command(&[&url, "--fuel-cache-path", cached, "--iterations", "0"])
+    };
+    let output = run("yard");
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("default::ball::body 0 0 5"));
+    let missing = run("other");
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    let error = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        error.contains("no usable cached copy of Fuel world"),
+        "{error}"
+    );
+}
+
+#[test]
 fn fuel_download_is_opt_in_and_a_failed_local_fetch_never_starts_simulation() {
     use std::{
         io::{Read, Write},
@@ -916,4 +939,131 @@ fn a_server_with_an_unusable_partition_cannot_advertise_or_publish_a_capture() {
         "{result:?}"
     );
     assert!(!capture.exists());
+}
+
+/// Same world, same log; one other step length, and the comparison says where.
+#[test]
+fn state_logs_compare_two_runs() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = |name: &str| directory.path().join(name).to_str().unwrap().to_owned();
+    let run = |log: &str, extra: &[&str]| {
+        let mut args = vec![fixture(), "--state-log", log];
+        args.extend(["--state-log-every", "4", "--iterations", "10"]);
+        args.extend(extra);
+        command(&args)
+    };
+    let logs = ["a", "b", "c"].map(path);
+    for (log, extra) in logs.iter().zip([&[][..], &[], &["--step-ns", "2000000"]]) {
+        let output = run(log, extra);
+        assert!(output.status.success(), "{output:?}");
+    }
+    let steps: Vec<_> = std::fs::read_to_string(&logs[0])
+        .unwrap()
+        .lines()
+        .filter_map(|line| Some(line.strip_prefix("step 0 ")?.split(' ').next()?.to_owned()))
+        .collect();
+    assert_eq!(steps, ["0", "4000000", "8000000", "10000000"]);
+
+    let same = command(&[&logs[0], "--compare-state-log", &logs[1]]);
+    assert!(same.status.success(), "{same:?}");
+    assert_eq!(same.stdout, b"no difference\n");
+    let other = command(&[&logs[0], "--compare-state-log", &logs[2]]);
+    assert_eq!(other.status.code(), Some(1), "{other:?}");
+    let message = String::from_utf8(other.stderr).unwrap();
+    assert!(
+        message.contains("differ at step 0 0 (epoch, ns)"),
+        "{message}"
+    );
+    assert!(message.contains("step 0 8000000 "), "{message}");
+
+    // A log is never written over.
+    let again = run(&logs[0], &[]);
+    assert_eq!(again.status.code(), Some(1), "{again:?}");
+    let none = path("none");
+    for [first, second] in [[&logs[0], &none], [&none, &logs[0]]] {
+        let missing = command(&[first, "--compare-state-log", second]);
+        assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+        let message = String::from_utf8(missing.stderr).unwrap();
+        assert!(
+            message.contains(&format!("state log {none}: ")),
+            "{message}"
+        );
+    }
+
+    // One that ends early, and one that is no log at all.
+    let whole = std::fs::read_to_string(&logs[0]).unwrap();
+    let cut = whole.rfind("step 0 10000000 ").unwrap();
+    std::fs::write(path("short"), &whole[..cut]).unwrap();
+    std::fs::write(path("other"), "not a log\n").unwrap();
+    for (name, expected) in [
+        ("short", "(the log ends)"),
+        ("other", "a state log starts with a step line"),
+    ] {
+        let output = command(&[&logs[0], "--compare-state-log", &path(name)]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let message = String::from_utf8(output.stderr).unwrap();
+        assert!(message.contains(expected), "{message}");
+    }
+
+    let serving = command(&[fixture(), "--server", "--state-log", &path("d")]);
+    assert_eq!(serving.status.code(), Some(2), "{serving:?}");
+}
+
+#[test]
+fn export_map_writes_what_stands_at_the_height_asked() {
+    let directory = tempfile::tempdir().unwrap();
+    let world = directory.path().join("world.sdf");
+    std::fs::write(
+        &world,
+        "<sdf version='1.12'><world name='default'><model name='a'><static>true</static>\
+         <pose>0 0 1 0 0 0</pose><link name='l'><collision name='c'><geometry><box>\
+         <size>1 2 2</size></box></geometry></collision></link></model></world></sdf>",
+    )
+    .unwrap();
+    let maps = directory.path().join("site/map");
+    let export = |height: &str| {
+        command(&[
+            world.to_str().unwrap(),
+            "--export-map",
+            maps.to_str().unwrap(),
+            "--map-height",
+            height,
+            "--map-half-thickness",
+            "0",
+            "--map-resolution",
+            "1",
+            "--map-padding",
+            "1",
+        ])
+    };
+    let refused = export("2.5");
+    assert!(!refused.status.success());
+    let error = String::from_utf8(refused.stderr).unwrap();
+    assert!(error.contains("nothing that stands still"), "{error}");
+    assert!(!maps.exists());
+
+    // A height below the origin is a value, not an option.
+    let error = String::from_utf8(export("-1").stderr).unwrap();
+    assert!(error.contains("nothing that stands still"), "{error}");
+
+    let ignored = command(&[
+        world.to_str().unwrap(),
+        "--export-map",
+        maps.to_str().unwrap(),
+        "--run",
+    ]);
+    let error = String::from_utf8(ignored.stderr).unwrap();
+    assert!(error.contains("cannot be used with '--run'"), "{error}");
+    assert!(!maps.exists());
+
+    let written = export("1.5");
+    assert!(written.status.success(), "{written:?}");
+    let image = std::fs::read(maps.join("map.pgm")).unwrap();
+    let mut expected = b"P5\n3 4\n255\n".to_vec();
+    for row in [[254; 3], [254, 0, 254], [254, 0, 254], [254; 3]] {
+        expected.extend(row);
+    }
+    assert_eq!(image, expected);
+    let yaml = std::fs::read_to_string(maps.join("map.yaml")).unwrap();
+    assert!(yaml.contains("\norigin: [-1.5, -2, 0]\n"), "{yaml}");
 }

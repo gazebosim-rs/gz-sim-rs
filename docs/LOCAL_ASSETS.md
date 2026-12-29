@@ -28,6 +28,12 @@ The narrow append helper uses standard OsString operations to preserve this rule
 Path::join would discard the earlier root. Explicit read_path uses normal absolute
 path semantics, independently of include lookup.
 
+The mesh of a collision or visual may have a `model://` or `package://` URI, which these
+paths resolve as they do an include, to a `file://` URL that the viewer uses too. For a
+ROS package, name the directory that holds it, such as its `share`. Applications that
+embed the loader pass them as `WorldRuntimeOptions::mesh_resources`. The meshes of an
+included Fuel model come from its cached copy. No other mesh is downloaded.
+
 URI suffixes retain literal spelling. `file://a%20b.sdf` finds the literal-percent
 filename; `file://a b.sdf` finds the space filename. The including file's directory
 is not an implicit include root. Failed candidate stat calls are treated as misses,
@@ -107,8 +113,8 @@ interchangeable. Cached XML retains the same read and warning limits, source
 identities and errors. Loading completes before stepping, and reset uses the
 owned blueprint after the cache and resolver have been removed.
 
-Model-file URLs, top-level remote world/model URLs, collection expansion,
-network downloads, cancellation and decoded assets remain outside this slice.
+Model-file URLs, top-level remote model URLs, collection expansion,
+cancellation and decoded assets remain outside this slice.
 Cache safety restrictions inherited from the producer are not claims of complete
 native filesystem parity. Six installed SDK controls cover exact/tip/versionless
 selection, lowercase identities, missing versions and invalid identifiers:

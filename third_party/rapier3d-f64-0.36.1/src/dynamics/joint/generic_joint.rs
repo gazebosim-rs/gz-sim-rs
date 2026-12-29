@@ -211,6 +211,10 @@ pub struct JointMotor {
     pub damping: Real,
     /// Maximum force the motor can apply (Newtons for prismatic, Nm for revolute).
     pub max_force: Real,
+    /// How far the velocity may stray from its target before the motor acts, on
+    /// impulse joints without softness. With a target of zero this makes the motor a speed limit.
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub dead_band: Real,
     /// Internal: current impulse being applied.
     pub impulse: Real,
     /// Force-based or acceleration-based motor model.
@@ -225,6 +229,7 @@ impl Default for JointMotor {
             stiffness: 0.0,
             damping: 0.0,
             max_force: Real::MAX,
+            dead_band: 0.0,
             impulse: 0.0,
             model: MotorModel::AccelerationBased,
         }
@@ -245,6 +250,7 @@ impl JointMotor {
             target_pos: self.target_pos,
             target_vel: self.target_vel,
             max_impulse: Self::max_impulse(self.max_force, dt),
+            dead_band: self.dead_band,
         }
     }
 

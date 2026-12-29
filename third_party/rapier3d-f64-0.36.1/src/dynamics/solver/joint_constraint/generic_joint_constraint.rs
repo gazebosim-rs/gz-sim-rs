@@ -30,6 +30,7 @@ pub struct GenericJointConstraint {
     pub rhs_wo_bias: Real,
     pub cfm_coeff: Real,
     pub cfm_gain: Real,
+    pub dead_band: Real,
 
     pub writeback_id: WritebackId,
 }
@@ -60,6 +61,7 @@ impl GenericJointConstraint {
             rhs_wo_bias: Real::MAX,
             cfm_coeff: Real::MAX,
             cfm_gain: Real::MAX,
+            dead_band: 0.0,
             writeback_id: WritebackId::Dof(0),
         }
     }
@@ -309,8 +311,10 @@ impl GenericJointConstraint {
             let free = vel2 - vel1 + self.impulse / self.inv_lhs;
             (free - free.clamp(lower, upper)) * self.inv_lhs
         } else {
+            let free = self.impulse + self.inv_lhs * (dvel - self.cfm_gain * self.impulse);
+            let band = self.dead_band * self.inv_lhs;
             na::clamp(
-                self.impulse + self.inv_lhs * (dvel - self.cfm_gain * self.impulse),
+                free - free.clamp(-band, band),
                 self.impulse_bounds[0],
                 self.impulse_bounds[1],
             )

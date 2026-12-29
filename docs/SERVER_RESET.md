@@ -2,7 +2,7 @@
 
 The control service accepts all/time_only reset for worlds created by load_world.
 Both restore the initial scene; model_only is ignored and acknowledged, matching
-the pinned native runner. Seed changes and run_to_sim_time remain unsupported.
+the pinned native runner. Seed changes remain unsupported.
 An arbitrary Simulation without the loader blueprint rejects a rewind request.
 
 Accepted controls are processed after the current tick's publication. Every valid

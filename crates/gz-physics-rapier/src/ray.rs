@@ -610,7 +610,7 @@ impl<'a> RayIndex<'a> {
 }
 
 impl RapierBackend {
-    fn owner_of(&self, collider: &Collider) -> Option<BodyId> {
+    pub(super) fn owner_of(&self, collider: &Collider) -> Option<BodyId> {
         let parent = collider.parent()?;
         let ids = self.ray_owners.get_or_init(|| {
             let bodies = self.bodies.iter();

@@ -665,8 +665,8 @@ fn remapped_triplet_aliases_ninth_owner_and_original_peer_reservations_fail_atom
     );
     assert!(
         gz_sim_scene::load_world_seeded(
-            &xml(9),
-            "ninth.sdf",
+            &xml(gz_sim_scene::MAX_ODOMETRY_PUBLISHERS + 1),
+            "excess.sdf",
             "default",
             Some(Duration::from_millis(1)),
             &sdformat::NoResources,

@@ -146,14 +146,17 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     {
         return Err(WorldEditError::InvalidScene);
     }
-    let body = world
-        .get::<BodyHandle>(link)
-        .ok_or(WorldEditError::InvalidScene)?
-        .id();
     let link_id = world
         .get::<EntityId>(link)
         .ok_or(WorldEditError::InvalidScene)?
         .get();
+    let Some(body) = world.get::<BodyHandle>(link).map(BodyHandle::id) else {
+        // It lost its body, or has nothing to touch and never had one.
+        return Err(match initial::loaded_body(world, link_id) {
+            Some(_) => WorldEditError::InvalidScene,
+            None => unsupported(),
+        });
+    };
     if entity_by_id(world, link_id) != Some(link)
         || !(initial::owns_loaded_body(world, link_id, body)
             || world

@@ -53,7 +53,7 @@ physical check, not a DART adapter: two 1 ms steps permit half an Euler tick of
 position bias per step, 0.5*g*dt²*N = 9.81e-6 m, only on vertical translation.
 Other components retain 1e-12. No existing tolerance or assertion was changed.
 
-No original upstream case is retired. Full world services, unsupported seed/run-to
+No original upstream case is retired. Full world services, unsupported seed
 controls, arbitrary topology and complete retained-test parity remain wider work.
 Independent review reproduced all ten native rows and every substantive source,
 build, fixture, binary, compiler, helper and loaded-library hash. The exclusive
