@@ -11,6 +11,7 @@
       "crates/gz-sim-scene/tests/free_jaw_impact.rs",
       "crates/gz-sim-scene/tests/free_three_body.rs",
       "crates/gz-sim-scene/tests/headless_imu.rs",
+      "crates/gz-sim-scene/tests/held_links.rs",
       "crates/gz-sim-scene/tests/hinged_jaw_impact.rs",
       "crates/gz-sim-scene/tests/imu_world_heading.rs",
       "crates/gz-sim-scene/tests/input_imu.rs",
