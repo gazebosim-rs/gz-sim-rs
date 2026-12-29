@@ -36,8 +36,13 @@ MT19937 sequence; equal numeric seeds do not imply identical C++/Rust samples.
 Channel initialization, application and reset use native acceleration X/Y/Z
 then angular velocity X/Y/Z order.
 The pinned dependency versions define Rust replay, not a permanent cross-version
-wire promise. This follows the planned per-sensor ownership policy; full native
-seed/control API compatibility remains open.
+wire promise.
+
+`gz-sim-rs --seed N` sets the first eight bytes of the world seed, least
+significant first; the rest are zero, as is the default. A sensor's sequence
+advances only while it is subscribed to, so runs repeat sample for sample when
+subscribers join at the same step. A `WorldControl` that sets a seed is refused;
+upstream warns and applies the rest of it.
 
 Noise follows gravity subtraction. Physics derivatives still update on every
 physics step. Correlated bias instead uses elapsed acquisition time, with the

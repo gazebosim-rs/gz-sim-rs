@@ -59,8 +59,48 @@ fn snapshot(id: u64, depth: bool, size: [u32; 2]) -> Request {
     }
 }
 
+fn assert_depths(metres_le: &[u8], size: [u32; 2]) {
+    let [w, h] = size.map(|side| side as usize);
+    let half = size.map(|side| f64::from(side) / 2.);
+    // Independent literal forward-X rays intersect the foreground
+    // face x=1.75 or the broad backdrop face x=2.5.
+    assert_eq!(metres_le.len(), w * h * 4);
+    for (pixel, bytes) in metres_le.chunks_exact(4).enumerate() {
+        let y = -((pixel % w) as f64 + 0.5 - half[0]) / half[0];
+        let z = -((pixel / w) as f64 + 0.5 - half[1]) / half[0];
+        let expected = if (y * 1.75).abs() < 0.25 && (z * 1.75).abs() < 0.25 {
+            1.75
+        } else {
+            2.5
+        };
+        let actual = f32::from_le_bytes(bytes.try_into().unwrap());
+        assert!(
+            (actual - expected).abs() < 1e-4,
+            "pixel {pixel}: actual depth {actual}, expected {expected}"
+        );
+    }
+}
+
+fn assert_colors(rgba: &[u8], size: [u32; 2]) {
+    let [w, h] = size.map(|side| side as usize);
+    let half = size.map(|side| f64::from(side) / 2.);
+    assert_eq!(rgba.len(), w * h * 4);
+    for (index, pixel) in rgba.chunks_exact(4).enumerate() {
+        let x = ((index % w) as f64 + 0.5 - half[0]).abs();
+        let y = ((index / w) as f64 + 0.5 - half[1]).abs();
+        let edge = half[0] / 7.;
+        if x < edge - 2. && y < edge - 2. {
+            assert!(pixel[2] > pixel[1] && pixel[1] >= pixel[0]);
+        }
+        if x > edge + 2. || y > edge + 2. {
+            assert!(pixel[0] > pixel[1] && pixel[1] >= pixel[2]);
+        }
+        assert_eq!(pixel[3], 255);
+    }
+}
+
 #[test]
-fn real_scalar_320_rgb_and_every_depth_pixel_survive_target_replacement() {
+fn every_pixel_of_images_of_any_size_survives_target_replacement() {
     let mut worker = Worker::start();
     assert!(matches!(
         worker.next(),
@@ -72,7 +112,11 @@ fn real_scalar_320_rgb_and_every_depth_pixel_survive_target_replacement() {
         (1, false, [320, 240]),
         (2, true, [320, 240]),
         (3, false, [64, 64]),
-        (4, true, [320, 240]),
+        (4, false, [101, 67]),
+        (5, true, [101, 67]),
+        (6, false, [1280, 800]),
+        (7, true, [1280, 800]),
+        (8, true, [320, 240]),
     ] {
         worker.send(snapshot(id, depth, size));
         assert_eq!(worker.next(), Reply::SnapshotAccepted { request_id: id });
@@ -103,24 +147,8 @@ fn real_scalar_320_rgb_and_every_depth_pixel_survive_target_replacement() {
                 height,
                 metres_le,
             } => {
-                assert_eq!((request_id, stamp, width, height), (id, expected, 320, 240));
-                // Independent literal forward-X rays intersect the foreground
-                // face x=1.75 or the broad backdrop face x=2.5.
-                assert_eq!(metres_le.len(), 320 * 240 * 4);
-                for (pixel, bytes) in metres_le.chunks_exact(4).enumerate() {
-                    let y = -((pixel % 320) as f64 + 0.5 - 160.) / 160.;
-                    let z = -((pixel / 320) as f64 + 0.5 - 120.) / 160.;
-                    let expected = if (y * 1.75).abs() < 0.25 && (z * 1.75).abs() < 0.25 {
-                        1.75
-                    } else {
-                        2.5
-                    };
-                    let actual = f32::from_le_bytes(bytes.try_into().unwrap());
-                    assert!(
-                        (actual - expected).abs() < 1e-4,
-                        "pixel {pixel}: actual depth {actual}, expected {expected}"
-                    );
-                }
+                assert_eq!((request_id, stamp, [width, height]), (id, expected, size));
+                assert_depths(&metres_le, size);
             }
             Reply::SizedFrame {
                 request_id,
@@ -130,20 +158,8 @@ fn real_scalar_320_rgb_and_every_depth_pixel_survive_target_replacement() {
                 rgba,
             } => {
                 assert!(!depth);
-                assert_eq!((request_id, stamp, width, height), (id, expected, 320, 240));
-                assert_eq!(rgba.len(), 320 * 240 * 4);
-                for (index, pixel) in rgba.chunks_exact(4).enumerate() {
-                    let x = ((index % 320) as f64 + 0.5 - 160.).abs();
-                    let y = ((index / 320) as f64 + 0.5 - 120.).abs();
-                    let edge = 160. / 7.;
-                    if x < edge - 2. && y < edge - 2. {
-                        assert!(pixel[2] > pixel[1] && pixel[1] >= pixel[0]);
-                    }
-                    if x > edge + 2. || y > edge + 2. {
-                        assert!(pixel[0] > pixel[1] && pixel[1] >= pixel[2]);
-                    }
-                    assert_eq!(pixel[3], 255);
-                }
+                assert_eq!((request_id, stamp, [width, height]), (id, expected, size));
+                assert_colors(&rgba, size);
             }
             Reply::Frame {
                 request_id,
@@ -158,17 +174,17 @@ fn real_scalar_320_rgb_and_every_depth_pixel_survive_target_replacement() {
             other => panic!("wrong scalar reply {other:?}"),
         }
     }
-    // Invalid dimensions reject atomically; the last320 snapshot remains capturable.
-    worker.send(snapshot(5, true, [640, 480]));
+    // Invalid dimensions reject atomically; the last snapshot remains capturable.
+    worker.send(snapshot(9, true, [4097, 1]));
     assert!(matches!(
         worker.next(),
         Reply::Error {
             kind: FailureKind::InvalidSnapshot,
-            request_id: Some(5),
+            request_id: Some(9),
             ..
         }
     ));
-    worker.send(Request::Capture { request_id: 5 });
+    worker.send(Request::Capture { request_id: 9 });
     assert!(matches!(
         worker.next(),
         Reply::SizedDepthFrame {
@@ -178,4 +194,50 @@ fn real_scalar_320_rgb_and_every_depth_pixel_survive_target_replacement() {
         }
     ));
     worker.finish();
+}
+
+#[test]
+fn both_planes_of_one_render_fill_images_of_any_size() {
+    let mut worker = Worker::start();
+    assert!(matches!(worker.next(), Reply::Ready { .. }));
+    for (id, size) in [(1, [101, 67]), (2, [1280, 800])] {
+        let Request::CalibratedSnapshot {
+            request_id,
+            stamp,
+            origin,
+            visuals,
+            camera,
+        } = snapshot(id, false, size)
+        else {
+            unreachable!()
+        };
+        worker.send(Request::CalibratedRgbdShapeSnapshot {
+            request_id,
+            stamp,
+            origin,
+            visuals: visuals
+                .into_iter()
+                .map(|v| gz_render_protocol::ShapeVisual {
+                    id: v.id,
+                    translation: v.translation,
+                    rotation: v.rotation,
+                    geometry: gz_render_protocol::Geometry::Box { size: v.size },
+                    color: v.color,
+                })
+                .collect(),
+            camera,
+        });
+        assert_eq!(worker.next(), Reply::SnapshotAccepted { request_id: id });
+        worker.send(Request::Capture { request_id: id });
+        let reply = worker.next();
+        assert_eq!(reply.dimensions(), Some(size));
+        let Reply::RgbdFrame {
+            rgba, metres_le, ..
+        } = reply
+        else {
+            panic!("wrong paired reply {reply:?}")
+        };
+        assert_colors(&rgba, size);
+        assert_depths(&metres_le, size);
+    }
 }

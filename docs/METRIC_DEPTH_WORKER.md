@@ -3,6 +3,10 @@
 
 # Metric depth through the bounded renderer worker
 
+Images now take any supported size; see
+[image sizes](CAMERA_CALIBRATION.md#image-sizes). This page records the original
+64×64 work.
+
 M6 adopts the focused protocol, client and worker source from the preserved
 `metric-depth-worker-worktree` onto accepted M5 `60a3a710`. The original candidate
 and its failed formatting attempt remain historical. Its renderer dependency is

@@ -99,6 +99,28 @@ impl RapierBackend {
         )
     }
 
+    /// Make the contacts of a dynamic body with fixed ones as soft as if it had `mass`,
+    /// which is at most its own. A contact is otherwise as stiff as its own body's mass
+    /// warrants, so castors that belong to a heavy chassis yield less than the light
+    /// wheels beside them and take the weight off them. Set it before the first step.
+    /// Contacts with kinematic bodies are not affected.
+    pub fn set_support_mass(&mut self, id: BodyId, mass: f64) -> Result<(), PhysicsError> {
+        if !self.joints.construction_open() {
+            return Err(PhysicsError::JointConstructionClosed);
+        }
+        let entry = self.bodies.get_mut(&id).ok_or(PhysicsError::MissingBody)?;
+        let body = &self.world.bodies[entry.0];
+        if !body.is_dynamic() || !(mass > 0. && mass <= body.mass()) {
+            return Err(PhysicsError::InvalidValue);
+        }
+        let factor = mass / body.mass();
+        entry.1.collider.set_support_stiffness(factor);
+        for &collider in body.colliders() {
+            self.world.colliders[collider].set_support_stiffness(factor);
+        }
+        Ok(())
+    }
+
     /// Use a 120 Hz contact spring against fixed bodies and retain the solver’s damping ratio.
     pub fn use_stiff_static_contacts(&mut self) {
         self.world

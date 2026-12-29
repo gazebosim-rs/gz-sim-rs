@@ -38,7 +38,7 @@ pub(super) use crate::magnetometer_io::MagnetometerOutput;
 pub(super) use crate::odometry_publisher_io::{
     GroundTruthOdometryChannel, GroundTruthOdometryOutput,
 };
-pub(super) use crate::pose_publisher_io::PosePublisherOutput;
+pub(super) use crate::pose_publisher_io::{PoseMessage, PosePublisherOutput};
 
 const TCP_PROFILE: [(&str, u64); 5] = [
     ("transport/link/tx/lease", 1000),
@@ -57,9 +57,18 @@ const TCP_PROFILE: [(&str, u64); 5] = [
     ),
 ];
 
-fn configure_tcp_profile(config: &mut zenoh::Config) -> Result<()> {
+/// What differs when camera output shares the session: a message larger than the
+/// queue is lost unless its fragments may wait for the ones before them.
+const CAMERA_WAITS: [(&str, u64); 2] = [(TCP_PROFILE[3].0, 1000), (TCP_PROFILE[4].0, 50_000)];
+
+fn configure_tcp_profile(config: &mut zenoh::Config, cameras: bool) -> Result<()> {
     let defaults = zenoh::Config::default();
-    for (path, expected) in TCP_PROFILE {
+    let camera_waits = if cameras { &CAMERA_WAITS[..] } else { &[] };
+    // The later value of a path wins.
+    let profile = std::collections::BTreeMap::from_iter(
+        TCP_PROFILE.into_iter().chain(camera_waits.iter().copied()),
+    );
+    for (path, expected) in profile {
         let value = config.get_json(path)?;
         // Native defaults favor graceful delivery over bounded simulator shutdown.
         if value.trim() == "null" || value == defaults.get_json(path)? {
@@ -269,6 +278,7 @@ enum WorldWork {
     ),
     InstallPosePublisher(
         String,
+        PoseMessage,
         mpsc::SyncSender<std::result::Result<Arc<PosePublisherOutput>, String>>,
     ),
     InstallMagnetometer(
@@ -377,7 +387,24 @@ impl WorldIo {
         poses_key: String,
         capacity: usize,
         max_bytes: usize,
+        config: zenoh::Config,
+    ) -> Result<Self> {
+        Self::open(
+            [clock_key, control_key, poses_key],
+            capacity,
+            max_bytes,
+            config,
+            false,
+        )
+    }
+
+    /// `cameras`: whether camera output shares this session.
+    pub(super) fn open(
+        [clock_key, control_key, poses_key]: [String; 3],
+        capacity: usize,
+        max_bytes: usize,
         mut config: zenoh::Config,
+        cameras: bool,
     ) -> Result<Self> {
         if capacity == 0 || max_bytes == 0 {
             return Err("invalid world ingress bounds".into());
@@ -385,7 +412,7 @@ impl WorldIo {
         if clock_key == poses_key {
             return Err("world clock and pose publisher keys collide".into());
         }
-        configure_tcp_profile(&mut config)?;
+        configure_tcp_profile(&mut config, cameras)?;
         let session = zenoh::open(config).wait()?;
         let process = uuid::Uuid::new_v4().to_string();
         let node = uuid::Uuid::new_v4().to_string();
@@ -1330,7 +1357,7 @@ impl WorldIo {
                                     .fetch_add(1, Ordering::Relaxed);
                             }
                         }
-                        Ok(WorldWork::InstallPosePublisher(key, receipt)) => {
+                        Ok(WorldWork::InstallPosePublisher(key, message, receipt)) => {
                             let declarations = pose_publishers.get_or_insert_with(
                                 crate::pose_publisher_io::PosePublisherDeclarations::new,
                             );
@@ -1340,6 +1367,7 @@ impl WorldIo {
                                 .get_or_create(
                                     &publication_session,
                                     key,
+                                    message,
                                     &publication_process,
                                     &publication_node,
                                     retired.clone(),
@@ -1861,7 +1889,11 @@ impl WorldIo {
             .map_err(Into::into)
     }
 
-    pub(super) fn pose_publisher_output(&self, key: String) -> Result<Arc<PosePublisherOutput>> {
+    pub(super) fn pose_publisher_output(
+        &self,
+        key: String,
+        message: PoseMessage,
+    ) -> Result<Arc<PosePublisherOutput>> {
         if self.reserved_keys().contains(&key) {
             return Err("pose-publisher key collides with world publication or service".into());
         }
@@ -1871,7 +1903,10 @@ impl WorldIo {
         let deadline = Instant::now() + Duration::from_secs(5);
         let (receipt, ready) = mpsc::sync_channel(1);
         self.incoming
-            .send_deadline(WorldWork::InstallPosePublisher(key, receipt), deadline)
+            .send_deadline(
+                WorldWork::InstallPosePublisher(key, message, receipt),
+                deadline,
+            )
             .map_err(|error| format!("pose-publisher setup admission failed: {error}"))?;
         ready
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))?
@@ -2273,15 +2308,16 @@ impl WorldIo {
     pub(super) fn publish_pose_publisher(
         &self,
         output: &Arc<PosePublisherOutput>,
-        bytes: Vec<u8>,
+        messages: Vec<Vec<u8>>,
     ) -> Result<()> {
-        if bytes.len() > self.max_message_bytes || self.session.is_closed() {
+        let too_long = |message: &Vec<u8>| message.len() > self.max_message_bytes;
+        if messages.iter().any(too_long) || self.session.is_closed() {
             return Err("invalid pose-publisher publication".into());
         }
         self.incoming
             .try_send(WorldWork::PosePublisher(
                 self.epoch.load(Ordering::Acquire),
-                crate::pose_publisher_io::PosePublisherJob::new(output, bytes),
+                crate::pose_publisher_io::PosePublisherJob::new(output, messages),
             ))
             .map_err(|_| "world publication queue unavailable".into())
     }

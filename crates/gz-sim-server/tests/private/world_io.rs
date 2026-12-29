@@ -197,7 +197,7 @@ fn tcp_profile_sets_finite_defaults_without_changing_endpoints() {
         .insert_json5("listen/endpoints", "[\"tcp/127.0.0.1:0\"]")
         .unwrap();
     let endpoints = config.get_json("listen/endpoints").unwrap();
-    configure_tcp_profile(&mut config).unwrap();
+    configure_tcp_profile(&mut config, false).unwrap();
     for (path, expected) in TCP_PROFILE {
         assert_eq!(
             config.get_json(path).unwrap().parse::<u64>().unwrap(),
@@ -205,7 +205,15 @@ fn tcp_profile_sets_finite_defaults_without_changing_endpoints() {
         );
     }
     assert_eq!(config.get_json("listen/endpoints").unwrap(), endpoints);
-    configure_tcp_profile(&mut config).unwrap();
+    configure_tcp_profile(&mut config, false).unwrap();
+}
+
+#[test]
+fn tcp_profile_lets_the_fragments_of_images_wait_in_a_world_with_cameras() {
+    let mut config = zenoh::Config::default();
+    configure_tcp_profile(&mut config, true).unwrap();
+    let read = |(path, _): (&str, u64)| config.get_json(path).unwrap().parse::<u64>().unwrap();
+    assert_eq!(TCP_PROFILE.map(read), [1000, 4, 100_000, 1000, 50_000]);
 }
 
 #[test]
@@ -215,13 +223,15 @@ fn tcp_profile_rejects_unqualified_and_infinite_waits_before_open() {
         config
             .insert_json5(path, &(expected + 1).to_string())
             .unwrap();
-        let error = configure_tcp_profile(&mut config).unwrap_err().to_string();
+        let error = configure_tcp_profile(&mut config, false)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(path), "{error}");
     }
     for path in [TCP_PROFILE[2].0, TCP_PROFILE[3].0, TCP_PROFILE[4].0] {
         let mut config = zenoh::Config::default();
         config.insert_json5(path, "-1").unwrap();
-        assert!(configure_tcp_profile(&mut config).is_err());
+        assert!(configure_tcp_profile(&mut config, false).is_err());
     }
 }
 

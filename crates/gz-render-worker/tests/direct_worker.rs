@@ -1328,7 +1328,7 @@ fn calibrated_snapshot_renders_shifted_pixels_and_rejects_unsupported_projection
         rotation: [0.0, 0.0, 0.0, 1.0],
     };
     let mut invalid_dimensions = base.clone();
-    invalid_dimensions.width = 65;
+    invalid_dimensions.width = 4097;
     let mut invalid_pose = base;
     invalid_pose.rotation = [0.0; 4];
     for (request_id, camera) in [(5, invalid_dimensions), (6, invalid_pose)] {

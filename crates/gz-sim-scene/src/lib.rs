@@ -24,6 +24,10 @@ pub use articulation::{
     ArticulationTier, FidelityError, articulation_root_pose, begin_model_free_coast,
     model_fidelity, set_model_fidelity, validate_model_demotion,
 };
+mod faults;
+pub use faults::{
+    FaultError, SensorFault, drive_stalled, sensor_fault, set_drive_stalled, set_sensor_fault,
+};
 mod force_torque;
 pub use force_torque::{
     ForceTorquePublication, ForceTorqueSample, clear_force_torque_interest,
@@ -40,10 +44,11 @@ pub mod joint_posture;
 mod joint_state_publisher;
 mod linear_battery;
 pub use linear_battery::{
-    BatteryError, BatteryReading, BatteryStatus, battery_state, set_battery_draining,
-    set_battery_power_load, set_battery_recharging,
+    BatteryError, BatteryReading, BatteryStatus, battery_state, set_battery_charge,
+    set_battery_draining, set_battery_power_load, set_battery_recharging,
 };
 mod motion_columns;
+mod occupancy_map;
 mod odometry_publisher;
 mod pose_publisher;
 mod prescribed_motion;
@@ -57,6 +62,7 @@ pub use apply_link_wrench::{
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,
+    MAX_CONTROLLER_INPUTS, MAX_CONTROLLER_OWNERS, MAX_MODEL_CONTROLLERS,
     held_joint_controller_target, joint_controller_binding_matches,
     joint_controller_binding_matches_configuration, set_joint_controller_command,
     set_joint_position_drives_enabled, set_joint_position_response_period,
@@ -66,6 +72,7 @@ pub use joint_state_publisher::{
     JointStateValue,
 };
 pub use motion_columns::MotionColumns;
+pub use occupancy_map::{MAX_MAP_CELLS, MapSlice, OccupancyMap, OccupancyMapError, occupancy_map};
 pub use odometry_publisher::{
     GroundTruthOdometryDimensions, GroundTruthOdometryError, GroundTruthOdometryNoise,
     GroundTruthOdometryOffsets, GroundTruthOdometryPublication, GroundTruthOdometrySample,
@@ -307,7 +314,7 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
     value == u32::MAX || value & !0x0FFF_FFFF == 0
 }
 
-/// Whether RGB/depth metadata uses the admitted 64×64 or scalar 320×240 target.
+/// Whether an RGB or depth camera can be rendered.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     let Some(camera) = sensor.camera() else {
@@ -320,10 +327,7 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
         && !sensor.enable_metrics
         && sensor.plugins.is_empty()
         && sensor.extensions.is_empty()
-        && matches!(
-            (camera.image_width, camera.image_height),
-            (64, 64) | (320, 240)
-        )
+        && gz_sensors::supports_image_size(camera.image_width, camera.image_height)
         && camera.pixel_format == sdformat::CameraPixelFormat::RgbInt8
         && camera.anti_aliasing == 4
         && !camera.triggered
@@ -769,6 +773,9 @@ pub struct WorldRuntimeOptions<'a> {
     pub convex_hulls: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
+    /// Where to find meshes with a `model://` or `package://` URI. The resolver finds only
+    /// included models.
+    pub mesh_resources: Option<&'a gz_assets::LocalResources>,
     /// SDF plugins the application implements; they load instead of failing admission.
     pub plugin_claims: Option<&'a PluginClaims>,
 }
@@ -868,6 +875,9 @@ fn load_world_with_automatic_owner(
         .iter()
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
+    if let Some(resources) = runtime.mesh_resources {
+        resources.locate_meshes(&mut sdf.worlds[world_index].models);
+    }
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
@@ -1281,16 +1291,37 @@ fn retain_visual_geometry(
 #[derive(Resource)]
 struct SdfDefaultFriction;
 
+/// Whether a surface states no bounce. Its threshold is the speed below which
+/// a bounce is ignored, so with no bounce it says nothing.
+fn bounceless(surface: &sdformat::Surface) -> bool {
+    let bounce = surface.bounce.as_ref();
+    bounce.is_none_or(|bounce| bounce.restitution_coefficient == 0.)
+}
+
+/// Whether a surface keeps the masks of an omitted `<contact>`.
+fn default_masks(surface: &sdformat::Surface) -> bool {
+    let default = sdformat::Contact::default().collide_bitmask;
+    let contact = &surface.contact;
+    contact.collide_bitmask == default
+        && contact.category_bitmask.is_none_or(|mask| mask == default)
+}
+
+/// Whether a surface states nothing besides its ODE friction. Zero torsional
+/// friction says what every engine already does, since none models it.
+fn only_ode_friction(surface: &sdformat::Surface) -> bool {
+    let law = &surface.friction;
+    bounceless(surface)
+        && default_masks(surface)
+        && law.bullet.is_none()
+        && law.torsional.as_ref().is_none_or(|t| t.coefficient == 0.)
+}
+
 /// Whether a collision states surface parameters an engine must honour. A
-/// surface that only zeroes torsional friction says what every engine already
-/// does, since none models it, so it loads as an omitted one.
+/// surface that only zeroes torsional friction loads as an omitted one.
 fn explicit_surface(surface: &sdformat::Surface) -> bool {
     let law = &surface.friction;
-    let zero_torsion_only = surface.bounce.is_none()
-        && surface.contact.source.is_none()
-        && law.ode.source.is_none()
-        && law.bullet.is_none()
-        && law.torsional.as_ref().is_some_and(|t| t.coefficient == 0.);
+    let zero_torsion_only =
+        only_ode_friction(surface) && law.ode.source.is_none() && law.torsional.is_some();
     surface.source.is_some() && !zero_torsion_only
 }
 
@@ -1299,19 +1330,15 @@ fn surface_coefficient(surface: &sdformat::Surface, use_sdf_default: bool) -> Op
 }
 
 fn local_isotropic_friction(surface: &sdformat::Surface) -> Option<IsotropicFriction> {
-    let law = &surface.friction;
-    let ode = &law.ode;
+    let ode = &surface.friction.ode;
     (ode.source.is_some()
-        && surface.bounce.is_none()
+        && only_ode_friction(surface)
         && ode.mu == ode.mu2
         && ode.fdir1 == [0.; 3]
         && ode.slip1 == 0.
-        && ode.slip2 == 0.
-        && law.bullet.is_none()
-        && law.torsional.is_none()
-        && surface.contact.source.is_none())
-    .then(|| IsotropicFriction::new(ode.mu).ok())
-    .flatten()
+        && ode.slip2 == 0.)
+        .then(|| IsotropicFriction::new(ode.mu).ok())
+        .flatten()
 }
 
 /// The SDF surface is immutable construction data, including when a server
@@ -1387,7 +1414,7 @@ fn build_model(
     let controller_plan = if gpu_arm {
         None
     } else {
-        joint_controller::parse(model)?
+        joint_controller::parse(model, context.engine)?
     };
     if let Some(plan) = &controller_plan {
         plan.validate(
@@ -1430,14 +1457,12 @@ fn build_model(
         )?;
     }
     let drive_plan = diff_drive::parse(model, context.engine == PhysicsEngine::MultiFidelity)?;
-    let drive_pose = sdf.pose_of(&model.scoped_name, context.world)?;
     if let Some(plan) = &drive_plan {
         plan.validate(
             model,
             sim,
             backend.as_ref().map(|backend| backend.engine()),
             (top_level, parent.is_static || model.is_static),
-            drive_pose,
         )?;
     }
     let actuated: Vec<_> = drive_plan
@@ -1561,8 +1586,17 @@ fn build_model(
             name,
             "visual plugins",
         )?;
+        // Scenery such as a floor marking: it shows, and nothing can touch it.
+        let scenery = is_static
+            && link.collisions.is_empty()
+            && link.sensors.is_empty()
+            && matches!(
+                context.engine,
+                PhysicsEngine::Rapier | PhysicsEngine::MultiFidelity
+            );
         require(
             observer
+                || scenery
                 || (gpu_arm && link.collisions.is_empty())
                 || link.collisions.len() == 1
                 || (context.contact_compounds && (1..=2).contains(&link.collisions.len()))
@@ -1750,7 +1784,7 @@ fn build_model(
             DVec3::from_array(velocity.linear_at_com)
         };
         let (id, tpe_link) = match plane {
-            _ if observer => (None, None),
+            _ if observer || scenery => (None, None),
             _ if context.engine == PhysicsEngine::GpuBatch => (None, None),
             Some((normal, size)) => {
                 require(is_static, name, "dynamic plane collision geometry")?;

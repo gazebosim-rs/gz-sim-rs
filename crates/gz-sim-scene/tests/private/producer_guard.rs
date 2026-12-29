@@ -101,10 +101,11 @@ fn pressure_preflight_admits_typed_family_and_rejects_nondefault_atmosphere() {
         .remove(0)
     };
     assert!(validate(&pressure_world(), false, false).is_ok());
-    let cases: [Edit; 5] = [
-        ("world atmosphere", |world| {
-            world.atmosphere.xml = Some("<atmosphere type='adiabatic'/>".into())
-        }),
+    let mut stated = pressure_world();
+    stated.atmosphere.source = Some(stated.source.clone());
+    stated.atmosphere.xml = Some("<atmosphere type='adiabatic'/>".into());
+    assert!(validate(&stated, false, false).is_ok());
+    let cases: [Edit; 4] = [
         ("world atmosphere", |world| {
             world.atmosphere.temperature_kelvin = f64::NAN
         }),
@@ -138,9 +139,7 @@ fn world_admission_keeps_native_defaults_and_rejects_unconsumed_fields() {
         }),
         ("world wind", |w| w.wind_linear_velocity[0] = 1.0),
         ("world magnetic field", |w| w.magnetic_field[0] = 0.0),
-        ("world atmosphere", |w| {
-            w.atmosphere.source = Some(w.source.clone())
-        }),
+        ("world atmosphere", |w| w.atmosphere.pressure = 100000.0),
     ];
     for (expected, edit) in cases {
         let mut value = world();
@@ -376,6 +375,12 @@ fn typed_default_source_less_bounce_is_not_generic_surface_or_isotropic_friction
     assert!(crate::local_isotropic_friction(&collision.surface).is_some());
     collision.surface.bounce = Some(sdformat::Bounce::default());
     assert!(collision.surface.source.is_none());
-    assert!(crate::local_isotropic_friction(&collision.surface).is_none());
-    failure(&value, "collision bounce metadata");
+    assert!(crate::local_isotropic_friction(&collision.surface).is_some());
+    assert!(validate(&value, false, false).is_ok());
+    for coefficient in [0.4, f64::NAN] {
+        let surface = &mut value.models[0].links[0].collisions[0].surface;
+        surface.bounce.as_mut().unwrap().restitution_coefficient = coefficient;
+        assert!(crate::local_isotropic_friction(surface).is_none());
+        failure(&value, "collision bounce metadata");
+    }
 }
