@@ -164,6 +164,8 @@ pub enum Error {
     Battery(#[from] gz_sim_scene::BatteryError),
     #[error(transparent)]
     Base(#[from] gz_sim_scene::BaseError),
+    #[error(transparent)]
+    Fault(#[from] gz_sim_scene::FaultError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -2255,6 +2257,34 @@ impl Server {
             &mut self.simulation,
             model,
             recharging,
+        )?)
+    }
+
+    /// Give a lidar or an IMU a fault, as [`gz_sim_scene::set_sensor_fault`].
+    pub fn set_sensor_fault(
+        &mut self,
+        sensor: u64,
+        fault: Option<gz_sim_scene::SensorFault>,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_sensor_fault(
+            &mut self.simulation,
+            sensor,
+            fault,
+        )?)
+    }
+
+    /// Hold a drive's wheels still, as [`gz_sim_scene::set_drive_stalled`].
+    pub fn set_drive_stalled(&mut self, model: u64, stalled: bool) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_drive_stalled(
+            &mut self.simulation,
+            model,
+            stalled,
         )?)
     }
 
