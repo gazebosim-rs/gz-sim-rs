@@ -41,6 +41,7 @@
       "crates/gz-sim-scene/tests/logical_camera.rs",
       "crates/gz-sim-scene/tests/material_force.rs",
       "crates/gz-sim-scene/tests/model_contacts.rs",
+      "crates/gz-sim-scene/tests/occupancy_map.rs",
       "crates/gz-sim-scene/tests/odometry_publisher.rs",
       "crates/gz-sim-scene/tests/odometry_rotation_offsets.rs",
       "crates/gz-sim-scene/tests/prospective_box_timing.rs",

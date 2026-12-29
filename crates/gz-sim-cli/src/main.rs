@@ -4,15 +4,54 @@ use gz_sim_cli::{live, with_fault};
 
 use clap::Parser;
 
-use gz_sim_scene::{EntityKind, Name, PhysicsEngine, WorldPose};
+use gz_sim_scene::{EntityKind, MapSlice, Name, PhysicsEngine, WorldPose, occupancy_map};
 use std::{
     error::Error,
     io::{self, Write},
     num::NonZeroU64,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
+
+/// Where --export-map cuts the world, in metres.
+#[derive(clap::Args)]
+struct MapArgs {
+    /// Height of the middle of the slab. Whatever touches the slab is occupied.
+    #[arg(long, default_value_t = MapSlice::default().height, allow_negative_numbers = true, requires = "export_map")]
+    map_height: f64,
+    /// Half the slab's thickness.
+    #[arg(long, default_value_t = MapSlice::default().half_thickness, requires = "export_map")]
+    map_half_thickness: f64,
+    /// Side of a cell.
+    #[arg(long, default_value_t = MapSlice::default().resolution, requires = "export_map")]
+    map_resolution: f64,
+    /// Free margin around everything the slab cuts.
+    #[arg(long, default_value_t = MapSlice::default().padding, requires = "export_map")]
+    map_padding: f64,
+}
+
+impl MapArgs {
+    fn export(
+        &self,
+        simulation: &gz_sim_core::Simulation,
+        to: &Path,
+    ) -> Result<(), Box<dyn Error>> {
+        let map = occupancy_map(
+            simulation,
+            &MapSlice {
+                height: self.map_height,
+                half_thickness: self.map_half_thickness,
+                resolution: self.map_resolution,
+                padding: self.map_padding,
+            },
+        )?;
+        std::fs::create_dir_all(to)?;
+        std::fs::write(to.join("map.pgm"), map.pgm())?;
+        std::fs::write(to.join("map.yaml"), map.yaml("map.pgm"))?;
+        Ok(())
+    }
+}
 
 /// Run a supported SDF world or explicitly selected URDF model.
 #[derive(Parser)]
@@ -71,6 +110,11 @@ struct Args {
     /// Start the server running instead of paused.
     #[arg(short = 'r', long, requires = "server")]
     run: bool,
+    /// Write the world's occupancy map, map.pgm and map.yaml, to this directory and exit.
+    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["server", "run", "web_viewer", "camera_worker", "record_scene", "iterations", "replay"])]
+    export_map: Option<PathBuf>,
+    #[command(flatten)]
+    map: MapArgs,
     /// Override the SDF physics step, in nanoseconds.
     #[arg(long)]
     step_ns: Option<NonZeroU64>,
@@ -234,6 +278,9 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         eprintln!("resource warning: {warning:?}");
     }
     let (mut simulation, lifecycle_sdf) = loaded?;
+    if let Some(directory) = args.export_map {
+        return args.map.export(&simulation, &directory);
+    }
     let iterations = if args.server {
         let viewer = live::ViewerOptions {
             port: args.web_viewer,

@@ -44,6 +44,7 @@ pub use linear_battery::{
     set_battery_draining, set_battery_power_load, set_battery_recharging,
 };
 mod motion_columns;
+mod occupancy_map;
 mod odometry_publisher;
 mod pose_publisher;
 mod prescribed_motion;
@@ -66,6 +67,7 @@ pub use joint_state_publisher::{
     JointStateValue,
 };
 pub use motion_columns::MotionColumns;
+pub use occupancy_map::{MAX_MAP_CELLS, MapSlice, OccupancyMap, OccupancyMapError, occupancy_map};
 pub use odometry_publisher::{
     GroundTruthOdometryDimensions, GroundTruthOdometryError, GroundTruthOdometryNoise,
     GroundTruthOdometryOffsets, GroundTruthOdometryPublication, GroundTruthOdometrySample,
