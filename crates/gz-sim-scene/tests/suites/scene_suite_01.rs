@@ -25,6 +25,8 @@ mod logical_camera;
 mod material_force;
 #[path = "../model_contacts.rs"]
 mod model_contacts;
+#[path = "../occupancy_map.rs"]
+mod occupancy_map;
 #[path = "../odometry_publisher.rs"]
 mod odometry_publisher;
 #[path = "../odometry_rotation_offsets.rs"]

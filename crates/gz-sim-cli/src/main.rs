@@ -4,15 +4,54 @@ use gz_sim_cli::{live, with_fault};
 
 use clap::Parser;
 
-use gz_sim_scene::{EntityKind, Name, PhysicsEngine, WorldPose};
+use gz_sim_scene::{EntityKind, MapSlice, Name, PhysicsEngine, WorldPose, occupancy_map};
 use std::{
     error::Error,
     io::{self, Write},
     num::NonZeroU64,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
+
+/// Where --export-map cuts the world, in metres.
+#[derive(clap::Args)]
+struct MapArgs {
+    /// Height of the middle of the slab. Whatever touches the slab is occupied.
+    #[arg(long, default_value_t = MapSlice::default().height, allow_negative_numbers = true, requires = "export_map")]
+    map_height: f64,
+    /// Half the slab's thickness.
+    #[arg(long, default_value_t = MapSlice::default().half_thickness, requires = "export_map")]
+    map_half_thickness: f64,
+    /// Side of a cell.
+    #[arg(long, default_value_t = MapSlice::default().resolution, requires = "export_map")]
+    map_resolution: f64,
+    /// Free margin around everything the slab cuts.
+    #[arg(long, default_value_t = MapSlice::default().padding, requires = "export_map")]
+    map_padding: f64,
+}
+
+impl MapArgs {
+    fn export(
+        &self,
+        simulation: &gz_sim_core::Simulation,
+        to: &Path,
+    ) -> Result<(), Box<dyn Error>> {
+        let map = occupancy_map(
+            simulation,
+            &MapSlice {
+                height: self.map_height,
+                half_thickness: self.map_half_thickness,
+                resolution: self.map_resolution,
+                padding: self.map_padding,
+            },
+        )?;
+        std::fs::create_dir_all(to)?;
+        std::fs::write(to.join("map.pgm"), map.pgm())?;
+        std::fs::write(to.join("map.yaml"), map.yaml("map.pgm"))?;
+        Ok(())
+    }
+}
 
 /// Run a supported SDF world or explicitly selected URDF model.
 #[derive(Parser)]
@@ -48,6 +87,9 @@ struct Args {
     /// Use a 120 Hz fixed-body contact response in local multi-fidelity physics (default 60 Hz).
     #[arg(long, conflicts_with = "replay")]
     stiff_static_contacts: bool,
+    /// Collide with the convex hulls of the meshes of moving links in local multi-fidelity physics.
+    #[arg(long, conflicts_with = "replay")]
+    convex_hulls: bool,
     /// Use SDFormat friction for omitted collision surfaces in the local CPU engine.
     #[arg(long, conflicts_with = "replay")]
     sdf_default_friction: bool,
@@ -68,9 +110,18 @@ struct Args {
     /// Start the server running instead of paused.
     #[arg(short = 'r', long, requires = "server")]
     run: bool,
+    /// Write the world's occupancy map, map.pgm and map.yaml, to this directory and exit.
+    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["server", "run", "web_viewer", "camera_worker", "record_scene", "iterations", "replay"])]
+    export_map: Option<PathBuf>,
+    #[command(flatten)]
+    map: MapArgs,
     /// Override the SDF physics step, in nanoseconds.
     #[arg(long)]
     step_ns: Option<NonZeroU64>,
+    /// Seed of the sensor and odometry noise. The same seed gives each the same
+    /// sequence of noise; a reset starts it again.
+    #[arg(long, default_value_t = 0, conflicts_with = "replay")]
+    seed: u64,
     /// Serve one local gzweb-rs WebSocket client; default HTTP ports are 8080, 8081 and 8082.
     #[arg(long, requires = "server", value_parser = clap::value_parser!(u16).range(1..))]
     web_viewer: Option<u16>,
@@ -186,10 +237,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
         let resource = resolver.read_world(&args.file)?;
+        let mut noise_seed = [0; 32];
+        noise_seed[..8].copy_from_slice(&args.seed.to_le_bytes());
         let options = gz_sim_scene::WorldLoadOptions {
             engine,
             step: args.step_ns.map(|step| Duration::from_nanos(step.get())),
-            noise_seed: [0; 32],
+            noise_seed,
             gpu_worker: args.physics_worker.as_deref(),
         };
         // Scene features may also be enabled by another workspace consumer.
@@ -198,8 +251,10 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             rapier_per_point_friction: args.rapier_per_point_friction,
             rapier_axial_cap_impact: args.rapier_axial_cap_impact,
             stiff_static_contacts: args.stiff_static_contacts,
+            convex_hulls: args.convex_hulls,
             sdf_default_friction: args.sdf_default_friction,
             gpu_adapter: args.gpu_adapter.as_deref(),
+            mesh_resources: Some(&resolver),
             ..Default::default()
         };
         let loader = if args.urdf {
@@ -216,11 +271,11 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             runtime,
         )?;
         let lifecycle_sdf = if args.web_lifecycle {
-            Some(sdformat::load_str(
-                &resource.xml,
-                &resource.canonical_uri,
-                &resolver,
-            )?)
+            let mut sdf = sdformat::load_str(&resource.xml, &resource.canonical_uri, &resolver)?;
+            for world in &mut sdf.worlds {
+                resolver.locate_meshes(&mut world.models);
+            }
+            Some(sdf)
         } else {
             None
         };
@@ -230,6 +285,9 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         eprintln!("resource warning: {warning:?}");
     }
     let (mut simulation, lifecycle_sdf) = loaded?;
+    if let Some(directory) = args.export_map {
+        return args.map.export(&simulation, &directory);
+    }
     let iterations = if args.server {
         let viewer = live::ViewerOptions {
             port: args.web_viewer,

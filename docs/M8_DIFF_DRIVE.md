@@ -23,7 +23,9 @@ representable geometry. Radius and separation are explicit controller/odometry
 parameters, not silently inferred from collision shapes. Native defaults are
 0.2m and1m. The initial domain is one top-level model without a namespace;
 custom topics are valid absolute names. Unknown or unsupported fields/layouts
-must fail explicitly. Existing ApplyJointForce admission and generic unsupported
+must fail explicitly. On the multifidelity engine the model may have other links
+and joints, in one free tree of a kind that engine loads; the wheels still hang from the
+canonical link. Existing ApplyJointForce admission and generic unsupported
 model-plugin negatives remain preserved.
 
 Existing effort commands cannot drive a moving chassis: the Rapier effort API
