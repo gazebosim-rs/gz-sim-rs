@@ -25,6 +25,7 @@ pub use exchange_inputs::ExchangeInputs;
 pub use step_doubling::{StepEstimate, StepTolerance};
 mod coated_ankle;
 pub use coated_ankle::{CoatedAnkle, CoatedAnkleStep, ShankContact};
+mod brakes;
 mod exact_lock;
 mod gravity;
 mod reaction;
@@ -38,6 +39,7 @@ mod screw;
 mod universal;
 mod universal_motor;
 mod universal_projection;
+mod weld;
 mod welded;
 pub use robot::{BallJointState, RobotJoint};
 pub use universal::UniversalJointState;
@@ -117,7 +119,13 @@ struct Construction {
     exact_lock: bool,
     motion: JointMotion,
     robot: bool,
+    /// Made while the world runs, so a reset drops it.
+    temporary: bool,
     spring: Option<RobotSpring>,
+    /// Coulomb friction on the free coordinate, in N or N·m.
+    friction: f64,
+    /// Of the free coordinate, in m/s or rad/s.
+    speed_limit: Option<f64>,
     additional_pgs_iterations: u8,
     mounted_guide_hz: Option<f64>,
     pad_stiffness_n_m: Option<f64>,
@@ -129,6 +137,11 @@ impl Construction {
             _ => f64::INFINITY,
         };
         effort.is_finite() && effort.abs() <= limit
+    }
+
+    /// Whether it is part of a robot, not a hold on something else.
+    fn links_robot(self) -> bool {
+        self.robot && !self.temporary
     }
 
     fn authored_weld(self) -> bool {
@@ -224,6 +237,7 @@ struct Joint {
     handle: Handle,
     initial: Construction,
     spring: Option<ImpulseJointHandle>,
+    brakes: [Option<ImpulseJointHandle>; 2],
     universal_angles: [f64; 2],
     universal_stops: [Option<ImpulseJointHandle>; 2],
     previous_angle: f64,
@@ -464,6 +478,7 @@ impl Joints {
             records: self
                 .records
                 .iter()
+                .filter(|(_, j)| !j.initial.temporary)
                 .map(|(&id, j)| (id, j.initial))
                 .collect(),
             next: self.next,
@@ -515,10 +530,9 @@ impl Joints {
                     *world.bodies[parent].activation_mut() = RigidBodyActivation::cannot_sleep();
                 }
                 let handle = construction.insert(world, parent, child);
-                if construction.additional_pgs_iterations != 0 {
-                    world.bodies[child].set_additional_pgs_iterations(usize::from(
-                        construction.additional_pgs_iterations,
-                    ));
+                let iterations = construction.extra_iterations();
+                if iterations != 0 {
+                    world.bodies[child].set_additional_pgs_iterations(iterations);
                 }
                 if let Some(row) = construction.insert_screw_row(world, parent, child) {
                     screws.insert(id, row);
@@ -527,6 +541,7 @@ impl Joints {
                 // Constraint coloring and its finite iteration residual depend on it.
                 let universal_stops = construction.insert_universal_stops(world, parent, child);
                 let spring = construction.insert_spring(world, parent, child);
+                let brakes = construction.insert_brakes(world, parent, child);
                 if let Some(&laws) = initial.universal_springs.get(&id) {
                     universal_springs.insert(
                         id,
@@ -545,6 +560,7 @@ impl Joints {
                         handle,
                         initial: construction,
                         spring,
+                        brakes,
                         universal_angles: [0.; 2],
                         universal_stops,
                         previous_angle: angle(world, handle, construction, bodies),
@@ -877,7 +893,10 @@ impl RapierBackend {
             },
             exact_lock: matches!(constraint, AngularConstraint::Weld),
             robot: false,
+            temporary: false,
             spring: None,
+            friction: 0.,
+            speed_limit: None,
             additional_pgs_iterations: 0,
             mounted_guide_hz: None,
             pad_stiffness_n_m: None,
@@ -931,6 +950,7 @@ impl RapierBackend {
                 handle,
                 initial: construction,
                 spring: None,
+                brakes: [None; 2],
                 universal_angles: [0.; 2],
                 universal_stops: construction.insert_universal_stops(world, parent, child_handle),
                 previous_angle: angle(world, handle, construction, &self.bodies),
@@ -956,7 +976,7 @@ impl RapierBackend {
         let spec = record.initial;
         let unsupported = || PhysicsError::Unsupported {
             engine: "rapier",
-            capability: "one unbounded revolute without motor, spring or cached impulses",
+            capability: "one unbounded revolute without motor, spring, friction, speed limit or cached impulses",
         };
         let Handle::Impulse(handle) = record.handle else {
             return Err(unsupported());
@@ -972,6 +992,7 @@ impl RapierBackend {
             || spec.limits.is_some()
             || spec.spring.is_some()
             || record.spring.is_some()
+            || record.brakes.iter().any(Option::is_some)
             || !self.joints.speed_caps.is_empty()
             || !row.data.is_enabled()
             || !row.data.motor_axes.is_empty()
@@ -1066,6 +1087,7 @@ impl RapierBackend {
             .into_iter()
             .flatten()
             .chain(joint.spring)
+            .chain(joint.brakes.into_iter().flatten())
         {
             self.world.remove_impulse_joint(handle);
         }
@@ -1101,7 +1123,7 @@ impl RapierBackend {
                 .joints
                 .records
                 .values()
-                .any(|j| j.initial.child == id && j.initial.additional_pgs_iterations != 0)
+                .any(|j| j.initial.child == id && j.initial.extra_iterations() != 0)
         {
             self.world.bodies[handle].set_additional_pgs_iterations(0);
         }

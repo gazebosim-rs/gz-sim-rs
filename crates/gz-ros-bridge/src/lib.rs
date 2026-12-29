@@ -12,11 +12,15 @@ mod convert;
 mod wire;
 
 use gz_sim_proto::{
-    msgs::{Clock, Imu, LaserScan, Odometry, PoseV, Twist},
+    msgs::{
+        Boolean, CameraInfo, Clock, Double, Image, Imu, LaserScan, Model, Odometry, PoseV,
+        StringMsg, Twist,
+    },
     prost::Name,
 };
 use std::{
     collections::{BTreeMap, btree_map::Entry},
+    num::NonZeroUsize,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -45,10 +49,22 @@ pub enum Relay {
     Tf,
     /// `gz.msgs.IMU` to `sensor_msgs/Imu`.
     Imu,
+    /// `gz.msgs.Image` to `sensor_msgs/Image`.
+    Image,
+    /// `gz.msgs.CameraInfo` to `sensor_msgs/CameraInfo`.
+    CameraInfo,
+    /// The joints of a `gz.msgs.Model` to `sensor_msgs/JointState`.
+    JointState,
+    /// `gz.msgs.StringMsg` to `std_msgs/String`.
+    String,
     /// `geometry_msgs/Twist` to `gz.msgs.Twist`.
     CmdVel,
     /// `geometry_msgs/TwistStamped` to `gz.msgs.Twist`.
     CmdVelStamped,
+    /// `std_msgs/Bool` to `gz.msgs.Boolean`.
+    Bool,
+    /// `std_msgs/Float64` to `gz.msgs.Double`, as joint controllers take.
+    Float64,
 }
 
 struct Spec {
@@ -78,6 +94,17 @@ impl Relay {
             ),
             Self::Tf => (TF_MESSAGE, PoseV::full_name(), true, convert::tf),
             Self::Imu => (IMU, Imu::full_name(), true, convert::imu),
+            Self::Image => (IMAGE, Image::full_name(), true, convert::image),
+            Self::CameraInfo => (
+                CAMERA_INFO,
+                CameraInfo::full_name(),
+                true,
+                convert::camera_info,
+            ),
+            Self::JointState => (JOINT_STATE, Model::full_name(), true, convert::joint_state),
+            Self::String => (STRING, StringMsg::full_name(), true, convert::string),
+            Self::Bool => (BOOL, Boolean::full_name(), false, convert::bool),
+            Self::Float64 => (FLOAT64, Double::full_name(), false, convert::float64),
             Self::CmdVel => (TWIST, Twist::full_name(), false, convert::twist),
             Self::CmdVelStamped => (
                 TWIST_STAMPED,
@@ -106,6 +133,9 @@ pub struct Route {
     pub ros_topic: String,
     /// `ROS_DOMAIN_ID` of the nodes to reach.
     pub ros_domain: u32,
+    /// The queue depth ROS nodes see in the topic's QoS. It only describes the
+    /// topic: messages are relayed one by one and none are kept.
+    pub depth: NonZeroUsize,
 }
 
 /// Relays until dropped. Its routes are fixed: give robots that come and go a
@@ -146,7 +176,7 @@ impl Bridge {
             };
             let spec = Arc::new(route.relay.spec());
             let endpoint = node.endpoint(next_id(), &route.ros_topic, &spec.ros)?;
-            let token = endpoint.token(spec.to_ros);
+            let token = endpoint.token(spec.to_ros, route.depth);
             if spec.to_ros {
                 to_ros.push(ToRos::new(ros, &endpoint.key, &token, spec, &route.gz_key)?);
             } else {

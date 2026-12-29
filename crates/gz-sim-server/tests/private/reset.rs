@@ -755,3 +755,28 @@ fn shared_sdf_native_control_precedence_removal_and_reset_observations_match() {
         server.shutdown();
     }
 }
+
+/// The target lies before the time the world has when it is asked for.
+#[test]
+fn a_reset_runs_to_a_time_counted_from_zero() {
+    let mut server = imu_server(config());
+    server.simulation.set_paused(false);
+    for _ in 0..5 {
+        server.update().unwrap();
+    }
+    let step = server.simulation.step_duration();
+    let mut control = rewind(
+        WorldReset {
+            all: true,
+            ..Default::default()
+        },
+        0,
+    );
+    control.pause = false;
+    control.run_to_sim_time = Some(time((step * 2).as_nanos() as i128).unwrap());
+    assert!(server.apply_control(control));
+    for steps in [0, 1, 2, 2] {
+        assert_eq!(server.update().unwrap().sim_time, step * steps);
+    }
+    assert!(server.simulation.is_paused());
+}

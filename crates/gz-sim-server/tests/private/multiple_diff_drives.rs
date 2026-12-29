@@ -621,6 +621,19 @@ fn actual_receipt_uuid_rejects_foreign_same_key_and_duplicate_prepared_or_retain
 }
 
 #[test]
+fn a_named_stream_needs_its_saved_scene() {
+    let (server, _peer) = build(1, 1);
+    let drives = server.diff_drive.as_ref().unwrap();
+    let saved = originals(&server.simulation).unwrap();
+    assert!(saved.is_some());
+    assert!(retained(&server.simulation, drives, &saved, true).is_ok());
+    assert!(matches!(
+        retained(&server.simulation, drives, &None, true),
+        Err(Error::DiffDriveIdentity)
+    ));
+}
+
+#[test]
 fn old_lease_pairs_are_checked_before_new_remap_and_removed_originals_restore() {
     let (mut server, _observer) = build(2, 2);
     pause(&mut server);

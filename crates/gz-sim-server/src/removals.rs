@@ -153,7 +153,12 @@ fn target(sim: &Simulation, request: &Entity) -> Option<u64> {
 #[path = "../tests/private/removals.rs"]
 mod tests;
 
-fn respond(io: &WorldIo, request: ControlRequest, accepted: bool, counters: &mut Counters) {
+pub(crate) fn respond(
+    io: &WorldIo,
+    request: ControlRequest,
+    accepted: bool,
+    counters: &mut Counters,
+) {
     if io.reply_boolean(request, accepted).is_err() {
         counters.response_failures += 1;
     }

@@ -568,48 +568,156 @@ fn explicit_surface_metadata_is_rejected_until_physics_mapping_exists() {
     }
 }
 
+/// [`WORLD`] with `surface` on the ground and the ball.
+fn with_surface(surface: &str) -> String {
+    WORLD.replace(
+        "</geometry></collision>",
+        &format!("</geometry>{surface}</collision>"),
+    )
+}
+
+fn load_on(xml: &str, engine: PhysicsEngine) -> Result<gz_sim_core::Simulation, LoadError> {
+    let step = Duration::from_millis(1);
+    load_world_with_engine(xml, "surface.sdf", "default", step, &NoResources, engine)
+}
+
+/// The ball's pose once it has fallen on the ground.
+fn landed(xml: &str, engine: PhysicsEngine) -> ([f64; 3], [f64; 4]) {
+    let mut sim = load_on(xml, engine).unwrap();
+    sim.step_exact(1500).unwrap();
+    sim.world_mut()
+        .query::<(&Name, &WorldPose)>()
+        .iter(sim.world())
+        .find(|(n, _)| n.0 == "default::ball::body")
+        .map(|(_, p)| (p.translation, p.rotation))
+        .unwrap()
+}
+
 #[test]
 fn zero_torsional_friction_loads_as_an_omitted_surface_on_every_engine() {
-    let zero = "<surface><friction><torsional><coefficient>0</coefficient></torsional></friction></surface>";
-    let with = |surface: &str| {
-        WORLD.replace(
-            "</geometry></collision>",
-            &format!("</geometry>{surface}</collision>"),
-        )
-    };
-    let ball = |xml: &str, engine| {
-        let mut sim = load_world_with_engine(
-            xml,
-            "surface.sdf",
-            "default",
-            Duration::from_millis(1),
-            &NoResources,
-            engine,
-        )
-        .unwrap();
-        sim.step_exact(1500).unwrap();
-        sim.world_mut()
-            .query::<(&Name, &WorldPose)>()
-            .iter(sim.world())
-            .find(|(n, _)| n.0 == "default::ball::body")
-            .map(|(_, p)| (p.translation, p.rotation))
-            .unwrap()
+    let torsional = |coefficient: f64, groups: &str| {
+        with_surface(&format!(
+            "<surface><friction><torsional><coefficient>{coefficient}</coefficient></torsional>\
+             </friction>{groups}</surface>"
+        ))
     };
     for engine in [
         PhysicsEngine::Tpe,
         PhysicsEngine::Rapier,
         PhysicsEngine::MultiFidelity,
     ] {
-        assert_eq!(ball(&with(zero), engine), ball(WORLD, engine), "{engine:?}");
+        let omitted = landed(WORLD, engine);
+        for groups in ["", "<contact/><bounce/>"] {
+            assert_eq!(
+                landed(&torsional(0.0, groups), engine),
+                omitted,
+                "{engine:?}"
+            );
+        }
     }
-    let nonzero = with(&zero.replace(">0<", ">0.5<"));
-    assert!(matches!(
-        load(&nonzero),
-        Err(LoadError::Unsupported {
-            feature: "collision surface parameters",
-            ..
-        })
-    ));
+    for refused in [
+        torsional(0.5, ""),
+        torsional(
+            0.0,
+            "<contact><category_bitmask>1</category_bitmask></contact>",
+        ),
+    ] {
+        assert!(matches!(
+            load(&refused),
+            Err(LoadError::Unsupported {
+                feature: "collision surface parameters",
+                ..
+            })
+        ));
+    }
+}
+
+#[test]
+fn groups_with_default_values_beside_friction_load_as_omitted_ones() {
+    let engine = PhysicsEngine::MultiFidelity;
+    let world = |groups: &str| {
+        with_surface(&format!(
+            "<surface><friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction>{groups}</surface>"
+        ))
+        .replace("<gravity>0 0 -", "<gravity>1 0 -")
+    };
+    let omitted = landed(&world(""), engine);
+    for groups in [
+        "<contact/>",
+        "<contact><collide_bitmask>255</collide_bitmask></contact>",
+        "<contact><category_bitmask>255</category_bitmask></contact>",
+        "<bounce/>",
+        "<bounce><restitution_coefficient>0</restitution_coefficient><threshold>0</threshold></bounce>",
+        "<contact/><bounce/>",
+    ] {
+        assert_eq!(landed(&world(groups), engine), omitted, "{groups}");
+    }
+    let torsion = "<torsional><coefficient>0</coefficient></torsional></friction>";
+    let zero_torsion = world("").replace("</friction>", torsion);
+    assert_eq!(landed(&zero_torsion, engine), omitted);
+    // Zero torsion does not hide the friction from an engine that ignores it.
+    let refused = |xml: &str, engine| {
+        matches!(
+            load_on(xml, engine),
+            Err(LoadError::Unsupported {
+                feature: "collision surface parameters",
+                ..
+            })
+        )
+    };
+    assert!(refused(&zero_torsion, PhysicsEngine::Rapier));
+    assert!(refused(&zero_torsion, PhysicsEngine::Tpe));
+    let bullet = "<bullet><friction>0.3</friction></bullet></friction>";
+    assert!(refused(&world("").replace("</friction>", bullet), engine));
+
+    for (groups, refused) in [
+        (
+            "<contact><collide_bitmask>1</collide_bitmask></contact>",
+            "collision surface parameters",
+        ),
+        (
+            "<contact><category_bitmask>1</category_bitmask></contact>",
+            "collision surface parameters",
+        ),
+        (
+            "<bounce><restitution_coefficient>0.1</restitution_coefficient></bounce>",
+            "collision bounce metadata",
+        ),
+    ] {
+        assert!(
+            matches!(load_on(&world(groups), engine), Err(LoadError::Unsupported { feature, .. }) if feature == refused),
+            "{groups}"
+        );
+    }
+}
+
+#[test]
+fn a_plugin_does_not_replace_a_stated_absence_of_bounce() {
+    let friction = "<friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction>";
+    let bouncy = |bounce: &str, value: f64, beside: bool| {
+        let plugin = format!(
+            "<plugin name='gz::sim::systems::ContactMaterial' filename='gz-sim-contact-material-system'>\
+             <restitution link='body'>{value}</restitution></plugin><link name=\"body\">"
+        );
+        let xml = with_surface(&format!("<surface>{friction}{bounce}</surface>"));
+        let mut xml = xml.replace("<link name=\"body\">", &plugin);
+        assert!(xml.contains(&plugin));
+        if beside {
+            let other = "<collision name='other'><geometry><sphere><radius>0.1</radius></sphere></geometry>\
+                         <surface><friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction></surface></collision>";
+            let body = xml.find(&plugin).unwrap() + plugin.len();
+            xml.insert_str(body, other);
+        }
+        load_on(&xml, PhysicsEngine::MultiFidelity)
+    };
+    assert!(bouncy("", 0.8, true).is_ok());
+    assert!(bouncy("<bounce/>", 0.0, false).is_ok());
+    for beside in [false, true] {
+        assert!(matches!(
+            bouncy("<bounce/>", 0.8, beside),
+            Err(LoadError::Unsupported { feature, .. }) if feature.contains("<bounce>")
+        ));
+    }
 }
 
 #[test]
