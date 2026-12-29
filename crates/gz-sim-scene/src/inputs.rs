@@ -18,6 +18,10 @@ struct PendingInput {
     wrench: Option<Pair>,
 }
 
+pub(super) fn input_pending(world: &World, entity: Entity) -> bool {
+    world.get::<PendingInput>(entity).is_some()
+}
+
 /// Queued force and torque for an ordinary free link's next advancing tick.
 pub fn pending_free_link_wrench(sim: &Simulation, id: u64) -> Option<([f64; 3], [f64; 3])> {
     sim.world()

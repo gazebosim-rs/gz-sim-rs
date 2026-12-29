@@ -10,10 +10,11 @@ with the Rapier backend. The example retains its two links, articulated joints,
 collision and visual geometry; selecting pose records does not filter entities.
 This source feature is separate from the accepted M25 installed archive.
 
-One top-level flat Rapier model may configure one publisher, with at most 128
-selected records. Static models are not rejected merely for being static; the
-separate `static_publisher` transport mode is unsupported. Set
-`use_pose_vector_msg` to `true` explicitly. `publish_link_pose` defaults to
+One top-level flat model on the Rapier or multifidelity engine may configure one
+publisher, with at most 128 selected records. Static models are not rejected merely
+for being static; [M31_POSE_STATIC.md](M31_POSE_STATIC.md) covers
+`static_publisher`. `use_pose_vector_msg` defaults to `false`, which sends each
+selected record as a `gz.msgs.Pose` of its own. `publish_link_pose` defaults to
 `true` and `publish_model_pose` defaults to `false`, matching pinned gz-sim
 `71c60db3`. Either selection or both are supported, but an empty selection is
 refused. The example selects both, on `/m27/pose`.
@@ -29,8 +30,9 @@ fence prevent queued old-generation data from acquiring a new identity.
 
 ## Message and frame contract
 
-The canonical message is the existing `gz.msgs.Pose_V`, not the viewer's world
-pose stream. Its outer header is absent. Each contained `Pose` has:
+With `use_pose_vector_msg`, the message is the existing `gz.msgs.Pose_V`, not the
+viewer's world pose stream. Its outer header is absent. Each `Pose`, contained in
+it or sent alone, has:
 
 - its own simulation timestamp;
 - exactly two ordered header entries, `frame_id` then `child_frame_id`;
@@ -79,10 +81,9 @@ no partial vector or previous valid frame is substituted.
 
 ## Explicit limits and evidence
 
-Nested models, nested/visual/collision/sensor pose publication, static publisher
-or static frequency, individual-Pose mode, duplicate or unknown options,
-unsupported XML, multiple configured publishers and runtime plugin spawning are
-refused. Existing visual, collision and sensor entities may remain in the world;
+Nested models, nested/visual/collision/sensor pose publication, duplicate or
+unknown options, unsupported XML, several publishers on one model and runtime
+plugin spawning are refused. Existing visual, collision and sensor entities may remain in the world;
 they simply do not add records to this publisher. This adds no transform graph,
 transport protocol, dynamic plugin host, viewer behavior or physics capability.
 

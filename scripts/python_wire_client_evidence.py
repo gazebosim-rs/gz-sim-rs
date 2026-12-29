@@ -256,7 +256,7 @@ def query_kind(raw, types):
         elif kind == "seed":
             value.seed = 1
         elif kind == "run_to":
-            value.run_to_sim_time.sec = 1
+            value.run_to_sim_time.sec = -1
         candidates[value.SerializeToString()] = kind
     need(raw in candidates, "unexpected control command bytes")
     return candidates[raw]

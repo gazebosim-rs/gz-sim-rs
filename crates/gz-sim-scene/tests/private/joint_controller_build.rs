@@ -23,7 +23,7 @@ fn construction() -> Construction {
         .into_iter()
         .find(|model| model.name == "arm")
         .unwrap();
-    let plan = parse(&model).unwrap().unwrap();
+    let plan = parse(&model, PhysicsEngine::Rapier).unwrap().unwrap();
     let owner = sim
         .world()
         .iter_entities()
