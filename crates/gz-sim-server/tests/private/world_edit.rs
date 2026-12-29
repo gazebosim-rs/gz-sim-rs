@@ -470,6 +470,10 @@ fn links_are_welded_and_released_through_the_server() {
     });
     server.weld_links(a, b).unwrap();
     assert!(gz_sim_scene::links_welded(server.simulation(), a, b));
+    assert!(matches!(
+        server.weld_links(a, b),
+        Err(Error::Weld(gz_sim_scene::WeldError::AlreadyWelded))
+    ));
     server.release_weld(a, b).unwrap();
     assert!(!gz_sim_scene::links_welded(server.simulation(), a, b));
     assert!(matches!(

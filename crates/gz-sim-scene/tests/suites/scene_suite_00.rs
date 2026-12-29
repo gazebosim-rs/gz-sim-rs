@@ -17,6 +17,8 @@ mod free_jaw_impact;
 mod free_three_body;
 #[path = "../headless_imu.rs"]
 mod headless_imu;
+#[path = "../held_links.rs"]
+mod held_links;
 #[path = "../hinged_jaw_impact.rs"]
 mod hinged_jaw_impact;
 #[path = "../imu_world_heading.rs"]
@@ -49,5 +51,3 @@ mod primary_contact;
 mod rigid_dynamics_qualification;
 #[path = "../upstream_joint_position.rs"]
 mod upstream_joint_position;
-#[path = "../weld.rs"]
-mod weld;

@@ -11,6 +11,7 @@
       "crates/gz-sim-scene/tests/free_jaw_impact.rs",
       "crates/gz-sim-scene/tests/free_three_body.rs",
       "crates/gz-sim-scene/tests/headless_imu.rs",
+      "crates/gz-sim-scene/tests/held_links.rs",
       "crates/gz-sim-scene/tests/hinged_jaw_impact.rs",
       "crates/gz-sim-scene/tests/imu_world_heading.rs",
       "crates/gz-sim-scene/tests/input_imu.rs",
@@ -26,8 +27,7 @@
       "crates/gz-sim-scene/tests/prescribed_motion.rs",
       "crates/gz-sim-scene/tests/primary_contact.rs",
       "crates/gz-sim-scene/tests/rigid_dynamics_qualification.rs",
-      "crates/gz-sim-scene/tests/upstream_joint_position.rs",
-      "crates/gz-sim-scene/tests/weld.rs"
+      "crates/gz-sim-scene/tests/upstream_joint_position.rs"
     ],
     "scene_suite_01": [
       "crates/gz-sim-scene/tests/collision_geometry.rs",
