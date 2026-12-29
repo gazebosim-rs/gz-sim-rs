@@ -12,7 +12,8 @@ strictly increasing horizontal angles spanning no more than one turn, horizontal
 resolution 1, one zero-angle vertical layer, finite ordered ranges with
 0 <= minimum < maximum, nonnegative finite range-resolution metadata, default
 no-noise configuration and the full visibility mask. Multilayer,
-interpolated, noisy, filtered-visibility and multiple-lidar inputs are refused.
+interpolated, noisy, multiple-lidar and, for a `lidar`, filtered-visibility
+inputs are refused.
 Other physics backends explicitly refuse this delivery's sensor admission.
 
 Directions are local XY, zero along +X; angles are radians and distances metres.
@@ -46,7 +47,10 @@ its rays meet visuals and not collisions. It reads what upstream's renderer draw
 Boxes, spheres, ellipsoids, cylinders, capsules, cones, planes and STL, OBJ and
 glTF meshes can be met. A world with a `gpu_lidar` reads its visual meshes as it
 loads, and refuses to load with a visual of another geometry or a mesh it cannot
-read. Shapes are exact, where upstream draws them as triangles.
+read. Curved shapes are smooth, where upstream draws them as triangles.
+
+Materials are not read. Upstream draws both sides of a textured `<double_sided>`
+visual, and here only its front is met.
 
 ## Acquisition and output
 

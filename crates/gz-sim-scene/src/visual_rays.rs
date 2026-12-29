@@ -88,9 +88,71 @@ impl Surface {
             let hit = mesh.cast_local_ray_with_culling(&ray, limit, front)?;
             return Some(hit.time_of_impact);
         }
-        let distance = self.shape.cast_local_ray(&ray, limit, true)?;
+        // The library's cast of these two is iterative.
+        let distance = if let Some(solid) = self.shape.as_cylinder() {
+            enter_tapered(&ray, solid.half_height, solid.radius, 0.0)
+                .filter(|distance| *distance <= limit)?
+        } else if let Some(solid) = self.shape.as_cone() {
+            let taper = 0.5 * solid.radius / solid.half_height;
+            enter_tapered(&ray, solid.half_height, 0.5 * solid.radius, taper)
+                .filter(|distance| *distance <= limit)?
+        } else {
+            self.shape.cast_local_ray(&ray, limit, true)?
+        };
         (distance > 0.0).then_some(distance)
     }
+}
+
+/// Where the line of `ray` enters a solid that stands along Y, whose radius is
+/// `middle` halfway up and shrinks by `taper` per metre to zero or more at the top.
+fn enter_tapered(ray: &Ray, half_height: f64, middle: f64, taper: f64) -> Option<f64> {
+    let dir = ray.dir;
+    // Measured from the point nearest the middle, so a far origin loses nothing.
+    let nearest = -ray.origin.dot(dir) / dir.length_squared();
+    let origin = ray.origin + dir * nearest;
+    let (mut enter, mut leave) = (f64::NEG_INFINITY, f64::INFINITY);
+    if dir.y == 0.0 {
+        if origin.y.abs() > half_height {
+            return None;
+        }
+    } else {
+        let ends = [-half_height, half_height].map(|y| (y - origin.y) / dir.y);
+        (enter, leave) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
+    }
+    // Inside the side: a t² + 2 b t + c <= 0.
+    let (radius, shrink) = (middle - taper * origin.y, taper * dir.y);
+    let a = dir.x * dir.x + dir.z * dir.z - shrink * shrink;
+    let b = origin.x * dir.x + origin.z * dir.z + radius * shrink;
+    let c = origin.x * origin.x + origin.z * origin.z - radius * radius;
+    if a == 0.0 {
+        if b == 0.0 {
+            if c > 0.0 {
+                return None;
+            }
+        } else if b > 0.0 {
+            leave = leave.min(-0.5 * c / b);
+        } else {
+            enter = enter.max(-0.5 * c / b);
+        }
+    } else {
+        let square = b * b - a * c;
+        if a > 0.0 && square < 0.0 {
+            return None;
+        }
+        // This order of the two roots subtracts nothing.
+        let sum = -(b + square.max(0.0).sqrt().copysign(b));
+        let roots = [sum / a, if sum == 0.0 { 0.0 } else { c / sum }];
+        let (first, last) = (roots[0].min(roots[1]), roots[0].max(roots[1]));
+        if a > 0.0 {
+            (enter, leave) = (enter.max(first), leave.min(last));
+        } else if dir.y > 0.0 {
+            // Steeper than the side: up through the solid, then its mirror image.
+            leave = leave.min(first);
+        } else {
+            enter = enter.max(last);
+        }
+    }
+    (enter <= leave).then_some(nearest + enter)
 }
 
 /// Give each visual the surface a ray meets, reading the meshes they name.
@@ -144,6 +206,9 @@ pub(super) type Visual<'a> = (
     &'a VisualProperties,
     &'a Surface,
 );
+
+/// Upstream keeps this visibility bit for particles, and clears it from a lidar's mask.
+const PARTICLES: u32 = 0x0010_0000;
 
 struct Seen<'a> {
     id: u64,
@@ -204,7 +269,7 @@ impl<'a> VisualRays<'a> {
         self.tree.find_best(limit.next_up(), enter, |leaf, best| {
             let index = leaf as usize;
             let visual = &self.visuals[index];
-            if visual.properties.visibility_flags & mask != 0
+            if visual.properties.visibility_flags & mask & !PARTICLES != 0
                 && let Some(distance) = visual.surface.enter(&visual.pose, &ray, best.min(limit))
             {
                 let hit = (distance, visual.id, index);
@@ -219,3 +284,7 @@ impl<'a> VisualRays<'a> {
         Some((distance, retro))
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/private/visual_rays.rs"]
+mod tests;

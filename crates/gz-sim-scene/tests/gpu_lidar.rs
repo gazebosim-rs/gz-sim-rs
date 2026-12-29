@@ -215,6 +215,8 @@ fn retro_and_visibility_come_from_the_visual() {
     assert_eq!(read("", hidden.clone()).0, 2.0);
     assert_eq!(read(&mask(2), hidden.clone()).0, 5.0);
     assert_eq!(read(&mask(8), hidden).0, MISS);
+    // The bit of particles selects no visual.
+    assert_eq!(read(&mask(0x0010_0000), boxed("a", 5.0, "")).0, MISS);
 }
 
 #[test]
@@ -298,5 +300,52 @@ fn meshes_are_seen_and_those_that_cannot_be_are_refused() {
     // Without one, visuals stay data that nothing reads.
     for visuals in [absent, polyline] {
         assert!(read("lidar", &visuals).is_ok());
+    }
+}
+
+#[test]
+fn dense_scans_of_both_kinds_read_their_own_targets_in_one_step() {
+    let sensor = |name: &str, kind: &str| {
+        format!(
+            "<sensor name='{name}' type='{kind}'><topic>/{name}</topic><lidar><scan><horizontal>
+            <samples>1080</samples><min_angle>-0.5</min_angle><max_angle>0.5</max_angle>
+            </horizontal></scan><range><min>0</min><max>4</max></range></lidar></sensor>"
+        )
+    };
+    let models = format!(
+        "<model name='pair'><static>true</static><pose>0 0 5 0 0 0</pose><link name='body'>
+        <collision name='c'><geometry><sphere><radius>0.01</radius></sphere></geometry></collision>
+        {}{}</link></model>
+        <model name='wall'><static>true</static><pose>3 0 5 0 0 0</pose><link name='body'>
+        <collision name='c'><geometry><box><size>2 9 1</size></box></geometry></collision>{}
+        </link></model>",
+        sensor("collisions", "lidar"),
+        sensor("visuals", "gpu_lidar"),
+        visual("v", "1.9 0 0 0 0 0", "", "<box><size>2 9 1</size></box>"),
+    );
+    for engine in ENGINES {
+        let mut sim = load(&world("lidar", "", "", &models), engine);
+        sim.step_exact(1).unwrap();
+        // The outer beams end before the visual.
+        for (topic, distance) in [("/collisions", 2.0), ("/visuals", 3.9)] {
+            let mut entities = sim.world().iter_entities();
+            let sensor = entities
+                .find(|e| {
+                    e.get::<LidarPublication>()
+                        .is_some_and(|p| p.topic == topic)
+                })
+                .unwrap();
+            let ranges = &sensor.get::<LidarSample>().unwrap().ranges;
+            assert_eq!(ranges.len(), 1080);
+            for (beam, range) in ranges.iter().enumerate() {
+                let angle = -0.5 + beam as f64 / 1079.0;
+                let expected = distance / angle.cos();
+                let expected = if expected > 4.0 { MISS } else { expected };
+                assert!(
+                    *range == expected || (range - expected).abs() < 1e-9,
+                    "{topic} {beam}: {range}, expected {expected}"
+                );
+            }
+        }
     }
 }
