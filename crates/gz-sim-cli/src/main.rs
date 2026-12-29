@@ -18,7 +18,7 @@ use std::{
 #[derive(Parser)]
 #[command(name = "gz-sim-rs", version)]
 struct Args {
-    /// Local SDF world file/directory, explicit URDF file with --urdf, or recording with --replay.
+    /// Local SDF world file/directory, Fuel world URL, explicit URDF file with --urdf, or recording with --replay.
     file: PathBuf,
     /// Import the locked, bounded URDF subset; ordinary SDF and includes stay SDF-only.
     #[arg(long, conflicts_with_all = ["replay", "web_lifecycle"])]
@@ -26,10 +26,10 @@ struct Args {
     /// Additional resource roots, appended after environment roots.
     #[arg(long)]
     resource_path: Vec<PathBuf>,
-    /// Fuel cache root for model includes.
+    /// Fuel cache root for worlds and model includes.
     #[arg(long)]
     fuel_cache_path: Option<PathBuf>,
-    /// Download Fuel model includes the cache misses; otherwise a miss fails.
+    /// Download the Fuel world and model includes the cache misses; otherwise a miss fails.
     #[arg(long)]
     fuel_download: bool,
     #[arg(long, default_value = "67108864")]
@@ -48,6 +48,9 @@ struct Args {
     /// Use a 120 Hz fixed-body contact response in local multi-fidelity physics (default 60 Hz).
     #[arg(long, conflicts_with = "replay")]
     stiff_static_contacts: bool,
+    /// Collide with the convex hulls of the meshes of moving links in local multi-fidelity physics.
+    #[arg(long, conflicts_with = "replay")]
+    convex_hulls: bool,
     /// Use SDFormat friction for omitted collision surfaces in the local CPU engine.
     #[arg(long, conflicts_with = "replay")]
     sdf_default_friction: bool,
@@ -185,7 +188,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     };
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
-        let resource = resolver.read_path(&args.file)?;
+        let resource = resolver.read_world(&args.file)?;
         let options = gz_sim_scene::WorldLoadOptions {
             engine,
             step: args.step_ns.map(|step| Duration::from_nanos(step.get())),
@@ -198,6 +201,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             rapier_per_point_friction: args.rapier_per_point_friction,
             rapier_axial_cap_impact: args.rapier_axial_cap_impact,
             stiff_static_contacts: args.stiff_static_contacts,
+            convex_hulls: args.convex_hulls,
             sdf_default_friction: args.sdf_default_friction,
             gpu_adapter: args.gpu_adapter.as_deref(),
             ..Default::default()
