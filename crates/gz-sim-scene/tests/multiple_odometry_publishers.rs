@@ -7,9 +7,9 @@ use gz_sim_core::{EntityId, Simulation, StepError, StepFault, entity_by_id};
 use gz_sim_scene::{
     BodyHandle, GroundTruthOdometryDimensions as Dimensions,
     GroundTruthOdometryPublication as Publication, GroundTruthOdometrySample as Sample, InputError,
-    JointHandle, LoadError, Name, PhysicsEngine, SceneResetError, WorldPose,
-    initial_ground_truth_odometry_publications, load_world_seeded, queue_link_world_wrench,
-    remove_model, reset_loaded_world,
+    JointHandle, LoadError, MAX_ODOMETRY_PUBLISHERS, Name, PhysicsEngine, SceneResetError,
+    WorldPose, initial_ground_truth_odometry_publications, load_world_seeded,
+    queue_link_world_wrench, remove_model, reset_loaded_world,
 };
 use std::time::Duration;
 
@@ -442,10 +442,10 @@ fn removal_retires_only_the_last_owner_and_metadata_fault_remains_global_termina
 #[test]
 fn ninth_owner_late_invalid_metadata_and_existing_unrelated_refusals_stay_closed() {
     let model = |index| free_model(index, true, false, &plugin(index, 2, "50", "0", false));
-    let eight = (0..8).map(model).collect::<String>();
-    let ninth = world(&(eight.clone() + &model(8)));
+    let excess = (0..=MAX_ODOMETRY_PUBLISHERS).map(model);
+    let excess = world(&excess.collect::<String>());
     assert!(matches!(
-        try_load(&ninth, [56; 32]),
+        try_load(&excess, [56; 32]),
         Err(LoadError::Unsupported {
             feature: "multiple ground-truth odometry models",
             ..

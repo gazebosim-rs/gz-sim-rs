@@ -220,15 +220,19 @@ fn omitted_config_explicit_default_noise_and_continuous_rate_are_admitted_but_at
             Duration::from_millis(2)
         );
     }
-    let explicit_atmosphere = XML.replace("<gravity>", "<atmosphere type='adiabatic'/><gravity>");
-    assert!(matches!(
+    let atmosphere = |values: &str| {
+        let xml = format!("<atmosphere type='adiabatic'>{values}</atmosphere><gravity>");
         load_world_with_sdf_step(
-            &explicit_atmosphere,
+            &XML.replace("<gravity>", &xml),
             "explicit-atmosphere",
             "default",
             &NoResources,
-            PhysicsEngine::Rapier
-        ),
+            PhysicsEngine::Rapier,
+        )
+    };
+    assert!(atmosphere("").is_ok());
+    assert!(matches!(
+        atmosphere("<pressure>100000</pressure>"),
         Err(LoadError::Unsupported {
             feature: "air_speed default atmosphere",
             ..
@@ -406,7 +410,7 @@ fn strict_noise_metadata_domain_nested_duplicate_and_backend_admission_are_atomi
         ),
         XML.replace(
             "<gravity>0 0 0</gravity>",
-            "<gravity>0 0 0</gravity><atmosphere type='adiabatic'/>",
+            "<gravity>0 0 0</gravity><atmosphere type='adiabatic'><pressure>100000</pressure></atmosphere>",
         ),
     ] {
         assert!(

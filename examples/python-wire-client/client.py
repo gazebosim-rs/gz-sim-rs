@@ -471,7 +471,7 @@ class Client:
         self.phase_start("control_refusals")
         self.control(world_control_pb2.WorldControl(pause=True, seed=1), accepted=False)
         control = world_control_pb2.WorldControl(pause=True)
-        control.run_to_sim_time.sec = 1
+        control.run_to_sim_time.sec = -1
         self.control(control, accepted=False)
         self.control(raw=b"\x80", accepted=False)
         for _ in range(3):

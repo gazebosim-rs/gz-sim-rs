@@ -268,6 +268,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             im2: body2.im,
             impulse: N::zero(),
             impulse_bounds,
+            dead_band: N::zero(),
             lin_jac,
             ang_jac1,
             ang_jac2,
@@ -325,6 +326,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
         constraint.cfm_coeff = motor_params.cfm_coeff;
         constraint.cfm_gain = motor_params.cfm_gain;
         constraint.impulse_bounds = [-motor_params.max_impulse, motor_params.max_impulse];
+        constraint.dead_band = motor_params.dead_band;
         constraint.rhs = rhs_wo_bias;
         constraint.rhs_wo_bias = rhs_wo_bias;
         constraint
@@ -394,6 +396,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             im2: body2.im,
             impulse: N::zero(),
             impulse_bounds: [-motor_params.max_impulse, motor_params.max_impulse],
+            dead_band: motor_params.dead_band,
             lin_jac,
             ang_jac1,
             ang_jac2,
@@ -443,6 +446,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             im2: body2.im,
             impulse: N::zero(),
             impulse_bounds: [-N::splat(Real::MAX), N::splat(Real::MAX)],
+            dead_band: N::zero(),
             lin_jac,
             ang_jac1,
             ang_jac2,
@@ -549,6 +553,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             im2: body2.im,
             impulse: N::zero(),
             impulse_bounds,
+            dead_band: N::zero(),
             lin_jac: Default::default(),
             ang_jac1: ang_jac,
             ang_jac2: ang_jac,
@@ -611,6 +616,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             im2: body2.im,
             impulse: N::zero(),
             impulse_bounds: [-motor_params.max_impulse, motor_params.max_impulse],
+            dead_band: motor_params.dead_band,
             lin_jac: Default::default(),
             ang_jac1: ang_jac,
             ang_jac2: ang_jac,
@@ -658,6 +664,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             im2: body2.im,
             impulse: N::zero(),
             impulse_bounds: [-N::splat(Real::MAX), N::splat(Real::MAX)],
+            dead_band: N::zero(),
             lin_jac: Default::default(),
             ang_jac1: ang_jac,
             ang_jac2: ang_jac,
@@ -774,6 +781,7 @@ impl JointConstraintHelper<Real> {
             im2: body2.im,
             impulse: 0.0,
             impulse_bounds,
+            dead_band: 0.0,
             lin_jac: Default::default(),
             ang_jac1: ang_jac,
             ang_jac2: ang_jac,

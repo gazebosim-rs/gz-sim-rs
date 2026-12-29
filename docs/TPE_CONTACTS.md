@@ -27,7 +27,7 @@ retains the current generational Entity alongside each leaf index, removes absen
 models and filters old, larger tree envelopes against current precise boxes.
 Static models do not initiate queries; dynamic/static pairs remain eligible.
 Dynamic/dynamic pairs appear once. Pair masks intersect with bitwise AND.
-Loaded models currently use the all-bits mask; explicit Surface XML is still
+Loaded models currently use the all-bits mask; a surface with other masks is
 rejected. Validated ModelBounds replacement exposes the low-level mask policy.
 
 Contacts recompute in PhysicsCommit and after MotionReset. The immutable scene

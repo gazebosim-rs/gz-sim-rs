@@ -298,11 +298,13 @@ fn sixteen_double_declarations_validate_the_last_endpoint_before_any_installatio
             3 => endpoints[15].key.clear(),
             4 => endpoints[15].key = format!("{prefix}/#"),
             _ => {
-                let (input, _) = mpsc::sync_channel(1);
-                endpoints.push(Endpoint {
-                    key: format!("{prefix}/seventeenth"),
-                    input,
-                });
+                for excess in endpoints.len()..=crate::joint_controllers::MAX_INPUTS {
+                    let (input, _) = mpsc::sync_channel(1);
+                    endpoints.push(Endpoint {
+                        key: format!("{prefix}/excess/{excess}"),
+                        input,
+                    });
+                }
             }
         }
         assert!(

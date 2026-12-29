@@ -118,8 +118,11 @@ pub struct LidarSample {
 pub(super) struct LaserRetros(Box<[f64]>);
 
 impl LaserRetros {
-    pub(super) fn of(collisions: &[sdformat::Collision]) -> Option<Self> {
-        let retros = collisions.iter().map(|c| c.laser_retro.unwrap_or(0.0));
+    /// Of a body's collisions, in the order it holds them.
+    pub(super) fn of<'a>(
+        collisions: impl IntoIterator<Item = &'a sdformat::Collision>,
+    ) -> Option<Self> {
+        let retros = collisions.into_iter().map(|c| c.laser_retro.unwrap_or(0.0));
         let retros: Box<[f64]> = retros.collect();
         let declared = retros.iter().any(|&retro| retro != 0.0);
         declared.then_some(Self(retros))
@@ -143,7 +146,7 @@ pub struct LidarPublication {
 #[derive(Resource)]
 pub(super) struct Installed;
 #[derive(Resource, Default)]
-struct Interest(Vec<u64>);
+pub(super) struct Interest(Vec<u64>);
 
 /// Select connected consumers. No selection resource means local/manual acquisition;
 /// an explicitly empty selection performs no ray queries and owns no stale scan.
@@ -423,7 +426,7 @@ impl Due<'_> {
     }
 }
 
-fn sample(
+pub(super) fn sample(
     (time, interest): (Res<UpdateInfo>, Option<Res<Interest>>),
     backend: Res<PhysicsBackend>,
     fault: Res<StepFault>,
