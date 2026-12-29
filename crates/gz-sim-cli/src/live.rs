@@ -221,11 +221,9 @@ impl Runtime {
                     let sim = application.server().simulation();
                     let name = camera
                         .and_then(|id| gz_sim_core::entity_by_id(sim.world(), id))
-                        .and_then(|entity| sim.world().get::<gz_sim_scene::Name>(entity));
-                    return Err(match name {
-                        Some(name) => super::with_fault(sim, format!("camera {}: {error}", name.0)),
-                        None => super::with_fault(sim, error),
-                    });
+                        .and_then(|entity| sim.world().get::<gz_sim_scene::Name>(entity))
+                        .map_or_else(String::new, |name| format!("camera {}: ", name.0));
+                    return Err(super::with_fault(sim, format!("{name}{error}")));
                 }
                 if busy && !*backpressured {
                     eprintln!(
