@@ -3,9 +3,8 @@
 
 # R3: explicit URDF robot loading
 
-R3 adds an opt-in input path using the already locked `sdformat-rs` importer at
-`82c35f24f36d0b443cb078c02e0b844804d454e5`. No dependency change, include conversion,
-resource search or physics-topology expansion is selected. This is implementation
+R3 added an opt-in input path using the `sdformat-rs` importer. No dependency
+change, include conversion, resource search or physics-topology expansion is selected. This is implementation
 source pending independent review and the required qualification cycle.
 
 Owned files are the focused scene URDF module and reexports, CLI input dispatch,
@@ -34,19 +33,20 @@ Choose unused ports; do not stop an existing demo. The ordinary viewer server
 starts paused and existing controls/reset apply. The separate gzweb-rs frontend
 is unchanged. Manual demos remain running until the owner confirms stop.
 
-The importer accepts one link, or two links with one continuous joint, explicit
-inertials and its primitive sphere/box/cylinder subset. The resulting model is
+The importer accepts a robot with any tree of links on continuous, revolute, prismatic
+and fixed joints, with sphere, box, cylinder and mesh shapes and `<gazebo>` extensions.
+The [sdformat-rs guide](https://github.com/gazebosim-rs/sdformat-rs/blob/main/docs/URDF_ROBOTS.md)
+lists what it converts, merges and refuses. The resulting model is
 placed into the requested `--world` (default `default`). Omitted gravity and step
 use the normal SDF defaults; `--step-ns` retains its existing override. Existing
 Rapier, local multi-fidelity and TPE admission still decides whether that imported
 model can execute. In particular, TPE rejects joints and existing Rapier guards
 still reject unimplemented joint limit/dynamics metadata. GPU input is excluded.
 
-URDF parsing/conversion does no filesystem or network IO. Mesh/package references,
-arbitrary robot trees, unknown extensions, unsupported joint kinds and invalid
-numbers are rejected by the locked importer. This path does not introduce mesh,
-Fuel, package URI or include support. The CLI's existing bounded local-file read
-still applies. Import errors identify the original input; errors from the normal
+URDF parsing/conversion does no filesystem or network IO. Meshes stay URIs, which the
+scene finds as it does those of an SDF model. Unknown elements, floating and planar
+joints and invalid numbers are rejected by the importer. The CLI's existing bounded
+local-file read still applies. Import errors identify the original input; errors from the normal
 scene path identify `generated:urdf-to-sdf:<original source>`.
 
 The explicit scene APIs are `load_urdf_world` and

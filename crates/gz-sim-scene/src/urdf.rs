@@ -10,9 +10,8 @@ use sdformat::ResourceResolver;
 
 /// Load an explicitly selected URDF model into one named world.
 ///
-/// The R6 SDFormat contract admits one to 32 links in a continuous-joint tree,
-/// with primitive geometry and its strict extension subset. Adoption of that
-/// producer revision requires its independent qualification and immutable pin.
+/// `sdformat::load_urdf_str` says what it converts, and what of the robot's links it
+/// merges. Meshes with a `package://` URI need `WorldRuntimeOptions::mesh_resources`.
 /// The selected CPU engine's existing scene guards still apply. SDF includes
 /// and ordinary SDF loader entry points never perform this conversion.
 pub fn load_urdf_world(
