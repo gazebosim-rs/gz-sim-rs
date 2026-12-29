@@ -11,7 +11,7 @@ and actuator messages are outside the admitted subset.
 There is no custom solver, body-velocity edit, output family, dependency or IO
 thread. This bounded M9 input is accepted at `0f0f031e`; see M9_ACCEPTANCE.md.
 
-The loaded world admits at most two distinct configured joint identities. Each
+The loaded world admits up to `MAX_CONTROLLER_INPUTS` configured joints. Each
 owns one canonical `gz.msgs.Double` subscription on the existing world IO owner.
 For the authored `examples/m9_joint_controllers.sdf`, the topics are
 `/model/arm/joint/base_hinge/0/cmd_pos` (radians) and
@@ -23,8 +23,8 @@ The IO callback requires the exact canonical type attachment, bounded payload,
 successful maintained Prost decode and finite scalar. It hands off only an
 internal `(epoch, Option<f64>)` pair; malformed packets consume one rejection
 slot. Each stream has `ServerOptions.capacity` slots and consumes at most the
-existing command budget per tick. Thus this family has at most two queues and
-consumes at most twice that budget, in addition to unchanged older families.
+existing command budget per tick. Thus this family has one queue per controller and
+consumes at most that budget for each, in addition to unchanged older families.
 Overload increments the existing world ingress-drop metric. New received,
 rejected and applied counters do not change existing counters or the six
 publication-failure indices. No command acknowledgement or reset epoch is

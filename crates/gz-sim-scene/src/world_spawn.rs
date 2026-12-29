@@ -148,7 +148,7 @@ pub fn prepare_model_template(
         return Err(unsupported());
     };
     let collision = &link.collisions[0];
-    if collision.surface.bounce.is_some() {
+    if !super::bounceless(&collision.surface) {
         return Err(unsupported());
     }
     if backend.engine() == "multifidelity"

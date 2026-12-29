@@ -4,7 +4,7 @@
 # Single-camera application cadence
 
 `ScheduledCameraOutput` adds application-owned sampling admission around the
-existing explicit 64×64 RGB output. `prepare` finds loaded Bevy `CameraSensor`
+existing explicit RGB output. `prepare` finds loaded Bevy `CameraSensor`
 metadata. No camera returns `None` before worker, key or session validation;
 multiple cameras reject before declaring anything. The supplied Session and
 writer scope remain shared caller-owned infrastructure. This is not a claim

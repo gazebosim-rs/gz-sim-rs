@@ -5,6 +5,7 @@
 pub mod air_pressure;
 pub mod air_speed;
 pub mod altimeter;
+mod image;
 pub mod lidar;
 pub mod logical_camera;
 pub mod magnetometer;
@@ -30,7 +31,7 @@ pub struct ImuReading {
     pub linear_acceleration_covariance: [f64; 3],
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, thiserror::Error, PartialEq, Eq)]
 #[error("IMU input must be finite, with unit quaternions and finite derived acceleration")]
 pub struct InvalidImuInput;
 
@@ -68,4 +69,5 @@ pub fn imu(input: ImuInput) -> Result<ImuReading, InvalidImuInput> {
 }
 
 mod noise;
+pub use image::{MAX_IMAGE_PIXELS, supports_image_size};
 pub use noise::{GaussianNoise, GaussianParameters, InvalidNoise, NoiseStream};

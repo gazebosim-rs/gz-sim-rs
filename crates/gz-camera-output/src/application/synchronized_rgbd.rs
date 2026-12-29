@@ -140,6 +140,7 @@ pub(super) fn prepare(
 }
 
 pub(super) fn resolve_cloud(
+    sim: &Simulation,
     options: &ServerOptions,
     settings: CloudSettingsRef<'_>,
 ) -> Result<XyzCloudConfig, CameraServerError> {
@@ -155,8 +156,14 @@ pub(super) fn resolve_cloud(
     }
     // Every admitted organized cloud contains these bytes before protobuf headers.
     // Full metadata/envelope size is checked against the restored pair in preflight.
-    let minimum = 64
-        * 64
+    let pixels = sim
+        .world()
+        .iter_entities()
+        .find_map(|entity| entity.get::<CameraSensor>()?.0.camera())
+        .map_or(0, |camera| {
+            camera.image_width as usize * camera.image_height as usize
+        });
+    let minimum = pixels
         * match settings.format {
             CloudFormat::Xyz => 12,
             CloudFormat::XyzRgb => 15,
@@ -311,7 +318,7 @@ impl CameraServer {
             None
         };
         let cloud = cloud_options
-            .map(|settings| resolve_cloud(&options, settings))
+            .map(|settings| resolve_cloud(&simulation, &options, settings))
             .transpose()?;
         let prepared = prepare(
             &simulation,
