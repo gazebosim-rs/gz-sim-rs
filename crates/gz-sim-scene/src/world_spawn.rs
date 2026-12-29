@@ -28,6 +28,7 @@ pub struct ModelTemplate {
     material: Option<Box<sdformat::Material>>,
     link_properties: sdformat::LinkProperties,
     laser_retros: Option<super::lidar::LaserRetros>,
+    surface: Option<super::visual_rays::Surface>,
     density: Option<f64>,
     mass: Option<f64>,
     inertia: Inertia,
@@ -239,6 +240,7 @@ pub fn prepare_model_template(
         material: visual.material.clone(),
         link_properties: link.properties,
         laser_retros: super::lidar::LaserRetros::of(&link.collisions),
+        surface: source_visual.get().cloned(),
         density: collision.density,
         mass: (!model.is_static).then_some(link.inertial.mass),
         inertia: Inertia {
@@ -513,6 +515,9 @@ fn spawn_bound_model(
         VisualGeometry(template.geometry.clone()),
         VisualProperties(template.properties.clone()),
     ));
+    if let Some(surface) = &template.surface {
+        world.entity_mut(visual).insert(surface.clone());
+    }
     if let Some(material) = &template.material {
         world
             .entity_mut(visual)

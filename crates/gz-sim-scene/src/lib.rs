@@ -93,6 +93,7 @@ mod joints;
 mod local_replay;
 mod noise;
 mod urdf;
+mod visual_rays;
 pub use joints::{
     BallJointSample, JointDefinition, JointHandle, JointSample, UniversalJointSample,
 };
@@ -575,6 +576,12 @@ pub enum LoadError {
     },
     #[error("{entity}: mesh collision: {source}")]
     Mesh {
+        entity: String,
+        source: gz_assets::mesh::MeshError,
+    },
+    /// Only a world with a `gpu_lidar` reads the meshes of its visuals.
+    #[error("{entity}: mesh visual that a gpu_lidar sees: {source}")]
+    VisualMesh {
         entity: String,
         source: gz_assets::mesh::MeshError,
     },
@@ -1123,6 +1130,9 @@ fn load_world_with_automatic_owner(
         sim.world_mut(),
     );
     debug_assert!(visuals.next().is_none());
+    if lidar::sees_visuals(sim.world()) {
+        visual_rays::prepare(&mut sim)?;
+    }
     let mut cameras = context.cameras.into_iter();
     retain_camera_sensors(
         &mut sdf.worlds[world_index].models,

@@ -259,29 +259,6 @@ fn absent_family_default_topics_alias_frame_rotated_offset_and_misses() {
     );
 }
 #[test]
-fn a_gpu_lidar_reads_what_a_lidar_does_on_both_engines() {
-    for engine in [PhysicsEngine::Rapier, PhysicsEngine::MultiFidelity] {
-        let scan = |kind: &str| {
-            let xml = XML.replace("type=\"lidar\"", &format!("type=\"{kind}\""));
-            let step = Duration::from_millis(1);
-            let mut sim =
-                load_world_with_engine(&xml, "gpu.sdf", "default", step, &NoResources, engine)
-                    .unwrap();
-            sim.step_exact(1).unwrap();
-            let (sensor, _) = named(&sim, "default::scanner::body::laser");
-            let publication = sim.world().get::<LidarPublication>(sensor).unwrap();
-            let sample = sim.world().get::<LidarSample>(sensor).unwrap();
-            (publication.clone(), sample.ranges.clone())
-        };
-        let expected = scan("lidar");
-        assert!(expected.1.iter().any(|range| range.is_finite()));
-        for kind in ["gpu_lidar", "gpu_ray"] {
-            assert_eq!(scan(kind), expected, "{kind} on {engine:?}");
-        }
-    }
-}
-
-#[test]
 fn unsupported_sensor_domains_fail_admission_explicitly() {
     for (from, to) in [
         ("<samples>3</samples>", "<samples>4097</samples>"),

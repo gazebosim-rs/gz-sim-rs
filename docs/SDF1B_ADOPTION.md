@@ -24,7 +24,7 @@ the separate automatic-box producer candidate is outside this adoption.
 Standalone `lidar`, `ray`, `gpu_lidar` and `gpu_ray` roots expose metadata and
 serialize as canonical `lidar`. Parsing such metadata activates no renderer,
 worker or endpoint. In a world, the scene loads all four as the planar CPU lidar
-of [M7](M7_CPU_LIDAR.md).
+of [M7](M7_CPU_LIDAR.md), where the last two meet visuals instead of collisions.
 
 `crates/gz-sim-scene/tests/sdf1b_admission.rs` contains the four supplemental
 consumer tests. Existing noise and producer-admission tests remain unchanged.

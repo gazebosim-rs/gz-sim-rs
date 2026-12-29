@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Loaded, demand-selected planar CPU lidar. No renderer or transport ownership.
+use super::visual_rays::VisualRays;
 use super::*;
 use gz_physics::RayCaster;
 use gz_sensors::lidar::{PlanarLidar, PlanarLidarConfig};
@@ -96,6 +97,8 @@ impl LidarNoise {
 pub(super) struct Lidar {
     link: u64,
     exclude_parent_body: bool,
+    /// The visibility mask of a `gpu_lidar`, which sees visuals and not collisions.
+    visuals: Option<u32>,
     model: PlanarLidar,
     schedule: SampleSchedule,
     noise: Option<Box<LidarNoise>>,
@@ -107,9 +110,10 @@ pub struct LidarSample {
     pub epoch: u64,
     /// Actual acquisition frame, not the later publication frame.
     pub world_pose: WorldPose,
-    /// Continuous metres, positive infinity for a ray with no return.
+    /// Continuous metres, positive infinity for a ray with no return. A
+    /// `gpu_lidar` reads negative infinity for a visual nearer than its minimum.
     pub ranges: Vec<f64>,
-    /// One per range: the `laser_retro` of the collision met, or zero.
+    /// One per range: the `laser_retro` of the collision or visual met, or zero.
     pub intensities: Vec<f64>,
 }
 
@@ -190,7 +194,6 @@ pub(super) struct Parent<'a> {
     pub topic: &'a str,
 }
 
-/// A `gpu_lidar` too, whose rays also meet collisions here, and not visuals.
 pub(super) fn is_lidar(sensor: &sdformat::Sensor) -> bool {
     use sdformat::SensorType::{GpuLidar, Lidar};
     matches!(sensor.effective_type(), Some(Lidar | GpuLidar))
@@ -230,6 +233,7 @@ pub(super) fn spawn(
         "multiple CPU lidars",
     )?;
     let config = sensor.lidar().expect("caller selected lidar configuration");
+    let sees_visuals = sensor.effective_type() == Some(sdformat::SensorType::GpuLidar);
     require(
         config.horizontal.resolution == 1.0
             && config.vertical.samples == 1
@@ -242,7 +246,7 @@ pub(super) fn spawn(
     require(
         config.range_resolution.is_finite()
             && config.range_resolution >= 0.0
-            && config.visibility_mask == u32::MAX,
+            && (sees_visuals || config.visibility_mask == u32::MAX),
         &name,
         "lidar resolution, noise or visibility mask",
     )?;
@@ -324,13 +328,20 @@ pub(super) fn spawn(
         publication,
         Lidar {
             link: parent.id,
-            exclude_parent_body: !parent.link.collisions.is_empty(),
+            exclude_parent_body: !sees_visuals && !parent.link.collisions.is_empty(),
+            visuals: sees_visuals.then_some(config.visibility_mask),
             model: ray_model,
             schedule,
             noise,
         },
     ));
     Ok(())
+}
+
+/// Whether a loaded lidar sees visuals.
+pub(super) fn sees_visuals(world: &World) -> bool {
+    let mut entities = world.iter_entities();
+    entities.any(|entity| entity.get::<Lidar>().is_some_and(|l| l.visuals.is_some()))
 }
 
 pub(super) fn install(sim: &mut Simulation) {
@@ -388,7 +399,11 @@ impl Due<'_> {
         backend: &PhysicsBackend,
         rays: Option<&dyn RayCaster>,
         retros: &Retros,
+        visuals: Option<&VisualRays>,
     ) -> Result<Scan, String> {
+        if let (Some(mask), Some(visuals)) = (self.sensor.visuals, visuals) {
+            return self.see(visuals, mask);
+        }
         let rotation = DQuat::from_array(self.pose.rotation);
         let origin = self.pose.translation;
         let Lidar { model, noise, .. } = &mut *self.sensor;
@@ -423,6 +438,40 @@ impl Due<'_> {
             })
             .collect()
     }
+
+    /// Upstream renders this scan into the faces of a cube, so it reads what is drawn.
+    fn see(&mut self, visuals: &VisualRays, mask: u32) -> Result<Scan, String> {
+        let rotation = DQuat::from_array(self.pose.rotation);
+        let origin = DVec3::from_array(self.pose.translation);
+        let Lidar { model, noise, .. } = &mut *self.sensor;
+        let (near, reach) = (model.config().range_min, model.config().range_max);
+        model
+            .directions()
+            .iter()
+            .map(|direction| {
+                let direction = DVec3::from_array(*direction);
+                // The near planes of the cube's faces fit inside the minimum range,
+                // and nothing in front of them is drawn.
+                let clip = near / (3_f64.sqrt() * direction.abs().max_element());
+                let direction = rotation * direction;
+                let start = origin + direction * clip;
+                let Some((distance, retro)) = visuals.cast(start, direction, reach - clip, mask)
+                else {
+                    return Ok((f64::INFINITY, 0.0));
+                };
+                let hit = clip + distance;
+                let range = if hit < near {
+                    f64::NEG_INFINITY
+                } else if let Some(noise) = noise.as_mut() {
+                    noise.range(Some(hit.min(reach)), near, reach)?
+                } else {
+                    let range = model.range(Some(hit));
+                    range.map_err(|error| error.to_string())?
+                };
+                Ok((range, retro.clamp(0.0, 2000.0)))
+            })
+            .collect()
+    }
 }
 
 fn sample(
@@ -431,6 +480,7 @@ fn sample(
     fault: Res<StepFault>,
     identities: EntityLookup,
     (bodies, links): (Query<&BodyHandle>, Query<(&BodyHandle, &LaserRetros)>),
+    visuals: Query<visual_rays::Visual>,
     mut sensors: Query<(Entity, &EntityId, &WorldPose, &mut Lidar)>,
     mut commands: Commands,
 ) {
@@ -486,23 +536,35 @@ fn sample(
         .iter()
         .map(|due| due.sensor.model.config().samples)
         .sum();
-    let rays = backend.ray_caster(count);
+    let physical = due[..ready]
+        .iter()
+        .filter(|due| due.sensor.visuals.is_none())
+        .map(|due| due.sensor.model.config().samples)
+        .sum();
+    let rays = backend.ray_caster(physical);
     let rays = rays.as_deref();
     let retros: Retros = links
         .iter()
         .map(|(body, retros)| (body.id(), &*retros.0))
         .collect();
     let retros = &retros;
+    let visuals = due[..ready]
+        .iter()
+        .any(|due| due.sensor.visuals.is_some())
+        .then(|| VisualRays::new(visuals.iter()));
+    let visuals = visuals.as_ref();
     if ready > 1 && count >= PARALLEL_RAYS {
         let backend = &*backend;
         bevy_tasks::ComputeTaskPool::get_or_init(bevy_tasks::TaskPool::new).scope(|scope| {
             for due in &mut due[..ready] {
-                scope.spawn(async move { due.scan = due.cast(backend, rays, retros) });
+                scope.spawn(async move {
+                    due.scan = due.cast(backend, rays, retros, visuals);
+                });
             }
         });
     } else {
         for due in &mut due[..ready] {
-            due.scan = due.cast(&backend, rays, retros);
+            due.scan = due.cast(&backend, rays, retros, visuals);
         }
     }
     // Sensors stay in query order, so the reported fault does not depend on
