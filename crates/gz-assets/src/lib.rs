@@ -211,6 +211,8 @@ impl LocalResources {
                         && let Some(path) = self.mesh_file(&mesh.uri)
                         && let Some(uri) = unresolved_source(&path)
                     {
+                        // The mesh is this file, whatever document names it, also one of no file.
+                        mesh.source.uri.clone_from(&uri);
                         mesh.uri = uri;
                     }
                 }
@@ -304,7 +306,7 @@ fn canonical_source(path: &Path) -> Result<(PathBuf, String), AssetError> {
 }
 
 /// Whether the resource paths are to have it: `model://`, or `package://` from ROS.
-fn is_resource(uri: &str) -> bool {
+pub fn is_resource(uri: &str) -> bool {
     uri.split_once("://").is_some_and(|(scheme, _)| {
         scheme.eq_ignore_ascii_case("model") || scheme.eq_ignore_ascii_case("package")
     })
