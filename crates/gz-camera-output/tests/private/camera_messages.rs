@@ -3,6 +3,9 @@
 use super::*;
 use gz_sim_proto::prost::Message;
 
+const RGBA_BYTES: usize = 64 * 64 * 4;
+const RGB_BYTES: usize = 64 * 64 * 3;
+
 #[test]
 fn rgb_frame_strips_alpha_preserves_rows_header_and_roundtrips() {
     let rgba: Vec<u8> = (0..64 * 64)
