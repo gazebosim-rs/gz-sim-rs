@@ -41,6 +41,8 @@ mod scheduled_link_force;
 mod sensor_schedule;
 #[path = "../sliding_vertex.rs"]
 mod sliding_vertex;
+#[path = "../state_log.rs"]
+mod state_log;
 #[path = "../tpe.rs"]
 mod tpe;
 #[path = "../upstream_double_pendulum.rs"]

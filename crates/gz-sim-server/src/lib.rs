@@ -161,6 +161,8 @@ pub enum Error {
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
+    Weld(#[from] gz_sim_scene::WeldError),
+    #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
     #[error(transparent)]
     Base(#[from] gz_sim_scene::BaseError),
@@ -2184,6 +2186,22 @@ impl Server {
             &mut self.simulation,
             payload_model,
         )?)
+    }
+
+    /// Weld two links where they are, as [`gz_sim_scene::weld_links`].
+    pub fn weld_links(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::weld_links(
+            &mut self.simulation,
+            parent_link,
+            child_link,
+        )?)
+    }
+
+    /// Release two welded links, as [`gz_sim_scene::release_weld`].
+    pub fn release_weld(&mut self, a: u64, b: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::release_weld(&mut self.simulation, a, b)?)
     }
 
     /// Remove only a model in the bounded world-edit domain: no registered
