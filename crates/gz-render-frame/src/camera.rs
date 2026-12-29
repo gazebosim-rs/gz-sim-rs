@@ -9,9 +9,6 @@
 use crate::{ConversionError, RenderPose, WorldPose, to_render_pose};
 use glam::{DMat4, DVec3, DVec4, Mat4, Quat};
 
-const MAX_DIMENSION: u32 = 4096;
-const MAX_PIXELS: u64 = 4_194_304;
-
 /// Explicit pinhole parameters in pixels and clip distances in metres.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CameraConfig {
@@ -87,12 +84,7 @@ impl Calibration {
     /// Validate finite signed skew and the bounded frustum before narrowing.
     /// Stereo projection translation remains unsupported.
     pub fn new(config: CameraConfig) -> Result<Self, CameraError> {
-        if config.width == 0
-            || config.height == 0
-            || config.width > MAX_DIMENSION
-            || config.height > MAX_DIMENSION
-            || u64::from(config.width) * u64::from(config.height) > MAX_PIXELS
-        {
+        if !gz_sensors::supports_image_size(config.width, config.height) {
             return Err(CameraError::InvalidDimensions);
         }
         if ![config.fx, config.fy, config.cx, config.cy]

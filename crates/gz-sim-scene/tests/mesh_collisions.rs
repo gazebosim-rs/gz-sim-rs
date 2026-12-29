@@ -6,7 +6,7 @@ use gz_sim_scene::{
     WorldRuntimeOptions, load_world_with_engine, load_world_with_runtime, reset_loaded_world,
 };
 use sdformat::NoResources;
-use std::{fs, time::Duration};
+use std::{fs, path::PathBuf, time::Duration};
 use tempfile::TempDir;
 
 fn surface(temp: &TempDir) {
@@ -102,6 +102,45 @@ fn static_mesh_contact(engine: PhysicsEngine) {
     assert_eq!(position(&sim, "default::ball::body"), [2., 3., 3.]);
     sim.step_exact(1500).unwrap();
     assert_eq!(position(&sim, "default::ball::body"), settled);
+}
+#[test]
+fn a_model_uri_names_a_mesh_on_the_resource_paths() {
+    let temp = TempDir::new().unwrap();
+    let meshes = temp.path().join("robot/meshes");
+    fs::create_dir_all(&meshes).unwrap();
+    surface(&temp);
+    for file in ["floor.gltf", "floor.bin"] {
+        fs::rename(temp.path().join(file), meshes.join(file)).unwrap();
+    }
+    let xml = xml("model://robot/meshes/floor.gltf");
+    let load = |roots: Vec<PathBuf>| {
+        let cwd = temp.path().join("robot");
+        let resources = gz_assets::LocalResources::new(cwd, roots, 1024).unwrap();
+        let options = WorldLoadOptions {
+            engine: PhysicsEngine::Rapier,
+            ..Default::default()
+        };
+        let runtime = WorldRuntimeOptions {
+            mesh_resources: Some(&resources),
+            ..Default::default()
+        };
+        let source = "file:///elsewhere/world.sdf";
+        load_world_with_runtime(&xml, source, "default", &resources, options, runtime)
+    };
+    let mut sim = load(vec![temp.path().to_owned()]).unwrap();
+    sim.step_exact(1500).unwrap();
+    let ball = position(&sim, "default::ball::body");
+    assert!((ball[2] - 2.).abs() < 0.01, "{ball:?}");
+    let mut visuals = sim.world().iter_entities();
+    let visual = visuals.find_map(|entity| entity.get::<VisualGeometry>());
+    let sdformat::Geometry::Mesh(mesh) = visual.unwrap().0.as_ref() else {
+        panic!("expected mesh visual")
+    };
+    let file = meshes.join("floor.gltf").canonicalize().unwrap();
+    assert_eq!(mesh.uri, format!("file://{}", file.display()));
+    let error = load(Vec::new()).err().unwrap().to_string();
+    let expected = "no resource path has model://robot/meshes/floor.gltf";
+    assert!(error.contains(expected), "{error}");
 }
 #[test]
 fn missing_mesh_has_entity_diagnostic_but_unsupported_backend_refuses_before_io() {

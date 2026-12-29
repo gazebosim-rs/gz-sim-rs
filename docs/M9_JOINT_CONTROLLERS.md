@@ -58,8 +58,8 @@ SDF plugin modes and command identities are reused, but the Rust position policy
 is now a damped servo: native ABS velocity-lowering/order parity is not claimed.
 The position API explicitly refuses impulse-joint handles, whose quaternion
 position motor aliases complete turns; admitted M9 joints use continuous reduced
-coordinates. Default position force-PID and
-optional velocity force-PID modes are explicitly refused, as are actuator
+coordinates. Rapier refuses the default position force-PID mode; the multifidelity engine runs it as described below. The
+optional velocity force-PID mode is explicitly refused, as are actuator
 messages, unsupported fields and conflicting actuator ownership. Target bounds
 are not hard physical speed caps or joint stops.
 
@@ -72,6 +72,21 @@ Scene reset preserves pause state. The existing viewer reset explicitly requests
 leases; absent families own no controller callbacks, buffers or endpoint state.
 Measured joint samples and existing pose snapshots supply inspection/visuals;
 there is no additional controller output protocol.
+
+## Force controllers on the multifidelity engine
+
+A `JointPositionController` without `use_velocity_commands` is upstream's force
+PID: `p_gain`, `i_gain`, `d_gain`, `i_min`, `i_max`, `cmd_min`, `cmd_max` and
+`cmd_offset`, with the joint's effort limit as the last clamp. On the multifidelity
+engine a model may have up to 32 of them (`MAX_MODEL_CONTROLLERS`), and a world
+64 in eight models, each on its own revolute or prismatic joint. They add nothing
+to the joint trees that engine loads: a tree of hinges alone still takes no fixed
+joint and no damping. They cannot share a model with controllers that command a
+velocity, and `set_model_fidelity` refuses to prescribe a model that has them. The joint must
+leave its velocity unlimited, since no limit on it would be enforced. A relative
+`<topic>` counts from the root, as upstream. A topic that upstream would rewrite, such as one
+with a space, is refused, and so are two controllers on one topic. Upstream's
+other fields, among them `sub_topic` and `use_actuator_msg`, are refused.
 
 ## Runnable accepted example
 

@@ -37,17 +37,20 @@ fn config(endpoint: Option<&str>) -> zenoh::Config {
     }
     config
 }
-fn loaded(xml: &str) -> Simulation {
+fn loaded(xml: &str, engine: PhysicsEngine) -> Simulation {
     load_world_with_sdf_step(
         xml,
         "m9-server.sdf",
         "default",
         &sdformat::NoResources,
-        PhysicsEngine::Rapier,
+        engine,
     )
     .unwrap()
 }
 fn build(xml: &str) -> (Server, zenoh::Session) {
+    build_on(xml, PhysicsEngine::Rapier)
+}
+fn build_on(xml: &str, engine: PhysicsEngine) -> (Server, zenoh::Session) {
     let observer = zenoh::open(config(None)).wait().unwrap();
     let locators: Vec<_> = observer
         .info()
@@ -59,7 +62,7 @@ fn build(xml: &str) -> (Server, zenoh::Session) {
     assert_eq!(locators.len(), 1);
     assert_ne!(locators[0], "tcp/127.0.0.1:0");
     let server = Server::with_zenoh_config(
-        loaded(xml),
+        loaded(xml, engine),
         "default",
         ServerOptions {
             capacity: 8192,
@@ -630,4 +633,86 @@ fn pending_reset_removal_retires_only_its_stream_and_keeps_the_other_declared() 
     wait(|| !retired.matching_status().wait().unwrap().matching());
     assert!(retained.matching_status().wait().unwrap().matching());
     assert!(!server.reset_failed);
+}
+
+/// Free heavy hubs in zero gravity, each with `hinges` parts under their own force PID.
+fn stars(models: usize, hinges: usize) -> String {
+    let link = |name: &str, x: f64, mass: f64| {
+        format!(
+            "<link name='{name}'><pose>{x} 0 0 0 0 0</pose><inertial><mass>{mass}</mass><inertia><ixx>{mass}</ixx><iyy>{mass}</iyy>\
+             <izz>{mass}</izz></inertia></inertial><collision name='c'><geometry>\
+             <sphere><radius>0.1</radius></sphere></geometry></collision></link>"
+        )
+    };
+    let hinge = |n: usize| {
+        format!(
+            "{}<joint name='j{n}' type='revolute'><parent>base</parent><child>p{n}</child>\
+             <axis><xyz>0 0 1</xyz></axis></joint>\
+             <plugin filename='gz-sim-joint-position-controller-system' \
+             name='gz::sim::systems::JointPositionController'><joint_name>j{n}</joint_name>\
+             <p_gain>400</p_gain><i_gain>0</i_gain><d_gain>40</d_gain></plugin>",
+            link(&format!("p{n}"), 0.5 * (n + 1) as f64, 1.0)
+        )
+    };
+    let hinges: String = (0..hinges).map(hinge).collect();
+    let models: String = (0..models)
+        .map(|n| {
+            format!(
+                "<model name='m{n}'><pose>0 {} 0 0 0 0</pose>{}{hinges}</model>",
+                10 * n,
+                link("base", 0.0, 1000.0)
+            )
+        })
+        .collect();
+    format!(
+        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>{models}</world></sdf>"
+    )
+}
+
+#[test]
+fn thirty_two_force_pids_on_each_of_two_models_follow_their_own_topics() {
+    let (mut server, observer) = build_on(&stars(2, 32), PhysicsEngine::MultiFidelity);
+    let topics = (0..2).flat_map(|model| {
+        (0..32).map(move |hinge| format!("/model/m{model}/joint/j{hinge}/0/cmd_pos"))
+    });
+    let publishers: Vec<_> = topics
+        .map(|topic| {
+            let key = server.options().topic_key(&topic).unwrap();
+            (topic, observer.declare_publisher(key).wait().unwrap())
+        })
+        .collect();
+    wait(|| {
+        publishers
+            .iter()
+            .all(|(_, p)| p.matching_status().wait().unwrap().matching())
+    });
+    server.set_paused(true);
+    for (n, (_, publisher)) in publishers.iter().enumerate() {
+        let data = 0.01 * n as f64;
+        let message = Double {
+            data,
+            ..Default::default()
+        };
+        let put = publisher.put(message.encode_to_vec());
+        put.attachment(Double::full_name()).wait().unwrap();
+    }
+    wait(|| {
+        server.update().unwrap();
+        server.counters().joint_controller_commands_applied == 64
+    });
+    server.set_paused(false);
+    for _ in 0..600 {
+        server.update().unwrap();
+    }
+    for (n, (topic, _)) in publishers.iter().enumerate() {
+        let streams = &server.joint_controllers.as_ref().unwrap().streams;
+        let stream = streams.iter().find(|s| s.metadata.topic == *topic).unwrap();
+        let sample = server.simulation.world().get::<JointSample>(stream.entity);
+        let position = sample.unwrap().state.position;
+        assert!(
+            (position - 0.01 * n as f64).abs() < 1e-3,
+            "{topic}: {position}"
+        );
+    }
+    server.shutdown();
 }

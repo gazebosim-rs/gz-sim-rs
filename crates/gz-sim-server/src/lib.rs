@@ -40,6 +40,7 @@ mod poses;
 mod rates;
 mod removals;
 mod reset;
+mod set_pose;
 mod world_io;
 
 pub use options::{ServerOptions, SetupError, as_valid_topic};
@@ -165,6 +166,8 @@ pub enum Error {
     Battery(#[from] gz_sim_scene::BatteryError),
     #[error(transparent)]
     Base(#[from] gz_sim_scene::BaseError),
+    #[error(transparent)]
+    Fault(#[from] gz_sim_scene::FaultError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -246,6 +249,8 @@ pub struct Counters {
     pub interest_failures: u64,
     pub pose_failures: u64,
     pub invalid_pose_frames: u64,
+    pub poses_set: u64,
+    pub pose_requests_rejected: u64,
     pub removals_queued: u64,
     pub removals_rejected: u64,
     pub removals_completed: u64,
@@ -1424,6 +1429,7 @@ pub struct Server {
     pose_rate: poses::PublicationRate,
     interest_policy: InterestPolicy,
     removals: removals::Removals,
+    pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
@@ -1600,6 +1606,7 @@ impl Server {
             .world()
             .iter_entities()
             .filter(|entity| entity.contains::<gz_sim_scene::CameraSensor>());
+        let has_cameras = external_camera.is_some();
         match (configured, cameras.next(), external_camera) {
             (true, Some(_), None) => return Err(Error::CameraOutputRequired),
             (true, Some(camera), Some(ExternalCamera::Single(id)))
@@ -1724,13 +1731,12 @@ impl Server {
         let control_key = world_key(&format!("/world/{world_name}/control"))?;
         let poses_key = world_key(&format!("/world/{world_name}/pose/info"))?;
         let world_io = match zenoh_config {
-            Some(zenoh_config) => world_io::WorldIo::new_with_config(
-                clock_key,
-                control_key,
-                poses_key,
+            Some(zenoh_config) => world_io::WorldIo::open(
+                [clock_key, control_key, poses_key],
                 config.capacity,
                 config.max_message_bytes,
                 zenoh_config,
+                has_cameras,
             ),
             None => world_io::WorldIo::new(
                 clock_key,
@@ -1741,10 +1747,16 @@ impl Server {
             ),
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
-        let removals = removals::Removals::new(world_io.removal_inputs([
-            world_key(&format!("/world/{world_name}/remove"))?,
-            world_key(&format!("/world/{world_name}/remove/blocking"))?,
-        ])?);
+        let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
+        let [remove, remove_blocking, pose_requests] = world_io.service_inputs([
+            vec![(service("remove")?, "gz.msgs.Entity")],
+            vec![(service("remove/blocking")?, "gz.msgs.Entity")],
+            vec![
+                (service("set_pose")?, "gz.msgs.Pose"),
+                (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+            ],
+        ])?;
+        let removals = removals::Removals::new([remove, remove_blocking]);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()
@@ -1964,6 +1976,7 @@ impl Server {
             pose_rate: poses::PublicationRate::default(),
             interest_policy: InterestPolicy::default(),
             removals,
+            pose_requests,
             rates,
             forces,
             diff_drive,
@@ -2265,6 +2278,34 @@ impl Server {
         )?)
     }
 
+    /// Give a lidar or an IMU a fault, as [`gz_sim_scene::set_sensor_fault`].
+    pub fn set_sensor_fault(
+        &mut self,
+        sensor: u64,
+        fault: Option<gz_sim_scene::SensorFault>,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_sensor_fault(
+            &mut self.simulation,
+            sensor,
+            fault,
+        )?)
+    }
+
+    /// Hold a drive's wheels still, as [`gz_sim_scene::set_drive_stalled`].
+    pub fn set_drive_stalled(&mut self, model: u64, stalled: bool) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_drive_stalled(
+            &mut self.simulation,
+            model,
+            stalled,
+        )?)
+    }
+
     /// Start or stop draining a model's battery, as
     /// [`gz_sim_scene::set_battery_draining`].
     pub fn set_battery_draining(&mut self, model: u64, draining: bool) -> Result<(), Error> {
@@ -2275,6 +2316,19 @@ impl Server {
             &mut self.simulation,
             model,
             draining,
+        )?)
+    }
+
+    /// Set the charge a model's battery holds, as
+    /// [`gz_sim_scene::set_battery_charge`].
+    pub fn set_battery_charge(&mut self, model: u64, charge: f64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_battery_charge(
+            &mut self.simulation,
+            model,
+            charge,
         )?)
     }
 
@@ -2632,6 +2686,7 @@ impl Server {
         }
         self.removals
             .poll(&self.world_io, self.command_budget, &mut self.counters)?;
+        self.poll_set_pose()?;
         if let Some(forces) = &mut self.forces {
             forces.poll(
                 &mut self.simulation,

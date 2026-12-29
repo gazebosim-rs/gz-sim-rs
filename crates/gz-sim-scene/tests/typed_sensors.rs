@@ -29,7 +29,7 @@ fn parsed_sensor_capabilities_admit_named_increments_and_preserve_other_refusals
         ),
         (
             "camera",
-            "<camera><image><width>8</width><height>8</height><format>R8G8B8</format></image><clip><near>0.1</near><far>10</far></clip></camera>",
+            "<camera><image><width>4097</width><height>8</height><format>R8G8B8</format></image><clip><near>0.1</near><far>10</far></clip></camera>",
         ),
     ];
     let mut variants = HashSet::new();
