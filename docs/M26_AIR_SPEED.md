@@ -36,7 +36,7 @@ This reproduces a native troposphere formula, not a general atmospheric accuracy
 Only default no-noise settings are admitted: even a default-valued Gaussian kind
 or hidden nondefault field on `none` is refused. World wind must be zero, model
 and link wind disabled, and atmosphere metadata must remain the existing strict
-default, including no explicit source/XML override. Non-Rapier, duplicate,
+default, whether stated or omitted. Non-Rapier, duplicate,
 nested/joint-owned sensors, visualization, metrics, plugins/extensions and unsupported
 metadata are refused before constructing the simulation. Finite body/frame inputs,
 finite float casts/intermediates and positive temperature/density are required.

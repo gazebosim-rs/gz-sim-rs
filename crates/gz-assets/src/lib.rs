@@ -35,6 +35,10 @@ pub enum AssetError {
     Fuel(#[from] gz_fuel_tools::Error),
     #[error("no usable cached Fuel model")]
     CacheMiss,
+    #[error("no usable cached copy of Fuel world {0}")]
+    WorldCacheMiss(String),
+    #[error("Fuel world {0} has no .sdf file")]
+    NoWorldFile(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +51,7 @@ pub enum Warning {
 /// URI maps precede cwd; other roots follow it. Include lookup does not implicitly
 /// search the including file's directory. URI suffixes retain native literal `%`.
 /// Canonical file URLs are source identities, not a URL-decoding lookup policy.
+#[derive(Debug)]
 pub struct LocalResources {
     cwd: PathBuf,
     roots: Vec<PathBuf>,
@@ -56,6 +61,11 @@ pub struct LocalResources {
     max_warnings: usize,
     fuel: Option<FuelClient>,
     download: bool,
+}
+
+fn is_http(uri: &str) -> bool {
+    let scheme = uri.split_once("://").map_or("", |(scheme, _)| scheme);
+    scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
 }
 
 impl LocalResources {
@@ -75,7 +85,7 @@ impl LocalResources {
         })
     }
 
-    /// Enables cache-only Fuel model lookup after local paths miss.
+    /// Enables cache-only Fuel lookup after local paths miss.
     /// Construction, URL parsing and cache lookup make no network request.
     pub fn with_cached_fuel(mut self, client: FuelClient) -> Self {
         self.fuel = Some(client);
@@ -83,7 +93,7 @@ impl LocalResources {
         self
     }
 
-    /// Like [`Self::with_cached_fuel`], but a cache miss downloads the model
+    /// Like [`Self::with_cached_fuel`], but a cache miss downloads the resource
     /// and its dependencies into the client's cache instead of failing.
     pub fn with_downloading_fuel(mut self, client: FuelClient) -> Self {
         self.fuel = Some(client);
@@ -123,14 +133,52 @@ impl LocalResources {
         Ok(Resource { canonical_uri, xml })
     }
 
-    pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
+    /// Reads a world file, or the world that a Fuel URL names: from the cache, or
+    /// downloaded if [`Self::with_downloading_fuel`] allows it.
+    pub fn read_world(&self, world: &Path) -> Result<Resource, AssetError> {
+        let url = world.to_str().filter(|text| is_http(text));
+        let (Some(url), Some(client)) = (url, &self.fuel) else {
+            return self.read_path(world);
+        };
+        let directory = self
+            .fuel_directory(client, ResourceKind::World, url)?
+            .ok_or_else(|| AssetError::WorldCacheMiss(url.into()))?;
+        let entries = fs::read_dir(&directory).map_err(|source| AssetError::Io {
+            path: directory.clone(),
+            source,
+        })?;
+        // As upstream, a world's file is known by its extension alone.
+        let file = entries
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| path.extension().is_some_and(|extension| extension == "sdf"))
+            .filter(|path| path.is_file())
+            .min();
+        self.read_path(&file.ok_or(AssetError::NoWorldFile(directory))?)
+    }
+
+    /// A Fuel resource's directory in the cache, downloaded first if that is allowed.
+    fn fuel_directory(
+        &self,
+        client: &FuelClient,
+        kind: ResourceKind,
+        url: &str,
+    ) -> Result<Option<PathBuf>, AssetError> {
+        let id = client.parse(url, kind)?;
+        Ok(match client.cached(kind, &id) {
+            None if self.download => Some(client.download(kind, &id, &[])?.path),
+            cached => cached,
+        })
+    }
+
+    /// The local file or directory that a URI such as `model://robot/meshes/arm.stl` names.
+    pub fn find(&self, uri: &str) -> Option<PathBuf> {
         // Native lookup treats every failed stat as a nonmatching candidate.
         for (prefix, roots) in &self.uri_paths {
             if let Some(suffix) = uri.strip_prefix(prefix) {
                 for root in roots {
                     let path = append(&self.cwd.join(root), suffix);
                     if fs::metadata(&path).is_ok() {
-                        return self.read_path(&path);
+                        return Some(path);
                     }
                 }
             }
@@ -139,29 +187,58 @@ impl LocalResources {
         let direct = Path::new(suffix)
             .is_absolute()
             .then(|| PathBuf::from(suffix));
-        let candidates = std::iter::once(append(&self.cwd, suffix))
+        std::iter::once(append(&self.cwd, suffix))
             .chain(direct)
             .chain(
                 self.roots
                     .iter()
                     .map(|root| append(&self.cwd.join(root), suffix)),
-            );
-        for path in candidates {
-            if fs::metadata(&path).is_ok() {
-                return self.read_path(&path);
+            )
+            .find(|path| fs::metadata(path).is_ok())
+    }
+
+    /// Point each mesh of these models that has a `model://` or `package://` URI, or the URL
+    /// of a file in a cached Fuel model, to the local file. One that is not found stays as
+    /// it is.
+    pub fn locate_meshes(&self, models: &mut [sdformat::Model]) {
+        for model in models {
+            self.locate_meshes(&mut model.models);
+            for link in &mut model.links {
+                let collisions = link.collisions.iter_mut().map(|c| &mut c.geometry);
+                let visuals = link.visuals.iter_mut().filter_map(|v| v.geometry.as_mut());
+                for geometry in collisions.chain(visuals) {
+                    if let sdformat::Geometry::Mesh(mesh) = geometry
+                        && let Some(path) = self.mesh_file(&mesh.uri)
+                        && let Some(uri) = unresolved_source(&path)
+                    {
+                        mesh.uri = uri;
+                    }
+                }
             }
         }
-        if let Some(client) = &self.fuel {
-            let scheme = uri.split_once("://").map_or("", |(scheme, _)| scheme);
-            if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
-                let id = client.parse(uri, ResourceKind::Model)?;
-                let path = match client.cached(ResourceKind::Model, &id) {
-                    Some(path) => path,
-                    None if self.download => client.download(ResourceKind::Model, &id, &[])?.path,
-                    None => return Err(AssetError::CacheMiss),
-                };
-                return self.read_path(&path);
-            }
+    }
+
+    fn mesh_file(&self, uri: &str) -> Option<PathBuf> {
+        if is_resource(uri) {
+            return self.find(uri);
+        }
+        // Fuel gives a model it installs such URLs in place of its `model://` URIs.
+        let (model, file) = uri.split_once("/files/")?;
+        let client = self.fuel.as_ref()?;
+        let id = client.parse(model, ResourceKind::Model).ok()?;
+        let path = client.cached(ResourceKind::Model, &id)?.join(file);
+        path.is_file().then_some(path)
+    }
+
+    pub fn load_uri(&self, uri: &str) -> Result<Resource, AssetError> {
+        if let Some(path) = self.find(uri) {
+            return self.read_path(&path);
+        }
+        if let Some(client) = &self.fuel
+            && is_http(uri)
+        {
+            let path = self.fuel_directory(client, ResourceKind::Model, uri)?;
+            return self.read_path(&path.ok_or(AssetError::CacheMiss)?);
         }
         Err(AssetError::NotFound(uri.into()))
     }
@@ -224,6 +301,20 @@ fn canonical_source(path: &Path) -> Result<(PathBuf, String), AssetError> {
         .map_err(|_| AssetError::RelativeBase)?
         .into();
     Ok((canonical, uri))
+}
+
+/// Whether the resource paths are to have it: `model://`, or `package://` from ROS.
+fn is_resource(uri: &str) -> bool {
+    uri.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("model") || scheme.eq_ignore_ascii_case("package")
+    })
+}
+
+/// A file's URL that keeps a symlink in its place, for the checks on what it points to.
+fn unresolved_source(path: &Path) -> Option<String> {
+    let directory = fs::canonicalize(path.parent()?).ok()?;
+    let url = url::Url::from_file_path(directory.join(path.file_name()?));
+    Some(url.ok()?.into())
 }
 
 // Gazebo concatenates even absolute-looking suffixes; Path::join discards the root.

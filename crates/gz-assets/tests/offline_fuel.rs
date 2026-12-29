@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use gz_assets::{AssetError, LocalResources};
 use gz_fuel_tools::{ClientConfig, FuelClient, ResourceKind, ServerConfig};
-use std::{fs, net::TcpListener, path::Path};
+use std::{
+    fs,
+    io::{Read, Write},
+    net::TcpListener,
+    path::Path,
+};
 use tempfile::TempDir;
 
 fn cached_model(cache: &Path, port: u16, version: u32, value: &str) {
@@ -166,33 +171,24 @@ fn producer_rejects_symlinked_cache_entry_without_treating_it_as_a_download_requ
 
 const DOWNLOADED: &str = "<sdf version='1.12'><model name='robot'/></sdf>";
 
-/// One model archive, as a Fuel server sends it.
-fn model_archive() -> Vec<u8> {
-    use std::io::Write;
+/// A resource's archive, as a Fuel server sends it.
+fn archive(files: [(&str, &str); 2]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    for (name, body) in [
-        (
-            "model.config",
-            "<model><name>robot</name><sdf version='1.12'>model.sdf</sdf></model>",
-        ),
-        ("model.sdf", DOWNLOADED),
-    ] {
+    for (name, body) in files {
         zip.start_file(name, stored).unwrap();
         zip.write_all(body.as_bytes()).unwrap();
     }
     zip.finish().unwrap().into_inner()
 }
 
-#[test]
-fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
-    use std::io::{Read, Write};
-    let temp = TempDir::new().unwrap();
-    let cache = temp.path().join("cache");
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let server = std::thread::spawn(move || {
+/// Answer one request with `body`, and give back its first line.
+fn serve_once(
+    listener: TcpListener,
+    body: Vec<u8>,
+) -> std::thread::JoinHandle<(String, TcpListener)> {
+    std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         let mut request = [0; 4096];
         let n = stream.read(&mut request).unwrap();
@@ -201,7 +197,6 @@ fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
             .next()
             .unwrap()
             .to_owned();
-        let body = model_archive();
         write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\n\
@@ -212,9 +207,12 @@ fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
         stream.write_all(&body).unwrap();
         listener.set_nonblocking(true).unwrap();
         (line, listener)
-    });
+    })
+}
+
+fn client_config(cache: &Path, port: u16) -> ClientConfig {
     let mut config = ClientConfig {
-        cache_location: cache.clone(),
+        cache_location: cache.into(),
         servers: vec![ServerConfig {
             url: format!("http://127.0.0.1:{port}"),
             ..Default::default()
@@ -222,6 +220,19 @@ fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
         ..Default::default()
     };
     config.limits.request_timeout_ms = Some(5000);
+    config
+}
+
+#[test]
+fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
+    let temp = TempDir::new().unwrap();
+    let cache = temp.path().join("cache");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let config_file = "<model><name>robot</name><sdf version='1.12'>model.sdf</sdf></model>";
+    let files = [("model.config", config_file), ("model.sdf", DOWNLOADED)];
+    let server = serve_once(listener, archive(files));
+    let config = client_config(&cache, port);
     let resolver = LocalResources::new(temp.path().into(), vec![], 4096)
         .unwrap()
         .with_downloading_fuel(FuelClient::new(config));
@@ -237,4 +248,133 @@ fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
     );
     assert_eq!(resolver.load_uri(&uri).unwrap().xml, DOWNLOADED);
     assert!(matches!(listener.accept(),Err(error) if error.kind()==std::io::ErrorKind::WouldBlock));
+}
+
+#[test]
+fn a_fuel_world_is_read_from_the_cache_and_downloaded_only_when_allowed() {
+    const WORLD: &str = "<sdf version='1.12'><world name='yard'/></sdf>";
+    let temp = TempDir::new().unwrap();
+    let cache = temp.path().join("cache");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let config = client_config(&cache, port);
+    let resolver = || LocalResources::new(temp.path().into(), vec![], 4096).unwrap();
+    let offline = resolver().with_cached_fuel(FuelClient::new(config.clone()));
+    let online = resolver().with_downloading_fuel(FuelClient::new(config));
+    let url = format!("http://127.0.0.1:{port}/1.0/alice/worlds/yard");
+    let url = Path::new(&url);
+
+    assert!(matches!(
+        offline.read_world(url),
+        Err(AssetError::WorldCacheMiss(missing)) if Path::new(&missing) == url
+    ));
+    let files = [("readme.txt", "not a world"), ("yard.sdf", WORLD)];
+    let server = serve_once(listener, archive(files));
+    assert_eq!(online.read_world(url).unwrap().xml, WORLD);
+    let (line, listener) = server.join().unwrap();
+    assert!(line.starts_with("GET /1.0/alice/worlds/yard"), "{line}");
+    // Named like a world, and first.
+    let directory = cache.join(format!("127.0.0.1%3A{port}/alice/worlds/yard/2/a.sdf"));
+    std::fs::create_dir(directory).unwrap();
+    let cached = offline.read_world(url).unwrap();
+    assert_eq!(cached.xml, WORLD);
+    assert!(
+        cached.canonical_uri.ends_with("/2/yard.sdf"),
+        "{}",
+        cached.canonical_uri
+    );
+    assert!(
+        matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
+    );
+
+    let directory = cache.join(format!("127.0.0.1%3A{port}/alice/worlds/yard/2"));
+    fs::remove_file(directory.join("yard.sdf")).unwrap();
+    assert!(matches!(
+        offline.read_world(url),
+        Err(AssetError::NoWorldFile(empty)) if empty == directory
+    ));
+    // A model's URL names no world, and a path is still a path.
+    let model = format!("http://127.0.0.1:{port}/1.0/alice/models/yard");
+    assert!(matches!(
+        offline.read_world(Path::new(&model)),
+        Err(AssetError::Fuel(_))
+    ));
+    fs::write(temp.path().join("local.sdf"), WORLD).unwrap();
+    assert_eq!(
+        offline.read_world(Path::new("local.sdf")).unwrap().xml,
+        WORLD
+    );
+}
+
+#[test]
+fn meshes_of_a_cached_fuel_model_are_local_files() {
+    let temp = TempDir::new().unwrap();
+    let cache = temp.path().join("cache");
+    cached_model(&cache, 9, 1, "");
+    let model = cache.join("127.0.0.1%3A9/alice/models/robot/1");
+    fs::create_dir(model.join("meshes")).unwrap();
+    fs::write(model.join("meshes/arm.stl"), "").unwrap();
+    let client = FuelClient::new(ClientConfig {
+        cache_location: cache,
+        servers: vec![ServerConfig {
+            url: "http://127.0.0.1:9".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let resolver = LocalResources::new(temp.path().into(), vec![], 4096)
+        .unwrap()
+        .with_cached_fuel(client);
+    let files = "http://127.0.0.1:9/1.0/alice/models/robot/1/files/meshes";
+    let missing = format!("{files}/leg.stl");
+    let uris = located(&resolver, [&format!("{files}/arm.stl"), &missing]);
+    let arm = model.canonicalize().unwrap().join("meshes/arm.stl");
+    assert_eq!(
+        uris,
+        [url::Url::from_file_path(arm).unwrap().into(), missing]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn located_meshes_keep_symlinks_and_other_uris() {
+    let temp = TempDir::new().unwrap();
+    let robot = temp.path().join("robot");
+    fs::create_dir(&robot).unwrap();
+    fs::write(temp.path().join("secret.stl"), "").unwrap();
+    std::os::unix::fs::symlink("../secret.stl", robot.join("arm.stl")).unwrap();
+    let resolver = LocalResources::new(temp.path().into(), vec![], 4096).unwrap();
+    let link = robot.parent().unwrap().canonicalize().unwrap();
+    let link = format!("file://{}/robot/arm.stl", link.display());
+    for uri in ["MODEL://robot/arm.stl", "package://robot/arm.stl"] {
+        let uris = located(&resolver, [uri, "robot/arm.stl"]);
+        assert_eq!(uris, [link.clone(), "robot/arm.stl".into()], "{uri}");
+    }
+}
+
+/// The URIs, once located, of a collision mesh and of a visual mesh in a nested model.
+fn located(resolver: &LocalResources, [collision, visual]: [&str; 2]) -> [String; 2] {
+    let mesh = |uri| format!("<geometry><mesh><uri>{uri}</uri></mesh></geometry>");
+    let xml = format!(
+        "<sdf version='1.12'><model name='outer'>
+        <link name='a'><collision name='c'>{}</collision></link>
+        <model name='inner'><link name='b'><visual name='v'>{}</visual></link></model>
+        </model></sdf>",
+        mesh(collision),
+        mesh(visual)
+    );
+    let sdf = sdformat::load_str(&xml, "file:///w.sdf", &sdformat::NoResources).unwrap();
+    let mut models = sdf.models;
+    resolver.locate_meshes(&mut models);
+    let uri = |geometry: &sdformat::Geometry| match geometry {
+        sdformat::Geometry::Mesh(mesh) => mesh.uri.clone(),
+        other => panic!("expected a mesh, got {other:?}"),
+    };
+    [
+        uri(&models[0].links[0].collisions[0].geometry),
+        uri(models[0].models[0].links[0].visuals[0]
+            .geometry
+            .as_ref()
+            .unwrap()),
+    ]
 }

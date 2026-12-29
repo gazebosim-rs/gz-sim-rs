@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Original integration modules retain their source paths and run in separate processes.
+#[path = "../collision_geometry.rs"]
+mod collision_geometry;
 #[path = "../edge_slip_restart.rs"]
 mod edge_slip_restart;
 #[path = "../fidelity_zones.rs"]
@@ -23,6 +25,8 @@ mod logical_camera;
 mod material_force;
 #[path = "../model_contacts.rs"]
 mod model_contacts;
+#[path = "../occupancy_map.rs"]
+mod occupancy_map;
 #[path = "../odometry_publisher.rs"]
 mod odometry_publisher;
 #[path = "../odometry_rotation_offsets.rs"]

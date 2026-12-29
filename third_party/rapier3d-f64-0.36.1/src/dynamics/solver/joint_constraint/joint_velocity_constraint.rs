@@ -19,6 +19,7 @@ pub struct MotorParameters<N: SimdRealCopy> {
     pub target_pos: N,
     pub target_vel: N,
     pub max_impulse: N,
+    pub dead_band: N,
 }
 
 impl<N: SimdRealCopy> Default for MotorParameters<N> {
@@ -30,6 +31,7 @@ impl<N: SimdRealCopy> Default for MotorParameters<N> {
             target_pos: N::zero(),
             target_vel: N::zero(),
             max_impulse: N::zero(),
+            dead_band: N::zero(),
         }
     }
 }
@@ -74,6 +76,7 @@ pub struct JointConstraint<N: ScalarType, const LANES: usize> {
 
     pub impulse: N,
     pub impulse_bounds: [N; 2],
+    pub dead_band: N,
     pub lin_jac: N::Vector,
     pub ang_jac1: N::AngVector,
     pub ang_jac2: N::AngVector,
@@ -105,7 +108,10 @@ impl<N: ScalarType, const LANES: usize> JointConstraint<N, LANES> {
             self.ang_jac2.gdot(solver_vel2.angular) - self.ang_jac1.gdot(solver_vel1.angular);
 
         let rhs = dlinvel + dangvel + self.rhs;
-        let total_impulse = (self.impulse + self.inv_lhs * (rhs - self.cfm_gain * self.impulse))
+        let free = self.impulse + self.inv_lhs * (rhs - self.cfm_gain * self.impulse);
+        // The part of the correction that brings the velocity back to the dead band.
+        let band = self.dead_band * self.inv_lhs;
+        let total_impulse = (free - free.simd_clamp(-band, band))
             .simd_clamp(self.impulse_bounds[0], self.impulse_bounds[1]);
         let delta_impulse = total_impulse - self.impulse;
         self.impulse = total_impulse;
