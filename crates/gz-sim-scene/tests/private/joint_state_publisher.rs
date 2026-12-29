@@ -65,11 +65,11 @@ fn closed_configuration_filters_deduplicates_defaults_and_truncates_native_rate(
     assert_eq!(plan.topic, "/world/default/model/arm/joint_state");
     assert_eq!(plan.period, Duration::ZERO);
     assert_eq!(
-        plan.names.into_iter().collect::<Vec<_>>(),
+        plan.names.into_keys().collect::<Vec<_>>(),
         ["base_hinge", "tip_hinge"]
     );
     let plan = parse(&configured("<joint_name>tip_hinge</joint_name><joint_name>tip_hinge</joint_name><update_rate>3</update_rate><topic>/custom/state</topic>")).unwrap().unwrap();
-    assert_eq!(plan.names.into_iter().collect::<Vec<_>>(), ["tip_hinge"]);
+    assert_eq!(plan.names.into_keys().collect::<Vec<_>>(), ["tip_hinge"]);
     assert_eq!(plan.period, Duration::from_nanos(333_333_333));
     assert_eq!(plan.topic, "/custom/state");
     assert_eq!(period(2e9), Some(Duration::ZERO));
@@ -400,6 +400,30 @@ fn plan_domain_and_configuration_resource_bounds_are_explicit() {
     };
     assert_eq!(parse(&many(128)).unwrap().unwrap().names.len(), 128);
     assert!(parse(&many(129)).is_err());
+    let mut split = many(129);
+    let names: Vec<_> = split
+        .joints
+        .iter()
+        .map(|joint| joint.name.clone())
+        .collect();
+    let mut plugins = Vec::new();
+    for names in names.chunks(65) {
+        let mut plugin = split.plugins[0].clone();
+        let fields: String = names
+            .iter()
+            .map(|name| format!("<joint_name>{name}</joint_name>"))
+            .collect();
+        plugin.xml = plugin.xml.replace("</plugin>", &(fields + "</plugin>"));
+        plugins.push(plugin);
+    }
+    split.plugins = plugins;
+    let error = parse(&split).err().unwrap().to_string();
+    assert!(error.contains("joint-state joint count"), "{error}");
+    split.joints.pop();
+    split.plugins[1].xml = split.plugins[1]
+        .xml
+        .replace(&format!("<joint_name>{}</joint_name>", names[128]), "");
+    assert_eq!(parse(&split).unwrap().unwrap().names.len(), 128);
     let mut no_joints = configured("");
     no_joints.joints.clear();
     assert!(parse(&no_joints).is_err());
@@ -448,7 +472,7 @@ fn joint_state_publication_requires_a_live_measurement_on_either_physical_owner(
         &format!(
             "{}::{}",
             model.scoped_name,
-            plan.names.iter().next().unwrap()
+            plan.names.keys().next().unwrap()
         ),
     )
     .0;
@@ -481,7 +505,7 @@ fn a_dual_axis_wrist_requires_two_fresh_finite_measurements_from_its_own_backend
         .find(|m| m.name == "gripper")
         .unwrap();
     let mut plan = parse(model).unwrap().unwrap();
-    plan.names.retain(|name| name == "wrist");
+    plan.names.retain(|name, _| name == "wrist");
     let mut sim = load_world_with_sdf_step(
         &xml,
         "wrist.sdf",
