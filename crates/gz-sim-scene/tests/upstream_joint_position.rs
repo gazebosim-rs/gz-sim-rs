@@ -322,22 +322,52 @@ fn force_pids_of_one_model_refuse_what_they_would_not_honour() {
         "<use_velocity_commands>true</use_velocity_commands><cmd_max>1</cmd_max>",
     );
     let many: String = (0..33).map(|n| pid(&format!("j{n}"), "")).collect();
-    let limited = SLIDER.replace("</limit>", "<velocity>0.5</velocity></limit>");
     for (slider, plugins, feature) in [
         (SLIDER, one.repeat(2), "overlapping joint controllers"),
         (SLIDER, pid("mount", ""), "joint controller mode"),
         (SLIDER, many, "joint controller count"),
         (SLIDER, one.clone() + &velocity, "joint controller chain"),
-        (
-            &limited,
-            one.clone(),
-            "force position-controller axis limits",
-        ),
     ] {
         let error = load(local, slider, &plugins);
         assert!(error.contains(feature), "{feature}: {error}");
     }
     assert!(!load(PhysicsEngine::Rapier, SLIDER, &one).is_empty());
+    let hinge = stars(1, 1, "").replace("</axis>", "<limit><velocity>1</velocity></limit></axis>");
+    let error = load_local_replay_world(&hinge, "hinge.sdf", "default", [0; 32]).err();
+    let error = error.unwrap().to_string();
+    assert!(
+        error.contains("force position-controller axis limits"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_joint_with_a_velocity_limit_travels_at_it_and_stops_at_its_target() {
+    let limited = SLIDER.replace("</limit>", "<velocity>0.05</velocity></limit>");
+    let gains = "<p_gain>5000</p_gain><i_gain>0</i_gain><d_gain>200</d_gain>";
+    let mut sim = load(&stand(&limited, &pid("front_joint", gains)));
+    let [front, rear] =
+        ["front", "rear"].map(|name| named(&mut sim, &format!("default::stand::{name}_joint")));
+    for target in [0.1, -0.1] {
+        set_joint_controller_command(&mut sim, front, target).unwrap();
+        let (start, _) = state(&sim, front);
+        sim.step_exact(1000).unwrap();
+        let (position, velocity) = state(&sim, front);
+        let direction = target.signum();
+        assert!((velocity - direction * 0.05).abs() < 2e-3, "{velocity}");
+        assert!(
+            (position - start - direction * 0.05).abs() < 3e-3,
+            "{position}"
+        );
+        // Its weight pulls the other one down, no faster than the limit.
+        let (_, falling) = state(&sim, rear);
+        assert!(falling > -0.052, "{falling}");
+        sim.step_exact(5000).unwrap();
+        let (position, _) = state(&sim, front);
+        // A controller without an integral sags by weight over gain.
+        let sag = 2. * 9.8 / 5000.;
+        assert!((position - target + sag).abs() < 1e-4, "{position}");
+    }
 }
 
 /// Free heavy hubs in zero gravity, each with `hinges` parts under their own force PID.

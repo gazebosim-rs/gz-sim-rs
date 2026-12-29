@@ -516,6 +516,7 @@ impl JointConstraintBuilderSimd {
                 } else {
                     self.motor_max_force * dt
                 },
+                dead_band: zero,
             }
         });
         #[cfg(feature = "dim3")]
