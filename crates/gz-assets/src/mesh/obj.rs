@@ -39,7 +39,8 @@ fn corner(value: &str, counts: [usize; 3]) -> Result<(), MeshError> {
     }
 }
 
-fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
+/// With `shape_only`, materials are left out unread.
+fn envelope(bytes: &[u8], shape_only: bool) -> Result<Vec<u8>, MeshError> {
     if bytes.is_empty() || bytes.len() > FILE_BYTES || bytes.contains(&0) {
         return Err(invalid(
             "OBJ input is empty, contains NUL or exceeds 16 MiB",
@@ -114,6 +115,7 @@ fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
                     return Err(invalid("OBJ smoothing metadata is invalid"));
                 }
             }
+            "mtllib" | "usemtl" if shape_only => continue,
             _ => {
                 return Err(invalid(
                     "OBJ directive/material/external resource is unsupported",
@@ -131,8 +133,15 @@ fn envelope(bytes: &[u8]) -> Result<Vec<u8>, MeshError> {
 
 /// Decode local triangle-only OBJ to unscaled Z-up geometry. f32 parsing matches
 /// existing STL/glTF inputs; no decimal f64 precision preservation is promised.
+/// Names of materials are refused, since a visual without them would look different.
 pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
-    let admitted = envelope(bytes)?;
+    decode_with(bytes, false)
+}
+
+/// With `shape_only`, what does not change the surface is left out: materials, and the
+/// triangles that [`stl::on_surface`] admits.
+fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError> {
+    let admitted = envelope(bytes, shape_only)?;
     let options = tobj::LoadOptions {
         single_index: false,
         triangulate: false,
@@ -154,6 +163,7 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
         triangles: Vec::new(),
     };
     let mut indexed = BTreeMap::new();
+    let mut left_out = Vec::new();
     for model in models {
         let parsed = model.mesh;
         if parsed.material_id.is_some()
@@ -168,8 +178,8 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
             if mesh.triangles.len() == MAX_TRIANGLES {
                 return Err(invalid("OBJ aggregate triangle limit"));
             }
-            let mut face = [0; 3];
-            for (output, &index) in face.iter_mut().zip(triangle) {
+            let mut points = [[0.0; 3]; 3];
+            for (output, &index) in points.iter_mut().zip(triangle) {
                 let start = usize::try_from(index)
                     .map_err(|_| invalid("OBJ index overflow"))?
                     .checked_mul(3)
@@ -178,11 +188,17 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
                     .positions
                     .get(start..start + 3)
                     .ok_or_else(|| invalid("OBJ position index out of bounds"))?;
-                let point: [f32; 3] =
-                    std::array::from_fn(|i| if point[i] == 0.0 { 0.0 } else { point[i] });
-                if point.iter().any(|v| !v.is_finite()) {
+                *output = std::array::from_fn(|i| if point[i] == 0.0 { 0.0 } else { point[i] });
+                if output.iter().any(|v: &f32| !v.is_finite()) {
                     return Err(invalid("OBJ position must be finite"));
                 }
+            }
+            if shape_only && stl::has_equal_corners(points) {
+                left_out.push(points);
+                continue;
+            }
+            let mut face = [0; 3];
+            for (output, point) in face.iter_mut().zip(points) {
                 let key = point.map(f32::to_bits);
                 *output = if let Some(&id) = indexed.get(&key) {
                     id
@@ -204,11 +220,12 @@ pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
     if mesh.triangles.is_empty() {
         return Err(invalid("OBJ has no decoded triangles"));
     }
+    stl::on_surface(&left_out, &indexed, &mesh.triangles, "OBJ")?;
     Ok(mesh)
 }
 
 pub(super) fn scaled(bytes: &[u8], scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
-    stl::scale_mesh(decode(bytes)?, scale, "OBJ")
+    stl::scale_mesh(decode_with(bytes, true)?, scale, "OBJ")
 }
 
 /// Immutable GLB with the existing Z-up/Y-up conversion and generated geometric
