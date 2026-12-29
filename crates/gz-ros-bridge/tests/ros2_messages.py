@@ -14,11 +14,13 @@ from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
 from nav_msgs.msg import Odometry
 from rclpy.serialization import serialize_message
 from rosgraph_msgs.msg import Clock
-from sensor_msgs.msg import Imu, LaserScan
-from std_msgs.msg import Header
+from sensor_msgs.msg import Imu, JointState, LaserScan
+from std_msgs.msg import Bool, Float64, Header, String
 from tf2_msgs.msg import TFMessage
 
 PADDING = {
+    'JointState': [
+        17, 18, 19, 37, 38, 39, 49, 50, 51, 56, 57, 58, 59, 80, 81, 82, 83, 104, 105, 106, 107],
     'LaserScan': [22, 23],
     'Odometry': [21, 22, 23, 38, 39, 40, 41, 42, 43],
     'TFMessage': [25, 26, 27, 42, 43, 122, 123, 136, 137, 138, 139],
@@ -65,8 +67,14 @@ twist = Twist()
 twist.linear.x, twist.linear.y, twist.angular.z = 0.5, 0.125, -1.25
 stamped = TwistStamped(header=head('base_link'), twist=twist)
 
+joints = JointState(
+    header=Header(stamp=STAMP), name=['shoulder', 'lift'], position=[0.5, -0.25],
+    velocity=[1.5, 0.0], effort=[-2.0, 9.75])
+
 messages = {}
-for message in Clock(clock=STAMP), scan, odometry, transforms, imu, twist, stamped:
+for message in (
+        Clock(clock=STAMP), scan, odometry, transforms, imu, twist, stamped, joints,
+        Bool(data=True), Float64(data=-0.75), String(data='crate_1')):
     package, name = type(message).__module__.split('.')[0], type(message).__name__
     with open(f'{get_package_share_directory(package)}/msg/{name}.json') as file:
         [digest] = [entry['hash_string'] for entry in json.load(file)['type_hashes']

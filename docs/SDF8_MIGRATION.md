@@ -81,11 +81,11 @@ not see. Parsing a value is not a promise to execute it.
 
 Before constructing a simulation, the consumer rejects direct world lights,
 world joints and opaque extensions; nonzero world wind, a nondefault world
-magnetic field and explicit atmosphere; model wind, any retained namespace and
+magnetic field or atmosphere; model wind, any retained namespace and
 opaque extensions; link lights, emitters and projectors; explicit collision density;
 joint physics metadata, axis mimic, and the newly parsed ball, gearbox and screw
 joint kinds; empty collision geometry; and sensor plugins, opaque extensions,
-visualization requests and non-IMU sensor execution. A limited 64×64 RGB
+visualization requests and non-IMU sensor execution. A limited RGB
 HFOV-only camera may be retained as data for explicit snapshot extraction; it
 does not execute a sensor system. Explicit intrinsics and projection remain
 rejected pending native qualification. The implicit native world

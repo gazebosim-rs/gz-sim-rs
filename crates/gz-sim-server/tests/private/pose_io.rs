@@ -35,7 +35,14 @@ fn output(
     sender: mpsc::SyncSender<PosePublisherId>,
 ) -> Arc<PosePublisherOutput> {
     registry
-        .get_or_create(session, key.into(), "process", "node", sender)
+        .get_or_create(
+            session,
+            key.into(),
+            PoseMessage::Vector,
+            "process",
+            "node",
+            sender,
+        )
         .unwrap()
 }
 fn count_tokens(session: &zenoh::Session) -> usize {
@@ -104,7 +111,7 @@ fn pose_publisher_publishes_exact_frames_and_type_attachment_without_changing_st
             }],
         };
         let bytes = frame.encode_to_vec();
-        let job = PosePublisherJob::new(&lease, bytes.clone());
+        let job = PosePublisherJob::new(&lease, vec![bytes.clone()]);
         assert_eq!(Arc::strong_count(&lease), 1);
         assert!(registry.publish(job).unwrap());
         let sample = samples
@@ -145,8 +152,8 @@ fn pose_publisher_queued_frames_never_keep_retired_cpu_leases_alive_or_reach_rep
     let (wake, _) = mpsc::sync_channel(1);
     let mut registry = PosePublisherDeclarations::new();
     let lease = output(&mut registry, &session, &key, wake.clone());
-    let dead = PosePublisherJob::new(&lease, vec![1]);
-    let stale = PosePublisherJob::new(&lease, vec![2]);
+    let dead = PosePublisherJob::new(&lease, vec![vec![1]]);
+    let stale = PosePublisherJob::new(&lease, vec![vec![2]]);
     let weak = Arc::downgrade(&lease);
     drop(lease);
     assert!(weak.upgrade().is_none());
@@ -162,7 +169,7 @@ fn pose_publisher_queued_frames_never_keep_retired_cpu_leases_alive_or_reach_rep
     );
     assert!(
         registry
-            .publish(PosePublisherJob::new(&replacement, vec![3]))
+            .publish(PosePublisherJob::new(&replacement, vec![vec![3]]))
             .unwrap()
     );
     assert_eq!(
@@ -203,14 +210,14 @@ fn pose_publisher_closed_session_refuses_setup_and_put_and_releases_declarations
     let (wake, _) = mpsc::sync_channel(1);
     let mut registry = PosePublisherDeclarations::new();
     let lease = output(&mut registry, &session, &key(), wake.clone());
-    let job = PosePublisherJob::new(&lease, Vec::new());
+    let job = PosePublisherJob::new(&lease, vec![Vec::new()]);
     session.close().wait().unwrap();
     assert!(registry.publish(job).is_err());
     registry.reconcile(true);
     assert!(registry.is_empty() && registry.dirty.is_none());
     assert!(
         registry
-            .get_or_create(&session, key(), "p", "n", wake)
+            .get_or_create(&session, key(), PoseMessage::Vector, "p", "n", wake)
             .is_err()
     );
 }
@@ -223,18 +230,39 @@ fn pose_publisher_invalid_setup_and_foreign_jobs_cannot_publish_or_leave_watch_s
     for key in ["invalid", "@/test@/bad//key"] {
         assert!(
             registry
-                .get_or_create(&session, key.into(), "p", "n", wake.clone())
+                .get_or_create(
+                    &session,
+                    key.into(),
+                    PoseMessage::Vector,
+                    "p",
+                    "n",
+                    wake.clone()
+                )
                 .is_err()
         );
         assert!(registry.is_empty() && registry.dirty.is_none());
     }
     let first = output(&mut registry, &session, &key(), wake.clone());
+    // The endpoint has one type of message.
+    let single = PoseMessage::Single;
+    assert!(
+        registry
+            .get_or_create(
+                &session,
+                first.endpoint.clone(),
+                single,
+                "p",
+                "n",
+                wake.clone()
+            )
+            .is_err()
+    );
     let mut other = PosePublisherDeclarations::new();
     let foreign = output(&mut other, &session, &key(), wake);
-    let mut job = PosePublisherJob::new(&foreign, Vec::new());
+    let mut job = PosePublisherJob::new(&foreign, vec![Vec::new()]);
     assert!(
         !registry
-            .publish(PosePublisherJob::new(&foreign, Vec::new()))
+            .publish(PosePublisherJob::new(&foreign, vec![Vec::new()]))
             .unwrap()
     );
     job.id = first.id;
@@ -285,8 +313,8 @@ fn pose_publisher_stalled_io_put_does_not_hold_cpu_lease_and_following_retired_f
     assert_eq!(Arc::strong_count(&lease), 1);
     let weak = Arc::downgrade(&lease);
     jobs.send([
-        PosePublisherJob::new(&lease, vec![1]),
-        PosePublisherJob::new(&lease, vec![2]),
+        PosePublisherJob::new(&lease, vec![vec![1]]),
+        PosePublisherJob::new(&lease, vec![vec![2]]),
     ])
     .unwrap_or_else(|_| panic!("IO owner disappeared"));
     started.recv_timeout(Duration::from_secs(3)).unwrap();
@@ -313,7 +341,7 @@ fn pose_publisher_zero_strong_count_before_cpu_destructor_cannot_reuse_an_expire
     let (wake, _) = mpsc::sync_channel(1);
     let mut registry = PosePublisherDeclarations::new();
     let lease = output(&mut registry, &session, &key, wake.clone());
-    let stale = PosePublisherJob::new(&lease, Vec::new());
+    let stale = PosePublisherJob::new(&lease, vec![Vec::new()]);
     // Standard Arc ownership transfer exposes the real zero-strong-count window
     // before PosePublisherOutput::drop sets dirty, without a production test hook.
     let old_cpu_value = Arc::into_inner(lease).unwrap();
@@ -356,7 +384,7 @@ fn split_pose_channels_share_registry_but_keep_independent_weak_declarations_and
         };
         assert!(
             registry
-                .publish(PosePublisherJob::new(lease, frame.encode_to_vec()))
+                .publish(PosePublisherJob::new(lease, vec![frame.encode_to_vec()]))
                 .unwrap()
         );
         let actual = observer
@@ -368,7 +396,7 @@ fn split_pose_channels_share_registry_but_keep_independent_weak_declarations_and
             frame
         );
     }
-    let stale = PosePublisherJob::new(&fixed, vec![1, 2, 3]);
+    let stale = PosePublisherJob::new(&fixed, vec![vec![1, 2, 3]]);
     let weak = Arc::downgrade(&fixed);
     drop(fixed);
     assert!(weak.upgrade().is_none());

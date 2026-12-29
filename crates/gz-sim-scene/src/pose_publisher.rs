@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 pub struct PosePublication {
     pub model_name: String,
     pub topic: String,
+    /// One `Pose_V` a sample, or else one `Pose` a frame.
+    pub vector: bool,
     /// Stable lexical child-frame order is a Rust choice, not native hash order.
     pub poses: Vec<PoseFramePublication>,
     /// Split mode keeps dynamic frames above and the independently timed static group here.
@@ -59,6 +61,7 @@ pub(super) struct Publisher {
 #[derive(Resource)]
 pub(super) struct Installed;
 pub(super) struct Plan {
+    vector: bool,
     model: bool,
     links: bool,
     topic: String,
@@ -184,12 +187,7 @@ pub(super) fn parse(model: &Model) -> Result<Option<Plan>, LoadError> {
     }
     let (_, local) = model.scoped_name.split_once("::").ok_or_else(bad)?;
     let count = usize::from(model_pose) + if links { model.links.len() } else { 0 };
-    if !vector
-        || local.contains("::")
-        || !(1..=128).contains(&count)
-        || split && !links
-        || !split && static_frequency.is_some()
-    {
+    if local.contains("::") || !(1..=128).contains(&count) || !split && static_frequency.is_some() {
         return Err(bad());
     }
     let topic = topic.unwrap_or_else(|| format!("/model/{}/pose", model.name));
@@ -197,6 +195,7 @@ pub(super) fn parse(model: &Model) -> Result<Option<Plan>, LoadError> {
         return Err(bad());
     }
     Ok(Some(Plan {
+        vector,
         model: model_pose,
         links,
         topic,
@@ -213,12 +212,12 @@ impl Plan {
         placement: (bool, bool),
     ) -> Result<(), LoadError> {
         require(
-            engine == Some("rapier")
+            matches!(engine, Some("rapier" | "multifidelity"))
                 && placement.0
                 && model.models.is_empty()
                 && model.raw_namespace.is_none(),
             &model.scoped_name,
-            "pose-publisher requires a top-level flat Rapier model",
+            "pose-publisher requires a top-level flat Rapier or multifidelity model",
         )?;
         if self.static_period.is_some() {
             let (canonical, name) = model.canonical_link_and_relative_name();
@@ -322,6 +321,7 @@ pub(super) fn build(
     let publication = PosePublication {
         model_name: local.into(),
         topic: plan.topic.clone(),
+        vector: plan.vector,
         poses,
         static_publication,
     };
