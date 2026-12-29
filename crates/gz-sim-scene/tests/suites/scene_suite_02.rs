@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Original integration modules retain their source paths and run in separate processes.
+#[path = "../actor_script.rs"]
+mod actor_script;
 #[path = "../air_speed_sensor.rs"]
 mod air_speed_sensor;
 #[path = "../air_speed_wind.rs"]
@@ -41,6 +43,8 @@ mod scheduled_link_force;
 mod sensor_schedule;
 #[path = "../sliding_vertex.rs"]
 mod sliding_vertex;
+#[path = "../state_log.rs"]
+mod state_log;
 #[path = "../tpe.rs"]
 mod tpe;
 #[path = "../upstream_double_pendulum.rs"]
