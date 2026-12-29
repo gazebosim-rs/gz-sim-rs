@@ -768,6 +768,9 @@ pub struct WorldRuntimeOptions<'a> {
     pub convex_hulls: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
+    /// Where to find meshes with a `model://` or `package://` URI. The resolver finds only
+    /// included models.
+    pub mesh_resources: Option<&'a gz_assets::LocalResources>,
     /// SDF plugins the application implements; they load instead of failing admission.
     pub plugin_claims: Option<&'a PluginClaims>,
 }
@@ -867,6 +870,9 @@ fn load_world_with_automatic_owner(
         .iter()
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
+    if let Some(resources) = runtime.mesh_resources {
+        resources.locate_meshes(&mut sdf.worlds[world_index].models);
+    }
     let claimed_plugins = runtime
         .plugin_claims
         .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
