@@ -814,7 +814,7 @@ fn shared_joint_admission_refuses_an_axis_removed_after_controller_configuration
         .iter()
         .find(|model| model.name == "arm")
         .unwrap();
-    assert!(parse(source).unwrap().is_some());
+    assert!(parse(source, PhysicsEngine::Rapier).unwrap().is_some());
     let mut damaged = source.clone();
     damaged
         .joints
