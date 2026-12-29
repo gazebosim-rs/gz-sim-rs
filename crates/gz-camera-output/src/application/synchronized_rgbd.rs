@@ -111,7 +111,7 @@ pub(super) fn prepare(
     format: CloudFormat,
 ) -> Result<[PreparedCamera; 2], CameraServerError> {
     let ids = synchronized_rgbd_ids(sim).map_err(CameraOutputError::Snapshot)?;
-    let mut prepared = prepare_mixed_pair(sim, options, settings)?;
+    let mut prepared = prepare_pair_kind(sim, options, settings, PairKind::Mixed)?;
     prepared.sort_by_key(|p| p.kind == CameraKind::Depth);
     if [prepared[0].binding.id, prepared[1].binding.id] != ids {
         return Err(CameraOutputError::OwnerInvalid.into());

@@ -125,6 +125,8 @@ pub struct Client {
     shutdown_requested: Arc<AtomicBool>,
     finished: Receiver<Option<i32>>,
     supervisor: Option<JoinHandle<()>>,
+    /// When shutdown was first requested.
+    retiring_since: Option<Instant>,
 }
 
 // Observe child exit until shutdown is requested or the OS reports a wait error.
@@ -510,6 +512,7 @@ impl Client {
             shutdown_requested,
             finished,
             supervisor: Some(supervisor),
+            retiring_since: None,
         })
     }
     pub fn worker_pid(&self) -> Option<u32> {
@@ -683,6 +686,15 @@ impl Client {
             },
         }
     }
+    /// Ask the worker to exit without waiting for it, so that several can do so at once.
+    /// The grace period of [`Self::shutdown`] then counts from the first request.
+    pub fn request_shutdown(&mut self) -> Instant {
+        self.shutdown_requested.store(true, Ordering::Release);
+        if let Some(input) = self.input.take() {
+            let _ = input.try_send(Request::Shutdown);
+        }
+        *self.retiring_since.get_or_insert_with(Instant::now)
+    }
     /// Attempt graceful shutdown, then kill. Timeout retains the handle for another wait.
     pub fn shutdown(&mut self, timeout: Duration) -> Result<ShutdownOutcome, ClientError> {
         if self.supervisor.is_none() {
@@ -691,11 +703,7 @@ impl Client {
         let deadline = Instant::now()
             .checked_add(timeout)
             .ok_or(ClientError::InvalidTimeout)?;
-        self.shutdown_requested.store(true, Ordering::Release);
-        if let Some(input) = self.input.take() {
-            let _ = input.try_send(Request::Shutdown);
-        }
-        let grace = timeout / 2;
+        let grace = (timeout / 2).saturating_sub(self.request_shutdown().elapsed());
         let (status, forced) = match self.finished.recv_timeout(grace) {
             Ok(status) => (status, false),
             Err(_) => {
