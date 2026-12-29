@@ -1816,6 +1816,22 @@ impl MultiFidelityBackend {
         self.solver.active_contact_pairs()
     }
 
+    /// Fix `child` to `parent` where they are now, also after the first step, until the
+    /// joint is removed or the engine is reset.
+    pub fn weld(&mut self, parent: BodyId, child: BodyId) -> Result<JointId, PhysicsError> {
+        self.solver.weld(parent, child).map_err(engine_error)
+    }
+
+    /// The joint that [`Self::weld`] made between two bodies, in either order.
+    pub fn weld_between(&self, a: BodyId, b: BodyId) -> Option<JointId> {
+        self.solver.weld_between(a, b)
+    }
+
+    /// Bodies in contact with `id` at the last step, in order of their ids.
+    pub fn touching_bodies(&self, id: BodyId) -> Option<Vec<BodyId>> {
+        self.solver.touching_bodies(id)
+    }
+
     /// Attach offset primitive shapes to one body with explicit link inertia.
     pub fn spawn_compound_link(
         &mut self,
@@ -2009,6 +2025,18 @@ impl MultiFidelityBackend {
     ) -> Result<JointId, PhysicsError> {
         self.solver
             .add_universal_joint_with_springs(parent, child, anchor, joint, springs)
+            .map_err(engine_error)
+    }
+
+    /// Keep a revolute (rad/s) or prismatic (m/s) robot joint from exceeding a speed,
+    /// before the first step.
+    pub fn set_robot_joint_speed_limit(
+        &mut self,
+        id: JointId,
+        limit: Option<f64>,
+    ) -> Result<(), PhysicsError> {
+        self.solver
+            .set_robot_joint_speed_limit(id, limit)
             .map_err(engine_error)
     }
 

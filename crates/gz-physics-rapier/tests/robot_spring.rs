@@ -24,6 +24,10 @@ const SLIDE: RobotJoint = RobotJoint::Prismatic {
     axis: [1., 0., 0.],
     limits: Some([-1., 1.]),
 };
+const HINGE: RobotJoint = RobotJoint::Revolute {
+    axis: [1., 0., 0.],
+    limits: None,
+};
 const SPRING: RobotSpring = RobotSpring {
     reference: 0.1,
     stiffness: 100.,
@@ -730,12 +734,8 @@ fn friction_reacts_on_a_free_parent_and_goes_with_its_joint() {
     let mut b = RapierBackend::new([0.; 3]).unwrap();
     let parent = sphere(&mut b, [0.; 3]);
     let child = sphere(&mut b, [0.5, 0., 0.]);
-    let hinge = RobotJoint::Revolute {
-        axis: [1., 0., 0.],
-        limits: None,
-    };
     let j = b
-        .add_robot_joint(Some(parent), child, [0.5, 0., 0.], hinge)
+        .add_robot_joint(Some(parent), child, [0.5, 0., 0.], HINGE)
         .unwrap();
     for invalid in [-1., f64::NAN, f64::INFINITY] {
         assert!(b.set_robot_joint_friction(j, invalid).is_err());
@@ -828,4 +828,116 @@ fn friction_is_for_free_robot_hinges_and_sliders_and_ends_with_the_joint() {
     assert!(b.remove_joint(slide));
     step(&mut b, 100);
     assert!((b.state(slider.0).unwrap().velocity[0] - 0.1).abs() < 1e-9);
+}
+
+#[test]
+fn speed_limits_stop_a_slider_and_a_hinge_only_from_going_faster() {
+    // Mass or inertia that the joint moves against a fixed and a free parent.
+    for (motion, inertia) in [(SLIDE, 1.), (HINGE, 0.4 * 0.1 * 0.1)] {
+        for free in [false, true] {
+            let mut b = RapierBackend::new([0.; 3]).unwrap();
+            let parent = free.then(|| sphere(&mut b, [0.; 3]));
+            let child = sphere(&mut b, [0.3, 0., 0.2]);
+            let j = b
+                .add_robot_joint(parent, child, [0.3, 0., 0.2], motion)
+                .unwrap();
+            for invalid in [-1., f64::NAN, f64::INFINITY] {
+                assert!(b.set_robot_joint_speed_limit(j, Some(invalid)).is_err());
+            }
+            b.set_robot_joint_speed_limit(j, Some(0.5)).unwrap();
+            for _ in 0..2 {
+                for sign in [1., -1.] {
+                    // Far too little to reach the limit, then far more than it needs.
+                    for effort in [1., 1000.] {
+                        let before = b.joint_state(j).unwrap().velocity;
+                        for _ in 0..50 {
+                            b.add_joint_effort(j, sign * effort * inertia).unwrap();
+                            step(&mut b, 1);
+                            let v = b.joint_state(j).unwrap().velocity;
+                            assert!(v.abs() < 0.5 + 1e-3, "{motion:?} {free} {effort}: {v}");
+                        }
+                        let v = b.joint_state(j).unwrap().velocity;
+                        if effort > 1. {
+                            assert!((v - sign * 0.5).abs() < 1e-3, "{motion:?} {free}: {v}");
+                        } else {
+                            assert!(sign * (v - before) >= 0.05 - 1e-9, "{motion:?} {free}: {v}");
+                        }
+                    }
+                    if let Some(parent) = parent {
+                        let [a, c] = [parent, child].map(|id| b.state(id).unwrap().velocity);
+                        assert!((0..3).all(|i| (a[i] + c[i]).abs() < 1e-9), "{a:?} {c:?}");
+                    }
+                }
+                b.reset().unwrap();
+            }
+            // A limit of zero locks the joint.
+            b.set_robot_joint_speed_limit(j, Some(0.)).unwrap();
+            b.add_joint_effort(j, 1000. * inertia).unwrap();
+            step(&mut b, 50);
+            let s = b.joint_state(j).unwrap();
+            assert!(s.position.abs() < 1e-6, "{motion:?} {free}: {s:?}");
+        }
+    }
+}
+
+#[test]
+fn a_speed_limit_of_zero_holds_a_load_on_a_lever() {
+    let mut b = RapierBackend::new([0., 0., -9.8]).unwrap();
+    // The load hangs 0.25 m to the side of its hinge.
+    let child = sphere(&mut b, [0., 0.25, 0.]);
+    let j = b.add_robot_joint(None, child, [0.; 3], HINGE).unwrap();
+    b.set_robot_joint_speed_limit(j, Some(0.)).unwrap();
+    step(&mut b, 10_000);
+    let s = b.joint_state(j).unwrap();
+    assert!(s.position.abs() < 1e-4, "{s:?}");
+}
+
+#[test]
+fn a_slider_moves_at_its_speed_limit_below_a_wrist_that_has_limits_too() {
+    let mut b = RapierBackend::new([0., 0., -9.8]).unwrap();
+    let carriage = sphere(&mut b, [0.; 3]);
+    let hand = sphere(&mut b, [0., 0., 0.3]);
+    let lift = RobotJoint::Prismatic {
+        axis: [0., 0., 1.],
+        limits: None,
+    };
+    let lift = b.add_robot_joint(None, carriage, [0.; 3], lift).unwrap();
+    b.set_robot_joint_speed_limit(lift, Some(0.5)).unwrap();
+    let wrist = RobotJoint::Universal {
+        axes: [[1., 0., 0.], [0., 1., 0.]],
+        limits: [None; 2],
+        effort_limits: [f64::INFINITY; 2],
+    };
+    let wrist = b
+        .add_robot_joint(Some(carriage), hand, [0., 0., 0.3], wrist)
+        .unwrap();
+    b.set_joint_angular_speed_limits(wrist, [Some(2.); 2])
+        .unwrap();
+    step(&mut b, 500);
+    let s = b.joint_state(lift).unwrap();
+    assert!((s.velocity + 0.5).abs() < 0.01, "{s:?}");
+}
+
+#[test]
+fn a_joint_with_friction_and_a_speed_limit_repeats_after_reset() {
+    let mut b = RapierBackend::new([0., 0., -9.8]).unwrap();
+    let upper = sphere(&mut b, [0., 0.3, 0.]);
+    let fore = sphere(&mut b, [0., 0.6, 0.]);
+    let shoulder = b.add_robot_joint(None, upper, [0.; 3], HINGE).unwrap();
+    b.set_robot_joint_friction(shoulder, 2.).unwrap();
+    b.set_robot_joint_speed_limit(shoulder, Some(0.3)).unwrap();
+    let elbow = b
+        .add_robot_joint(Some(upper), fore, [0., 0.3, 0.], HINGE)
+        .unwrap();
+    b.set_robot_joint_friction(elbow, 1.).unwrap();
+    b.set_robot_joint_speed_limit(elbow, Some(0.3)).unwrap();
+    let mut run = || {
+        step(&mut b, 1000);
+        let end = [shoulder, elbow].map(|j| b.joint_state(j).unwrap());
+        b.reset().unwrap();
+        end
+    };
+    let first = run();
+    assert!(first[0].position.abs() > 0.1, "{first:?}");
+    assert_eq!(run(), first);
 }

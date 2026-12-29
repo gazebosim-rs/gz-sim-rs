@@ -445,6 +445,44 @@ fn payloads_attach_and_detach_through_the_server() {
 }
 
 #[test]
+fn links_are_welded_and_released_through_the_server() {
+    let body = |name: &str, x: f64| {
+        format!(
+            "<model name='{name}'><pose>{x} 0 0 0 0 0</pose><link name='body'><inertial>\
+             <mass>1</mass></inertial><collision name='c'><geometry><sphere><radius>0.1</radius>\
+             </sphere></geometry></collision></link></model>"
+        )
+    };
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'>{}{}</world></sdf>",
+        body("a", 0.),
+        body("b", 1.)
+    );
+    let engine = PhysicsEngine::MultiFidelity;
+    let simulation =
+        load_world_with_sdf_step(&xml, "weld.sdf", "default", &sdformat::NoResources, engine);
+    let streams = NonZeroUsize::new(4).unwrap();
+    let mut server = isolated_server(simulation.unwrap(), "default", config(), streams).unwrap();
+    let [a, b] = ["default::a::body", "default::b::body"].map(|name| {
+        let mut entities = server.simulation().world().iter_entities();
+        let found = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
+        found.unwrap().get::<EntityId>().unwrap().get()
+    });
+    server.weld_links(a, b).unwrap();
+    assert!(gz_sim_scene::links_welded(server.simulation(), a, b));
+    assert!(matches!(
+        server.weld_links(a, b),
+        Err(Error::Weld(gz_sim_scene::WeldError::AlreadyWelded))
+    ));
+    server.release_weld(a, b).unwrap();
+    assert!(!gz_sim_scene::links_welded(server.simulation(), a, b));
+    assert!(matches!(
+        server.release_weld(a, b),
+        Err(Error::Weld(gz_sim_scene::WeldError::NotWelded))
+    ));
+}
+
+#[test]
 fn a_base_is_commanded_and_released_through_the_server() {
     let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
         <physics name='p' type='ignored'><max_step_size>0.01</max_step_size></physics>\
@@ -617,6 +655,60 @@ fn batteries_are_driven_through_the_server() {
             .status,
         gz_sim_scene::BatteryStatus::Discharging
     );
+}
+
+#[test]
+fn an_actor_is_scripted_through_the_server() {
+    use gz_sim_scene::{ActorError, ActorScript, Waypoint};
+    let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+        <physics name='p' type='ignored'><max_step_size>0.01</max_step_size></physics>\
+        <model name='cart'><link name='body'><kinematic>true</kinematic><inertial><mass>1</mass>\
+        <inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial><collision name='c'>\
+        <geometry><box><size>1 1 1</size></box></geometry></collision></link></model></world></sdf>";
+    let engine = gz_sim_scene::PhysicsEngine::MultiFidelity;
+    let resolver = &sdformat::NoResources;
+    let mut simulation =
+        gz_sim_scene::load_world_with_sdf_step(xml, "actor.sdf", "default", resolver, engine)
+            .unwrap();
+    simulation.set_paused(false);
+    let budget = NonZeroUsize::new(4).unwrap();
+    let mut server =
+        super::isolated_server(simulation, "default", super::config(), budget).unwrap();
+    let cart = super::public_id(&server, "default::cart");
+    let script = ActorScript {
+        waypoints: vec![Waypoint {
+            time: Duration::from_secs(1),
+            position: [2.0, 0.0, 0.0],
+            yaw: 0.0,
+        }],
+        repeat: false,
+    };
+    server.set_actor_script(cart, &script).unwrap();
+    for _ in 0..50 {
+        server.update().unwrap();
+    }
+    server.clear_actor_script(cart).unwrap();
+    server.update().unwrap();
+    let entity = gz_sim_core::entity_by_id(server.simulation().world(), cart).unwrap();
+    let pose = server
+        .simulation()
+        .world()
+        .get::<WorldPose>(entity)
+        .unwrap();
+    assert!((pose.translation[0] - 1.0).abs() < 1e-9, "{pose:?}");
+    assert!(matches!(
+        server.clear_actor_script(cart),
+        Err(Error::Actor(ActorError::NoScript))
+    ));
+    server.reset_failed = true;
+    assert!(matches!(
+        server.set_actor_script(cart, &script),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.clear_actor_script(cart),
+        Err(Error::ResetStreams)
+    ));
 }
 
 #[test]

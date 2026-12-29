@@ -123,7 +123,11 @@ mod rates;
 pub use rates::{ImuRateError, ImuRateInfo, RateChange, imu_rate, set_imu_rate};
 
 mod activation;
+mod actor_script;
 pub use activation::{ImuActivationError, imu_active, set_imu_active};
+pub use actor_script::{
+    ActorError, ActorScript, Waypoint, actor_waypoint, clear_actor_script, set_actor_script,
+};
 
 mod tpe;
 pub use tpe::PhysicsEngine;
@@ -133,9 +137,13 @@ pub use lifecycle::{RemoveError, remove_model};
 mod mobile_base;
 pub use mobile_base::{BaseCommand, BaseError, base_command, command_base, release_base};
 mod payload_carry;
+mod weld;
 mod world_edit;
 pub use payload_carry::{CarryError, attach_payload, detach_payload, payload_carrier};
+pub use weld::{WeldError, links_welded, release_weld, touching_links, weld_links};
 pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
+mod state_log;
+pub use state_log::{StateDifference, first_state_difference, state_hash, write_state};
 mod world_spawn;
 pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_template};
 mod imu_lifecycle;
@@ -1463,10 +1471,14 @@ fn build_model(
             (top_level, parent.is_static || model.is_static),
         )?;
     }
-    let actuated: Vec<_> = drive_plan
+    let drive_wheels: Vec<_> = drive_plan
         .as_ref()
         .into_iter()
         .flat_map(|plan| plan.names())
+        .collect();
+    let actuated: Vec<_> = drive_wheels
+        .iter()
+        .copied()
         .chain(
             controller_plan
                 .as_ref()
@@ -2358,6 +2370,7 @@ fn build_model(
             sim,
             backend,
             construction,
+            &drive_wheels,
         )?;
         force_torque::spawn(sdf, model, context, sim, backend)?;
         for (pad, stiffness) in pad_stiffness {
