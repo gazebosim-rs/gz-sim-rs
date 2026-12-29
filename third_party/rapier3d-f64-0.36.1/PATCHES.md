@@ -63,3 +63,12 @@ velocity it does nothing, and outside it brings the velocity back to the band's 
 in one solver row. A zero target makes that a speed limit. The default of zero leaves
 every row as it was. The 2D wide rows ignore the field.
 [The robot speed limits](../../crates/gz-physics-rapier/src/joints/brakes.rs) use it.
+
+`Collider::set_support_stiffness` scales the stiffness of the contacts of a collider
+with fixed bodies, through their CFM; their ERP stays. Rapier derives that stiffness from
+the effective mass of the touching body alone, so the castors of a heavy chassis take the
+load off its light wheels. Factors below one soften the castors to match. Factors above
+one, on the wheels, would let the assembly pump energy into its contacts. The default of
+one leaves the coefficients as they were. Contacts that involve a multibody ignore it, as
+their effective mass already covers the whole assembly.
+[Drives](../../crates/gz-physics-rapier/src/compound.rs) use it.

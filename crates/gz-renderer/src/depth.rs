@@ -62,10 +62,7 @@ pub(super) fn decode_at_size(
     inverse: DMat4,
     [width, height]: [u32; 2],
 ) -> Result<Vec<f32>, RenderError> {
-    if !matches!((width, height), (64, 64) | (320, 240))
-        || bytes.len() != (width * height * 4) as usize
-        || !inverse.is_finite()
-    {
+    if bytes.len() != (width * height * 4) as usize || !inverse.is_finite() {
         return Err(RenderError::ReadbackFailed);
     }
     let mut metres = Vec::with_capacity((width * height) as usize);
@@ -94,6 +91,21 @@ pub(super) fn decode_at_size(
     Ok(metres)
 }
 
+/// The bytes of one copied row, which wgpu wants aligned.
+pub(super) fn padded_row(width: u32) -> u32 {
+    (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+}
+
+pub(super) fn without_padding(copied: &[u8], width: u32) -> Vec<u8> {
+    let row = width as usize * 4;
+    let padded = padded_row(width) as usize;
+    let mut tight = Vec::with_capacity(copied.len() / padded * row);
+    for copied in copied.chunks_exact(padded) {
+        tight.extend_from_slice(&copied[..row]);
+    }
+    tight
+}
+
 pub(super) fn request(
     device: &RenderDevice,
     queue: &RenderQueue,
@@ -103,9 +115,6 @@ pub(super) fn request(
 ) -> Result<DepthPending, RenderError> {
     let width = calibration.config().width;
     let height = calibration.config().height;
-    if !matches!((width, height), (64, 64) | (320, 240)) {
-        return Err(RenderError::InvalidCameraDimensions);
-    }
     if texture.format() != TextureFormat::Depth32Float
         || texture.sample_count() != 1
         || texture.width() != width
@@ -114,10 +123,9 @@ pub(super) fn request(
     {
         return Err(RenderError::NotReady);
     }
-    // Both admitted widths have four-byte rows aligned to wgpu's 256-byte boundary.
     let buffer = device.create_buffer(&BufferDescriptor {
         label: Some("metric_depth_readback"),
-        size: u64::from(width) * u64::from(height) * 4,
+        size: u64::from(padded_row(width)) * u64::from(height),
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -135,7 +143,7 @@ pub(super) fn request(
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(width * 4),
+                bytes_per_row: Some(padded_row(width)),
                 rows_per_image: Some(height),
             },
         },
@@ -156,7 +164,7 @@ pub(super) fn request(
                 let bytes = mapped
                     .slice(..)
                     .get_mapped_range()
-                    .map(|view| view.to_vec())
+                    .map(|view| without_padding(&view, width))
                     .ok();
                 mapped.unmap();
                 bytes

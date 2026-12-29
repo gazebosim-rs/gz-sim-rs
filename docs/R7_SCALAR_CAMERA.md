@@ -3,6 +3,9 @@
 
 # R7: scalar 320 by 240 RGB and metric depth
 
+Since then, scalar cameras and independent pairs take any size; see
+[image sizes](CAMERA_CALIBRATION.md#image-sizes). This page records R7 as it was.
+
 This source candidate adds exactly one scalar target, 320 by 240, alongside the
 retained 64 by 64 target. It does not change the frozen 1.0 release. Source
 implementation and regression declarations do not establish qualification.

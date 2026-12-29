@@ -277,3 +277,33 @@ fn xyz_rgb_maximum_timestamp_sequence_and_dense_envelope_are_preserved() {
         Err(CameraMessageError::TimeRange)
     );
 }
+
+#[test]
+fn a_wide_image_keeps_its_rows_and_projects_through_its_own_center() {
+    let size = [5, 3];
+    let mut metres = 2.0f32.to_le_bytes().repeat(15);
+    metres[14 * 4..].copy_from_slice(&4.0f32.to_le_bytes());
+    let rgba: Vec<u8> = (0..60).collect();
+    let k = IntrinsicValues {
+        fx: 2.0,
+        fy: 2.0,
+        cx: 2.5,
+        cy: 1.5,
+    };
+    let packet =
+        xyz_rgb_cloud_packet_at_size(&rgba, &metres, Duration::ZERO, "sensor", 0, k, size).unwrap();
+    assert_eq!((packet.width, packet.height), (5, 3));
+    assert_eq!((packet.row_step, packet.data.len()), (75, 225));
+    let point = |index: usize| {
+        let bytes = &packet.data[index * 15..][..15];
+        let axis = |i: usize| f32::from_le_bytes(bytes[i * 4..][..4].try_into().unwrap());
+        (
+            [axis(0), axis(1), axis(2)],
+            [bytes[12], bytes[13], bytes[14]],
+        )
+    };
+    // Up and left of the center, on it, and down and right of it.
+    assert_eq!(point(0), ([2.0, 2.0, 1.0], [0, 1, 2]));
+    assert_eq!(point(7), ([2.0, 0.0, 0.0], [28, 29, 30]));
+    assert_eq!(point(14), ([4.0, -4.0, -2.0], [56, 57, 58]));
+}

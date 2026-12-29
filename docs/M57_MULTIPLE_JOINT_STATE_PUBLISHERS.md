@@ -3,7 +3,9 @@
 
 # Multiple joint-state publishers
 
-M57 extends the admitted JointStatePublisher to zero through eight loaded top-level dynamic Rapier models. Each model has one plugin, an independent topic and rate, and a nonempty deduplicated selection of up to 128 single-axis revolute joints. Existing graph, namespace and metadata restrictions still apply. Publication uses the canonical Model message; unavailable force stays omitted.
+M57 extends the admitted JointStatePublisher to zero through eight loaded top-level dynamic Rapier models. Each model has an independent topic and rate, and a nonempty deduplicated selection of up to 128 single-axis revolute joints. Existing graph, namespace and metadata restrictions still apply. Publication uses the canonical Model message; unavailable force stays omitted.
+
+A model may have several plugins, each naming its own joints. As upstream, each sends its own message with only those joints. They must share one topic and rate, and no two may name the same joint. The model's sample holds the joints of them all, and `JointStateJointPublication::plugin` says which plugin names a joint.
 
 [The example](../examples/m57_multiple_joint_state_publishers.sdf) has two passive articulated arms. The first publishes both joints at 100 Hz; the second repeats a tip-joint filter, which is deduplicated, at 50 Hz. Their topics are `/m57/joint0` and `/m57/joint1`. Both use the existing world-anchored two-joint geometry with simple shapes and default unactuated limits. There are no controller plugins: the existing single controller-chain admission is unchanged. Gravity can move the admitted passive geometry; the finite check requires complete named finite positions, not an invented exact solver trajectory.
 

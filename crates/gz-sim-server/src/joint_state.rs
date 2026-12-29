@@ -156,6 +156,17 @@ fn packet(
     })
 }
 
+/// One message for each of the model's publishers, holding the joints it names.
+fn split(metadata: &JointStatePublication, mut all: Model) -> Vec<Model> {
+    let joints = std::mem::take(&mut all.joint);
+    let mut messages = BTreeMap::new();
+    for (joint, value) in metadata.joints.iter().zip(joints) {
+        let message = messages.entry(joint.plugin).or_insert_with(|| all.clone());
+        message.joint.push(value);
+    }
+    messages.into_values().collect()
+}
+
 // Preserve the original identity/metadata/output prefix used by reset controls.
 pub(super) type Prepared = BTreeMap<
     String,
@@ -573,14 +584,16 @@ impl Server {
                 self.counters.invalid_joint_state_samples += 1;
                 continue;
             };
-            if self
-                .world_io
-                .publish_joint_state(&stream.publisher, message.encode_to_vec())
-                .is_ok()
-            {
-                self.counters.joint_states_queued += 1;
-            } else {
-                self.counters.joint_state_failures += 1;
+            for message in split(&stream.metadata, message) {
+                if self
+                    .world_io
+                    .publish_joint_state(&stream.publisher, message.encode_to_vec())
+                    .is_ok()
+                {
+                    self.counters.joint_states_queued += 1;
+                } else {
+                    self.counters.joint_state_failures += 1;
+                }
             }
         }
     }

@@ -445,6 +445,127 @@ fn payloads_attach_and_detach_through_the_server() {
 }
 
 #[test]
+fn links_are_welded_and_released_through_the_server() {
+    let body = |name: &str, x: f64| {
+        format!(
+            "<model name='{name}'><pose>{x} 0 0 0 0 0</pose><link name='body'><inertial>\
+             <mass>1</mass></inertial><collision name='c'><geometry><sphere><radius>0.1</radius>\
+             </sphere></geometry></collision></link></model>"
+        )
+    };
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'>{}{}</world></sdf>",
+        body("a", 0.),
+        body("b", 1.)
+    );
+    let engine = PhysicsEngine::MultiFidelity;
+    let simulation =
+        load_world_with_sdf_step(&xml, "weld.sdf", "default", &sdformat::NoResources, engine);
+    let streams = NonZeroUsize::new(4).unwrap();
+    let mut server = isolated_server(simulation.unwrap(), "default", config(), streams).unwrap();
+    let [a, b] = ["default::a::body", "default::b::body"].map(|name| {
+        let mut entities = server.simulation().world().iter_entities();
+        let found = entities.find(|e| e.get::<Name>().is_some_and(|n| n.0 == name));
+        found.unwrap().get::<EntityId>().unwrap().get()
+    });
+    server.weld_links(a, b).unwrap();
+    assert!(gz_sim_scene::links_welded(server.simulation(), a, b));
+    assert!(matches!(
+        server.weld_links(a, b),
+        Err(Error::Weld(gz_sim_scene::WeldError::AlreadyWelded))
+    ));
+    server.release_weld(a, b).unwrap();
+    assert!(!gz_sim_scene::links_welded(server.simulation(), a, b));
+    assert!(matches!(
+        server.release_weld(a, b),
+        Err(Error::Weld(gz_sim_scene::WeldError::NotWelded))
+    ));
+}
+
+#[test]
+fn a_base_is_commanded_and_released_through_the_server() {
+    let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+        <physics name='p' type='ignored'><max_step_size>0.01</max_step_size></physics>\
+        <model name='base'><link name='body'><collision name='c'><geometry><box>\
+        <size>1 1 1</size></box></geometry></collision></link></model></world></sdf>";
+    let mut simulation = load_world_with_sdf_step(
+        xml,
+        "server-base.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )
+    .unwrap();
+    simulation.set_paused(false);
+    let mut entities = simulation.world().iter_entities();
+    let base = entities
+        .find(|entity| {
+            entity
+                .get::<Name>()
+                .is_some_and(|name| name.0 == "default::base")
+        })
+        .unwrap()
+        .get::<EntityId>()
+        .unwrap()
+        .get();
+    drop(entities);
+    let mut server = isolated_server(
+        simulation,
+        "default",
+        config(),
+        NonZeroUsize::new(4).unwrap(),
+    )
+    .unwrap();
+    let forward = gz_sim_scene::BaseCommand {
+        velocity: [1.0, 0.0],
+        yaw_rate: 0.0,
+        linear_acceleration: f64::INFINITY,
+        angular_acceleration: f64::INFINITY,
+    };
+    server.command_base(base, forward).unwrap();
+    for _ in 0..50 {
+        server.update().unwrap();
+    }
+    assert!(matches!(
+        server.command_base(base + 1, forward),
+        Err(Error::Base(gz_sim_scene::BaseError::UnsupportedModel))
+    ));
+    server.release_base(base).unwrap();
+    assert!(matches!(
+        server.release_base(base),
+        Err(Error::Base(gz_sim_scene::BaseError::NotCommanded))
+    ));
+    let entity = gz_sim_core::entity_by_id(server.simulation().world(), base).unwrap();
+    let pose = server
+        .simulation()
+        .world()
+        .get::<gz_sim_scene::WorldPose>(entity);
+    assert!((pose.unwrap().translation[0] - 0.5).abs() < 1e-9);
+    type Closed = (fn(&mut Server), fn(&Error) -> bool);
+    let refusals: [Closed; 3] = [
+        (
+            |s| s.pending_reset = true,
+            |e| matches!(e, Error::IoPreparationRequired),
+        ),
+        (
+            |s| s.reset_failed = true,
+            |e| matches!(e, Error::ResetStreams),
+        ),
+        (
+            |s| s.is_shutdown = true,
+            |e| matches!(e, Error::WorldClosed),
+        ),
+    ];
+    for (close, expected) in refusals {
+        close(&mut server);
+        let refused = server.command_base(base, forward).unwrap_err();
+        assert!(expected(&refused), "{refused:?}");
+        let refused = server.release_base(base).unwrap_err();
+        assert!(expected(&refused), "{refused:?}");
+    }
+}
+
+#[test]
 fn batteries_are_driven_through_the_server() {
     let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
         <physics name='p' type='ignored'><max_step_size>0.001</max_step_size></physics>\
@@ -504,7 +625,18 @@ fn batteries_are_driven_through_the_server() {
         server.set_battery_power_load(robot, 1, -1.0),
         Err(Error::Battery(gz_sim_scene::BatteryError::InvalidLoad))
     ));
+    server.set_battery_charge(robot, 0.25).unwrap();
+    let state = gz_sim_scene::battery_state(server.simulation(), robot).unwrap();
+    assert!((state.charge - 0.25).abs() < 1e-12, "{state:?}");
+    assert!(matches!(
+        server.set_battery_charge(robot, -1.0),
+        Err(Error::Battery(gz_sim_scene::BatteryError::InvalidCharge))
+    ));
     server.reset_failed = true;
+    assert!(matches!(
+        server.set_battery_charge(robot, 0.5),
+        Err(Error::ResetStreams)
+    ));
     assert!(matches!(
         server.set_battery_recharging(robot, false),
         Err(Error::ResetStreams)
@@ -523,4 +655,104 @@ fn batteries_are_driven_through_the_server() {
             .status,
         gz_sim_scene::BatteryStatus::Discharging
     );
+}
+
+#[test]
+fn an_actor_is_scripted_through_the_server() {
+    use gz_sim_scene::{ActorError, ActorScript, Waypoint};
+    let xml = "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>\
+        <physics name='p' type='ignored'><max_step_size>0.01</max_step_size></physics>\
+        <model name='cart'><link name='body'><kinematic>true</kinematic><inertial><mass>1</mass>\
+        <inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial><collision name='c'>\
+        <geometry><box><size>1 1 1</size></box></geometry></collision></link></model></world></sdf>";
+    let engine = gz_sim_scene::PhysicsEngine::MultiFidelity;
+    let resolver = &sdformat::NoResources;
+    let mut simulation =
+        gz_sim_scene::load_world_with_sdf_step(xml, "actor.sdf", "default", resolver, engine)
+            .unwrap();
+    simulation.set_paused(false);
+    let budget = NonZeroUsize::new(4).unwrap();
+    let mut server =
+        super::isolated_server(simulation, "default", super::config(), budget).unwrap();
+    let cart = super::public_id(&server, "default::cart");
+    let script = ActorScript {
+        waypoints: vec![Waypoint {
+            time: Duration::from_secs(1),
+            position: [2.0, 0.0, 0.0],
+            yaw: 0.0,
+        }],
+        repeat: false,
+    };
+    server.set_actor_script(cart, &script).unwrap();
+    for _ in 0..50 {
+        server.update().unwrap();
+    }
+    server.clear_actor_script(cart).unwrap();
+    server.update().unwrap();
+    let entity = gz_sim_core::entity_by_id(server.simulation().world(), cart).unwrap();
+    let pose = server
+        .simulation()
+        .world()
+        .get::<WorldPose>(entity)
+        .unwrap();
+    assert!((pose.translation[0] - 1.0).abs() < 1e-9, "{pose:?}");
+    assert!(matches!(
+        server.clear_actor_script(cart),
+        Err(Error::Actor(ActorError::NoScript))
+    ));
+    server.reset_failed = true;
+    assert!(matches!(
+        server.set_actor_script(cart, &script),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.clear_actor_script(cart),
+        Err(Error::ResetStreams)
+    ));
+}
+
+#[test]
+fn faults_are_set_through_the_server() {
+    use gz_sim_scene::{FaultError, SensorFault, drive_stalled, sensor_fault};
+    let lidar = include_str!("../../../gz-sim-scene/tests/fixtures/planar_lidar.sdf");
+    let models = lidar.find("<model name=\"scanner\"").unwrap();
+    let xml = include_str!("../../../../examples/m8_diff_drive.sdf").replacen(
+        "</world></sdf>",
+        &lidar[models..],
+        1,
+    );
+    let simulation = gz_sim_scene::load_world_with_sdf_step(
+        &xml,
+        "faults.sdf",
+        "default",
+        &sdformat::NoResources,
+        gz_sim_scene::PhysicsEngine::Rapier,
+    )
+    .unwrap();
+    let first = |wanted: fn(&bevy_ecs::world::EntityRef) -> bool| {
+        let row = simulation.world().iter_entities().find(wanted).unwrap();
+        row.get::<EntityId>().unwrap().get()
+    };
+    let lidar = first(|row| row.contains::<gz_sim_scene::LidarPublication>());
+    let drive = first(|row| row.contains::<gz_sim_scene::DiffDriveConfiguration>());
+    let budget = NonZeroUsize::new(4).unwrap();
+    let mut server = isolated_server(simulation, "default", config(), budget).unwrap();
+    let fault = Some(SensorFault::Drop);
+    server.set_sensor_fault(lidar, fault).unwrap();
+    server.set_drive_stalled(drive, true).unwrap();
+    assert_eq!(sensor_fault(server.simulation(), lidar), fault);
+    assert!(drive_stalled(server.simulation(), drive));
+    assert!(matches!(
+        server.set_sensor_fault(drive, fault),
+        Err(Error::Fault(FaultError::NoSensor))
+    ));
+    server.reset_failed = true;
+    assert!(matches!(
+        server.set_sensor_fault(lidar, None),
+        Err(Error::ResetStreams)
+    ));
+    assert!(matches!(
+        server.set_drive_stalled(drive, false),
+        Err(Error::ResetStreams)
+    ));
 }

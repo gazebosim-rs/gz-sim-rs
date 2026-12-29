@@ -39,6 +39,7 @@ mod screw;
 mod universal;
 mod universal_motor;
 mod universal_projection;
+mod weld;
 mod welded;
 pub use robot::{BallJointState, RobotJoint};
 pub use universal::UniversalJointState;
@@ -118,6 +119,8 @@ struct Construction {
     exact_lock: bool,
     motion: JointMotion,
     robot: bool,
+    /// Made while the world runs, so a reset drops it.
+    temporary: bool,
     spring: Option<RobotSpring>,
     /// Coulomb friction on the free coordinate, in N or N·m.
     friction: f64,
@@ -135,6 +138,11 @@ impl Construction {
         effort.is_finite()
             && (!matches!(self.motion, JointMotion::Screw { .. })
                 || effort.abs() <= self.effort_limit)
+    }
+
+    /// Whether it is part of a robot, not a hold on something else.
+    fn links_robot(self) -> bool {
+        self.robot && !self.temporary
     }
 
     fn authored_weld(self) -> bool {
@@ -477,6 +485,7 @@ impl Joints {
             records: self
                 .records
                 .iter()
+                .filter(|(_, j)| !j.initial.temporary)
                 .map(|(&id, j)| (id, j.initial))
                 .collect(),
             next: self.next,
@@ -894,6 +903,7 @@ impl RapierBackend {
             },
             exact_lock: matches!(constraint, AngularConstraint::Weld),
             robot: false,
+            temporary: false,
             spring: None,
             friction: 0.,
             speed_limit: None,

@@ -4,21 +4,65 @@ use gz_sim_cli::{live, with_fault};
 
 use clap::Parser;
 
-use gz_sim_scene::{EntityKind, Name, PhysicsEngine, WorldPose};
+use gz_sim_core::Simulation;
+use gz_sim_scene::{
+    EntityKind, MapSlice, Name, PhysicsEngine, StateDifference, WorldPose, first_state_difference,
+    occupancy_map, write_state,
+};
 use std::{
     error::Error,
-    io::{self, Write},
+    fs::File,
+    io::{self, BufReader, BufWriter, Write},
     num::NonZeroU64,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
+
+/// Where --export-map cuts the world, in metres.
+#[derive(clap::Args)]
+struct MapArgs {
+    /// Height of the middle of the slab. Whatever touches the slab is occupied.
+    #[arg(long, default_value_t = MapSlice::default().height, allow_negative_numbers = true, requires = "export_map")]
+    map_height: f64,
+    /// Half the slab's thickness.
+    #[arg(long, default_value_t = MapSlice::default().half_thickness, requires = "export_map")]
+    map_half_thickness: f64,
+    /// Side of a cell.
+    #[arg(long, default_value_t = MapSlice::default().resolution, requires = "export_map")]
+    map_resolution: f64,
+    /// Free margin around everything the slab cuts.
+    #[arg(long, default_value_t = MapSlice::default().padding, requires = "export_map")]
+    map_padding: f64,
+}
+
+impl MapArgs {
+    fn export(
+        &self,
+        simulation: &gz_sim_core::Simulation,
+        to: &Path,
+    ) -> Result<(), Box<dyn Error>> {
+        let map = occupancy_map(
+            simulation,
+            &MapSlice {
+                height: self.map_height,
+                half_thickness: self.map_half_thickness,
+                resolution: self.map_resolution,
+                padding: self.map_padding,
+            },
+        )?;
+        std::fs::create_dir_all(to)?;
+        std::fs::write(to.join("map.pgm"), map.pgm())?;
+        std::fs::write(to.join("map.yaml"), map.yaml("map.pgm"))?;
+        Ok(())
+    }
+}
 
 /// Run a supported SDF world or explicitly selected URDF model.
 #[derive(Parser)]
 #[command(name = "gz-sim-rs", version)]
 struct Args {
-    /// Local SDF world file/directory, Fuel world URL, explicit URDF file with --urdf, or recording with --replay.
+    /// Local SDF world file/directory, Fuel world URL, explicit URDF file with --urdf, recording with --replay, or state log with --compare-state-log.
     file: PathBuf,
     /// Import the locked, bounded URDF subset; ordinary SDF and includes stay SDF-only.
     #[arg(long, conflicts_with_all = ["replay", "web_lifecycle"])]
@@ -48,6 +92,9 @@ struct Args {
     /// Use a 120 Hz fixed-body contact response in local multi-fidelity physics (default 60 Hz).
     #[arg(long, conflicts_with = "replay")]
     stiff_static_contacts: bool,
+    /// Collide with the convex hulls of the meshes of moving links in local multi-fidelity physics.
+    #[arg(long, conflicts_with = "replay")]
+    convex_hulls: bool,
     /// Use SDFormat friction for omitted collision surfaces in the local CPU engine.
     #[arg(long, conflicts_with = "replay")]
     sdf_default_friction: bool,
@@ -68,9 +115,18 @@ struct Args {
     /// Start the server running instead of paused.
     #[arg(short = 'r', long, requires = "server")]
     run: bool,
+    /// Write the world's occupancy map, map.pgm and map.yaml, to this directory and exit.
+    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["server", "run", "web_viewer", "camera_worker", "record_scene", "iterations", "replay"])]
+    export_map: Option<PathBuf>,
+    #[command(flatten)]
+    map: MapArgs,
     /// Override the SDF physics step, in nanoseconds.
     #[arg(long)]
     step_ns: Option<NonZeroU64>,
+    /// Seed of the sensor and odometry noise. The same seed gives each the same
+    /// sequence of noise; a reset starts it again.
+    #[arg(long, default_value_t = 0, conflicts_with = "replay")]
+    seed: u64,
     /// Serve one local gzweb-rs WebSocket client; default HTTP ports are 8080, 8081 and 8082.
     #[arg(long, requires = "server", value_parser = clap::value_parser!(u16).range(1..))]
     web_viewer: Option<u16>,
@@ -93,12 +149,74 @@ struct Args {
     /// Explicitly run one RGB and one depth camera with independent outputs.
     #[arg(long, requires = "camera_worker", conflicts_with = "camera_rgbd_pair")]
     camera_mixed_pair: bool,
-    /// Explicitly run one co-located synchronized 64x64 RGB and depth pair.
+    /// Explicitly run one co-located synchronized RGB and depth pair.
     #[arg(long, requires = "camera_worker", conflicts_with_all = ["camera_mixed_pair", "web_lifecycle", "record_scene", "replay"])]
     camera_rgbd_pair: bool,
     /// Publish an organized six-field XYZ+RGB cloud from the same RGBD capture.
     #[arg(long, requires = "camera_rgbd_pair", conflicts_with_all = ["camera_mixed_pair", "web_lifecycle", "record_scene", "replay"])]
     camera_xyzrgb_topic: Option<String>,
+    /// Write what moves, at the start and as the run goes, to a new file.
+    #[arg(long, value_name = "LOG", conflicts_with_all = ["server", "replay"])]
+    state_log: Option<PathBuf>,
+    /// Steps between the states written; the last one always is.
+    #[arg(
+        long,
+        value_name = "STEPS",
+        default_value = "1",
+        requires = "state_log"
+    )]
+    state_log_every: NonZeroU64,
+    /// Compare FILE, a state log, with this one instead of running a world.
+    /// Names the first step and value that differ, and then fails.
+    #[arg(long, value_name = "LOG", conflicts_with_all = ["server", "replay", "urdf", "state_log"])]
+    compare_state_log: Option<PathBuf>,
+}
+
+/// Step `count` times, writing the state to a new file at `path` before the
+/// first step, after every `every`th and after the last.
+fn step_logged(
+    simulation: &mut Simulation,
+    count: u64,
+    path: &Path,
+    every: NonZeroU64,
+) -> Result<(), Box<dyn Error>> {
+    let named = |error: io::Error| format!("state log {}: {error}", path.display());
+    let mut log = BufWriter::new(File::create_new(path).map_err(named)?);
+    write_state(simulation, &mut log).map_err(named)?;
+    let mut left = count;
+    while left > 0 {
+        let steps = left.min(every.get());
+        // What was written before a fault is flushed as the log closes.
+        simulation
+            .step_exact(steps)
+            .map_err(|error| with_fault(simulation, error))?;
+        write_state(simulation, &mut log).map_err(named)?;
+        left -= steps;
+    }
+    Ok(log.flush().map_err(named)?)
+}
+
+/// Fail with where the state logs at `paths` first differ.
+fn compare_state_logs(paths: [&Path; 2]) -> Result<(), Box<dyn Error>> {
+    let open = |path: &Path| {
+        let file = File::open(path);
+        let file = file.map_err(|error| format!("state log {}: {error}", path.display()))?;
+        Ok::<_, String>(BufReader::new(file))
+    };
+    let [first, second] = paths;
+    let difference = first_state_difference(open(first)?, open(second)?)?;
+    let Some(StateDifference { step, lines }) = difference else {
+        println!("no difference");
+        return Ok(());
+    };
+    let [a, b] = lines.map(|line| line.unwrap_or_else(|| "(the log ends)".into()));
+    let at = if step.is_empty() {
+        "before any common step".into()
+    } else {
+        format!("at step {step} (epoch, ns)")
+    };
+    let (first, second) = (first.display(), second.display());
+    Err(format!("the runs differ {at}\n{first}: {a}\n{second}: {b}").into())
 }
 
 /// Accepts short names and the upstream `gz sim --physics-engine` plugin names.
@@ -113,6 +231,9 @@ fn parse_engine(value: &str) -> Result<PhysicsEngine, String> {
 }
 
 fn run(args: Args) -> Result<(), Box<dyn Error>> {
+    if let Some(other) = &args.compare_state_log {
+        return compare_state_logs([&args.file, other]);
+    }
     let engine = args.physics_engine;
     if args.urdf && !args.file.is_file() {
         return Err("--urdf requires an explicit local file".into());
@@ -186,10 +307,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
         let resource = resolver.read_world(&args.file)?;
+        let mut noise_seed = [0; 32];
+        noise_seed[..8].copy_from_slice(&args.seed.to_le_bytes());
         let options = gz_sim_scene::WorldLoadOptions {
             engine,
             step: args.step_ns.map(|step| Duration::from_nanos(step.get())),
-            noise_seed: [0; 32],
+            noise_seed,
             gpu_worker: args.physics_worker.as_deref(),
         };
         // Scene features may also be enabled by another workspace consumer.
@@ -198,8 +321,10 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             rapier_per_point_friction: args.rapier_per_point_friction,
             rapier_axial_cap_impact: args.rapier_axial_cap_impact,
             stiff_static_contacts: args.stiff_static_contacts,
+            convex_hulls: args.convex_hulls,
             sdf_default_friction: args.sdf_default_friction,
             gpu_adapter: args.gpu_adapter.as_deref(),
+            mesh_resources: Some(&resolver),
             ..Default::default()
         };
         let loader = if args.urdf {
@@ -216,11 +341,11 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             runtime,
         )?;
         let lifecycle_sdf = if args.web_lifecycle {
-            Some(sdformat::load_str(
-                &resource.xml,
-                &resource.canonical_uri,
-                &resolver,
-            )?)
+            let mut sdf = sdformat::load_str(&resource.xml, &resource.canonical_uri, &resolver)?;
+            for world in &mut sdf.worlds {
+                resolver.locate_meshes(&mut world.models);
+            }
+            Some(sdf)
         } else {
             None
         };
@@ -230,6 +355,9 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         eprintln!("resource warning: {warning:?}");
     }
     let (mut simulation, lifecycle_sdf) = loaded?;
+    if let Some(directory) = args.export_map {
+        return args.map.export(&simulation, &directory);
+    }
     let iterations = if args.server {
         let viewer = live::ViewerOptions {
             port: args.web_viewer,
@@ -267,9 +395,13 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         result.1
     } else {
         let count = args.iterations.unwrap_or(1000);
-        simulation
-            .step_exact(count)
-            .map_err(|error| with_fault(&simulation, error))?;
+        if let Some(path) = &args.state_log {
+            step_logged(&mut simulation, count, path, args.state_log_every)?;
+        } else {
+            simulation
+                .step_exact(count)
+                .map_err(|error| with_fault(&simulation, error))?;
+        }
         count
     };
     let elapsed = simulation.elapsed().as_nanos();
