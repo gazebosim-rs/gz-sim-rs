@@ -1604,6 +1604,7 @@ impl Server {
             .world()
             .iter_entities()
             .filter(|entity| entity.contains::<gz_sim_scene::CameraSensor>());
+        let has_cameras = external_camera.is_some();
         match (configured, cameras.next(), external_camera) {
             (true, Some(_), None) => return Err(Error::CameraOutputRequired),
             (true, Some(camera), Some(ExternalCamera::Single(id)))
@@ -1728,13 +1729,12 @@ impl Server {
         let control_key = world_key(&format!("/world/{world_name}/control"))?;
         let poses_key = world_key(&format!("/world/{world_name}/pose/info"))?;
         let world_io = match zenoh_config {
-            Some(zenoh_config) => world_io::WorldIo::new_with_config(
-                clock_key,
-                control_key,
-                poses_key,
+            Some(zenoh_config) => world_io::WorldIo::open(
+                [clock_key, control_key, poses_key],
                 config.capacity,
                 config.max_message_bytes,
                 zenoh_config,
+                has_cameras,
             ),
             None => world_io::WorldIo::new(
                 clock_key,

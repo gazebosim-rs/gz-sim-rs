@@ -140,7 +140,7 @@ struct Args {
     /// Explicitly run one RGB and one depth camera with independent outputs.
     #[arg(long, requires = "camera_worker", conflicts_with = "camera_rgbd_pair")]
     camera_mixed_pair: bool,
-    /// Explicitly run one co-located synchronized 64x64 RGB and depth pair.
+    /// Explicitly run one co-located synchronized RGB and depth pair.
     #[arg(long, requires = "camera_worker", conflicts_with_all = ["camera_mixed_pair", "web_lifecycle", "record_scene", "replay"])]
     camera_rgbd_pair: bool,
     /// Publish an organized six-field XYZ+RGB cloud from the same RGBD capture.
