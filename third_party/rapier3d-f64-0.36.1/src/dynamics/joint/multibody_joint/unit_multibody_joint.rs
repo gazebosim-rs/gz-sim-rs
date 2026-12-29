@@ -71,6 +71,7 @@ pub fn unit_joint_limit_constraint(
         rhs_wo_bias,
         cfm_coeff,
         cfm_gain,
+        dead_band: 0.0,
         writeback_id: WritebackId::Limit(dof_id),
     };
 
@@ -131,6 +132,7 @@ pub fn unit_joint_friction_constraint(
         rhs_wo_bias: 0.0,
         cfm_coeff,
         cfm_gain,
+        dead_band: 0.0,
         writeback_id: WritebackId::Friction(dof_id),
     };
 
@@ -202,6 +204,7 @@ pub fn unit_joint_motor_constraint(
         impulse_bounds,
         cfm_coeff: motor_params.cfm_coeff,
         cfm_gain,
+        dead_band: motor_params.dead_band,
         inv_lhs: crate::utils::inv(lhs + cfm_gain),
         rhs: rhs_wo_bias,
         rhs_wo_bias,

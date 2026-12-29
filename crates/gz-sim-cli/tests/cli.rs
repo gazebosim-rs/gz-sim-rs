@@ -941,6 +941,74 @@ fn a_server_with_an_unusable_partition_cannot_advertise_or_publish_a_capture() {
     assert!(!capture.exists());
 }
 
+/// Same world, same log; one other step length, and the comparison says where.
+#[test]
+fn state_logs_compare_two_runs() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = |name: &str| directory.path().join(name).to_str().unwrap().to_owned();
+    let run = |log: &str, extra: &[&str]| {
+        let mut args = vec![fixture(), "--state-log", log];
+        args.extend(["--state-log-every", "4", "--iterations", "10"]);
+        args.extend(extra);
+        command(&args)
+    };
+    let logs = ["a", "b", "c"].map(path);
+    for (log, extra) in logs.iter().zip([&[][..], &[], &["--step-ns", "2000000"]]) {
+        let output = run(log, extra);
+        assert!(output.status.success(), "{output:?}");
+    }
+    let steps: Vec<_> = std::fs::read_to_string(&logs[0])
+        .unwrap()
+        .lines()
+        .filter_map(|line| Some(line.strip_prefix("step 0 ")?.split(' ').next()?.to_owned()))
+        .collect();
+    assert_eq!(steps, ["0", "4000000", "8000000", "10000000"]);
+
+    let same = command(&[&logs[0], "--compare-state-log", &logs[1]]);
+    assert!(same.status.success(), "{same:?}");
+    assert_eq!(same.stdout, b"no difference\n");
+    let other = command(&[&logs[0], "--compare-state-log", &logs[2]]);
+    assert_eq!(other.status.code(), Some(1), "{other:?}");
+    let message = String::from_utf8(other.stderr).unwrap();
+    assert!(
+        message.contains("differ at step 0 0 (epoch, ns)"),
+        "{message}"
+    );
+    assert!(message.contains("step 0 8000000 "), "{message}");
+
+    // A log is never written over.
+    let again = run(&logs[0], &[]);
+    assert_eq!(again.status.code(), Some(1), "{again:?}");
+    let none = path("none");
+    for [first, second] in [[&logs[0], &none], [&none, &logs[0]]] {
+        let missing = command(&[first, "--compare-state-log", second]);
+        assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+        let message = String::from_utf8(missing.stderr).unwrap();
+        assert!(
+            message.contains(&format!("state log {none}: ")),
+            "{message}"
+        );
+    }
+
+    // One that ends early, and one that is no log at all.
+    let whole = std::fs::read_to_string(&logs[0]).unwrap();
+    let cut = whole.rfind("step 0 10000000 ").unwrap();
+    std::fs::write(path("short"), &whole[..cut]).unwrap();
+    std::fs::write(path("other"), "not a log\n").unwrap();
+    for (name, expected) in [
+        ("short", "(the log ends)"),
+        ("other", "a state log starts with a step line"),
+    ] {
+        let output = command(&[&logs[0], "--compare-state-log", &path(name)]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let message = String::from_utf8(output.stderr).unwrap();
+        assert!(message.contains(expected), "{message}");
+    }
+
+    let serving = command(&[fixture(), "--server", "--state-log", &path("d")]);
+    assert_eq!(serving.status.code(), Some(2), "{serving:?}");
+}
+
 #[test]
 fn export_map_writes_what_stands_at_the_height_asked() {
     let directory = tempfile::tempdir().unwrap();

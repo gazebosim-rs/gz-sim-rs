@@ -82,8 +82,9 @@ engine a model may have up to 32 of them (`MAX_MODEL_CONTROLLERS`), and a world
 64 in eight models, each on its own revolute or prismatic joint. They add nothing
 to the joint trees that engine loads: a tree of hinges alone still takes no fixed
 joint and no damping. They cannot share a model with controllers that command a
-velocity, and `set_model_fidelity` refuses to prescribe a model that has them. The joint must
-leave its velocity unlimited, since no limit on it would be enforced. A relative
+velocity, and `set_model_fidelity` refuses to prescribe a model that has them. The engine
+enforces the joint's `<velocity>` limit, except in a tree of hinges alone, where a
+limit is refused. A relative
 `<topic>` counts from the root, as upstream. A topic that upstream would rewrite, such as one
 with a space, is refused, and so are two controllers on one topic. Upstream's
 other fields, among them `sub_topic` and `use_actuator_msg`, are refused.

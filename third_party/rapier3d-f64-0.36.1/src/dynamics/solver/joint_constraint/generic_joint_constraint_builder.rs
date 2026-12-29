@@ -430,6 +430,7 @@ impl JointConstraintHelper<Real> {
                 rhs_wo_bias: 0.0,
                 cfm_coeff: 0.0,
                 cfm_gain: 0.0,
+                dead_band: 0.0,
                 writeback_id,
             };
         }
@@ -480,6 +481,7 @@ impl JointConstraintHelper<Real> {
             rhs_wo_bias,
             cfm_coeff: 0.0,
             cfm_gain: 0.0,
+            dead_band: 0.0,
             writeback_id,
         }
     }
@@ -626,6 +628,7 @@ impl JointConstraintHelper<Real> {
         constraint.rhs_wo_bias = rhs_wo_bias;
         constraint.cfm_coeff = motor_params.cfm_coeff;
         constraint.cfm_gain = motor_params.cfm_gain;
+        constraint.dead_band = motor_params.dead_band;
         constraint
     }
 
@@ -779,6 +782,7 @@ impl JointConstraintHelper<Real> {
         constraint.rhs = rhs_wo_bias;
         constraint.cfm_coeff = motor_params.cfm_coeff;
         constraint.cfm_gain = motor_params.cfm_gain;
+        constraint.dead_band = motor_params.dead_band;
         constraint.impulse_bounds = [-motor_params.max_impulse, motor_params.max_impulse];
         constraint
     }

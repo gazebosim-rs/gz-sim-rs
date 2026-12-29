@@ -161,9 +161,13 @@ pub enum Error {
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
+    Weld(#[from] gz_sim_scene::WeldError),
+    #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
     #[error(transparent)]
     Base(#[from] gz_sim_scene::BaseError),
+    #[error(transparent)]
+    Actor(#[from] gz_sim_scene::ActorError),
     #[error(transparent)]
     Fault(#[from] gz_sim_scene::FaultError),
 }
@@ -2174,6 +2178,22 @@ impl Server {
         )?)
     }
 
+    /// Weld two links where they are, as [`gz_sim_scene::weld_links`].
+    pub fn weld_links(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::weld_links(
+            &mut self.simulation,
+            parent_link,
+            child_link,
+        )?)
+    }
+
+    /// Release two welded links, as [`gz_sim_scene::release_weld`].
+    pub fn release_weld(&mut self, a: u64, b: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::release_weld(&mut self.simulation, a, b)?)
+    }
+
     /// Remove only a model in the bounded world-edit domain: no registered
     /// sensor/controller endpoints can be introduced or retired through this API.
     pub fn remove_editable_model(&mut self, id: u64) -> Result<Vec<u64>, Error> {
@@ -2257,6 +2277,33 @@ impl Server {
             &mut self.simulation,
             model,
             recharging,
+        )?)
+    }
+
+    /// Move a kinematic model along a script, as [`gz_sim_scene::set_actor_script`].
+    pub fn set_actor_script(
+        &mut self,
+        model: u64,
+        script: &gz_sim_scene::ActorScript,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_actor_script(
+            &mut self.simulation,
+            model,
+            script,
+        )?)
+    }
+
+    /// Stop a scripted model, as [`gz_sim_scene::clear_actor_script`].
+    pub fn clear_actor_script(&mut self, model: u64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::clear_actor_script(
+            &mut self.simulation,
+            model,
         )?)
     }
 

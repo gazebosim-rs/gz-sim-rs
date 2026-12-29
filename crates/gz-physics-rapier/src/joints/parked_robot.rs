@@ -64,7 +64,7 @@ impl RapierBackend {
         self.joints
             .records
             .iter()
-            .find(|(_, j)| j.initial.robot && j.initial.child == link)
+            .find(|(_, j)| j.initial.links_robot() && j.initial.child == link)
             .map(|(id, j)| (*id, j))
     }
     pub(crate) fn mounted_robot_root(&self, root: BodyId) -> bool {
@@ -98,7 +98,7 @@ impl RapierBackend {
         self.joints
             .records
             .values()
-            .filter(|j| j.initial.robot && self.robot_member(root, j.initial.child))
+            .filter(|j| j.initial.links_robot() && self.robot_member(root, j.initial.child))
             .map(|j| j.initial.child)
             .collect()
     }
@@ -163,7 +163,7 @@ impl RapierBackend {
             || self.joints.records.values().any(|j| {
                 let c = j.initial;
                 (members.contains(&c.child) || c.parent.is_some_and(|p| members.contains(&p)))
-                    && (!c.robot
+                    && (!c.links_robot()
                         || !members.contains(&c.child)
                         || c.parent.is_some_and(|p| !members.contains(&p)))
             })
