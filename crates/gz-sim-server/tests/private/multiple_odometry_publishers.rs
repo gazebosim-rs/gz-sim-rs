@@ -70,7 +70,7 @@ fn boundary(server: &Server) -> BoundarySnapshot {
 }
 #[test]
 fn zero_one_pair_and_eight_bind_all_three_channels_and_preserve_manual_singleton() {
-    for count in [0, 1, 2, 8] {
+    for count in [0, 1, 2, 8, MAX_ODOMETRY_PUBLISHERS] {
         let active = server(count);
         let prepared = prepare_reset(&active, &BTreeSet::new()).unwrap();
         assert_eq!(active.ground_truth_odometries.len(), 3 * count);
@@ -280,8 +280,8 @@ fn late_owner_original_metadata_and_all_twenty_four_endpoints_refuse_before_clos
     }
     assert!(
         gz_sim_scene::load_world_with_sdf_step(
-            &xml(9),
-            "ninth.sdf",
+            &xml(gz_sim_scene::MAX_ODOMETRY_PUBLISHERS + 1),
+            "excess.sdf",
             "default",
             &sdformat::NoResources,
             PhysicsEngine::Rapier

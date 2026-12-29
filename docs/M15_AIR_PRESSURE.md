@@ -31,11 +31,11 @@ T = T0-L*H
 P = 101325*exp((9.80665*28.9644/(8314.32*(-L)))*log(T0/T))
 ```
 
-Only the implicit default atmosphere and reference altitude zero are admitted.
+Only the default atmosphere and reference altitude zero are admitted.
 The native sensor's `Load` does not read SDF `reference_altitude`, and its system
 never calls `SetReferenceAltitude`; M15 explicitly refuses nonzero SDF values
 rather than silently ignoring them. There is no runtime reference setter.
-Explicit world atmosphere, even with default values, remains refused. No layered
+A world atmosphere with other values is refused. No layered
 atmosphere, temperature/environment control, clamps or noise model is added.
 
 Nonfinite height/intermediates, heights at/below the Earth-center singularity,

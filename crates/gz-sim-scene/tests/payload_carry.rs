@@ -61,7 +61,10 @@ fn assert_rides(sim: &Simulation, base: u64, payload: u64) {
         "crate at {actual}, carrier offset puts it at {expected}"
     );
     assert!(
-        glam::DQuat::from_array(state.rotation).angle_between(rotation) < 1e-9,
+        (rotation.inverse() * glam::DQuat::from_array(state.rotation))
+            .xyz()
+            .length()
+            < 1e-12,
         "crate turned away from its carrier"
     );
 }
