@@ -4,8 +4,11 @@
 use gz_ros_bridge::{Bridge, Relay, Route, ros_session_config};
 use gz_sim_proto::{
     msgs::{
-        Clock, FloatV, Header, Imu, LaserScan, Odometry, Pose, PoseV, Quaternion, Time, Twist,
-        Vector3d, header::Map,
+        Axis, Boolean, CameraInfo, Clock, Double, FloatV, Header, Image, Imu, Joint, LaserScan,
+        Model, Odometry, PixelFormatType, Pose, PoseV, Quaternion, StringMsg, Time, Twist,
+        Vector3d,
+        camera_info::{Distortion, Intrinsics, Projection, distortion::DistortionModelType},
+        header::Map,
     },
     prost::{Message, Name},
 };
@@ -203,6 +206,37 @@ fn imu() -> Imu {
     }
 }
 
+/// Two rows of three pixels.
+fn image() -> Image {
+    Image {
+        header: header(&[("frame_id", "camera")]),
+        width: 3,
+        height: 2,
+        step: 9,
+        data: (1..=18).collect(),
+        pixel_format_type: PixelFormatType::RgbInt8 as i32,
+    }
+}
+
+fn camera_info() -> CameraInfo {
+    CameraInfo {
+        header: header(&[("frame_id", "camera")]),
+        width: 3,
+        height: 2,
+        distortion: Some(Distortion {
+            model: DistortionModelType::PlumbBob as i32,
+            k: vec![0.5, 0.25, 0.0, 0.0, -0.125],
+        }),
+        intrinsics: Some(Intrinsics {
+            k: vec![2.0, 0.0, 1.5, 0.0, 2.5, 1.0, 0.0, 0.0, 1.0],
+        }),
+        projection: Some(Projection {
+            p: vec![2.0, 0.0, 1.5, -0.75, 0.0, 2.5, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        }),
+        rectification_matrix: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    }
+}
+
 /// What a ROS node on domain 7 gets when Gazebo publishes `message`; None when
 /// the bridge rejects it.
 fn relayed<M: Message + Name>(relay: Relay, name: &str, message: &M) -> Option<Sample> {
@@ -255,6 +289,54 @@ fn gazebo_messages_reach_ros_as_ros_serializes_them() {
     };
     assert_matches_ros(Relay::Tf, "TFMessage", &poses);
     assert_matches_ros(Relay::Imu, "Imu", &imu());
+    assert_matches_ros(Relay::Image, "Image", &image());
+    assert_matches_ros(Relay::CameraInfo, "CameraInfo", &camera_info());
+    assert_matches_ros(Relay::JointState, "JointState", &joints());
+    let text = StringMsg {
+        data: "crate_1".into(),
+        ..Default::default()
+    };
+    assert_matches_ros(Relay::String, "String", &text);
+}
+
+#[test]
+fn text_is_as_long_as_its_bytes() {
+    let text = StringMsg {
+        data: "Kiste_ä".into(),
+        ..Default::default()
+    };
+    let sample = relayed(Relay::String, "String", &text).unwrap();
+    let expected = b"\0\x01\0\0\x09\0\0\0Kiste_\xc3\xa4\0";
+    assert_eq!(sample.payload().to_bytes().as_ref(), expected);
+}
+
+/// A model with a joint that has no axis among those that do.
+fn joints() -> Model {
+    let joint = |name: &str, axis1| Joint {
+        name: name.into(),
+        axis1,
+        ..Default::default()
+    };
+    let axis = |position, velocity, force| {
+        Some(Axis {
+            position,
+            velocity,
+            force,
+            ..Default::default()
+        })
+    };
+    Model {
+        header: header(&[]),
+        joint: vec![
+            joint("shoulder", axis(0.5, 1.5, -2.0)),
+            joint("bracket", None),
+            Joint {
+                axis2: axis(9.0, 9.0, 9.0),
+                ..joint("lift", axis(-0.25, 0.0, 9.75))
+            },
+        ],
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -270,6 +352,135 @@ fn an_odometry_pose_is_the_transform_a_pose_message_would_give() {
     let from_odometry = relayed(Relay::OdometryTf, "TFMessage", &moved).unwrap();
     let from_poses = relayed(Relay::Tf, "TFMessage", &poses).unwrap();
     assert_eq!(from_odometry.payload(), from_poses.payload());
+}
+
+#[test]
+fn pixel_formats_become_the_encodings_ros_names() {
+    for (format, encoding) in [
+        (PixelFormatType::LInt8, Some("mono8")),
+        (PixelFormatType::LInt16, Some("mono16")),
+        (PixelFormatType::RgbaInt8, Some("rgba8")),
+        (PixelFormatType::BgraInt8, Some("bgra8")),
+        (PixelFormatType::RgbInt16, Some("rgb16")),
+        (PixelFormatType::BgrInt8, Some("bgr8")),
+        (PixelFormatType::BgrInt16, Some("bgr16")),
+        (PixelFormatType::RFloat32, Some("32FC1")),
+        (PixelFormatType::RgbFloat32, Some("32FC3")),
+        (PixelFormatType::BayerRggb8, Some("bayer_rggb8")),
+        (PixelFormatType::BayerBggr8, Some("bayer_bggr8")),
+        (PixelFormatType::BayerGbrg8, Some("bayer_gbrg8")),
+        (PixelFormatType::BayerGrbg8, Some("bayer_grbg8")),
+        (PixelFormatType::UnknownPixelFormat, None),
+        (PixelFormatType::RgbInt32, None),
+        (PixelFormatType::RFloat16, None),
+    ] {
+        // Rows long enough for the largest pixel.
+        let image = Image {
+            pixel_format_type: format as i32,
+            step: 36,
+            data: vec![0; 72],
+            ..image()
+        };
+        let sample = relayed(Relay::Image, "Image", &image);
+        let named = sample.as_ref().map(|sample| {
+            // Header, stamp, "camera" and two sizes precede its length.
+            let bytes = &sample.payload().to_bytes()[32..];
+            let length = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+            String::from_utf8(bytes[4..4 + length - 1].to_vec()).unwrap()
+        });
+        assert_eq!(named.as_deref(), encoding, "{format:?}");
+    }
+}
+
+#[test]
+fn distortion_models_keep_their_ros_names() {
+    let distorted = |model: DistortionModelType| Distortion {
+        model: model as i32,
+        k: Vec::new(),
+    };
+    for (distortion, name) in [
+        (None, "plumb_bob"),
+        (
+            Some(distorted(DistortionModelType::RationalPolynomial)),
+            "rational_polynomial",
+        ),
+        (
+            Some(distorted(DistortionModelType::Equidistant)),
+            "equidistant",
+        ),
+    ] {
+        let info = CameraInfo {
+            distortion,
+            ..camera_info()
+        };
+        let sample = relayed(Relay::CameraInfo, "CameraInfo", &info).unwrap();
+        let bytes = &sample.payload().to_bytes()[36..];
+        assert_eq!(&bytes[..name.len() + 1], format!("{name}\0").as_bytes());
+    }
+}
+
+#[test]
+fn images_and_camera_infos_with_parts_missing_are_rejected() {
+    let images = [
+        Image {
+            data: vec![0; 17],
+            ..image()
+        },
+        Image {
+            data: vec![0; 19],
+            ..image()
+        },
+        Image {
+            step: 8,
+            data: vec![0; 16],
+            ..image()
+        },
+        // The product wraps to nothing in 32 bits.
+        Image {
+            step: 1 << 31,
+            data: Vec::new(),
+            ..image()
+        },
+        Image {
+            header: None,
+            ..image()
+        },
+    ];
+    for image in images {
+        assert!(relayed(Relay::Image, "Image", &image).is_none());
+    }
+    let infos = [
+        CameraInfo {
+            header: None,
+            ..camera_info()
+        },
+        CameraInfo {
+            intrinsics: None,
+            ..camera_info()
+        },
+        CameraInfo {
+            intrinsics: Some(Intrinsics { k: vec![1.0; 8] }),
+            ..camera_info()
+        },
+        CameraInfo {
+            distortion: Some(Distortion {
+                model: 99,
+                k: Vec::new(),
+            }),
+            ..camera_info()
+        },
+        CameraInfo {
+            projection: Some(Projection { p: vec![1.0; 9] }),
+            ..camera_info()
+        },
+        CameraInfo {
+            rectification_matrix: Vec::new(),
+            ..camera_info()
+        },
+    ];
+    for info in infos {
+        assert!(relayed(Relay::CameraInfo, "CameraInfo", &info).is_none());
+    }
 }
 
 #[test]
@@ -335,6 +546,10 @@ fn messages_that_do_not_decode_are_rejected() {
         (Relay::OdometryTf, "TFMessage", Odometry::full_name()),
         (Relay::Tf, "TFMessage", PoseV::full_name()),
         (Relay::Imu, "Imu", Imu::full_name()),
+        (Relay::Image, "Image", Image::full_name()),
+        (Relay::CameraInfo, "CameraInfo", CameraInfo::full_name()),
+        (Relay::JointState, "JointState", Model::full_name()),
+        (Relay::String, "String", StringMsg::full_name()),
     ] {
         assert!(
             relayed_as(relay, name, &other, label).is_none(),
@@ -356,6 +571,12 @@ fn messages_without_a_field_ros_needs_are_rejected() {
             "{clock:?}"
         );
     }
+
+    let unstamped = Model {
+        header: None,
+        ..joints()
+    };
+    assert!(relayed(Relay::JointState, "JointState", &unstamped).is_none());
 
     let unstamped = header(&[("frame_id", "a"), ("child_frame_id", "b")]).map(|header| Header {
         stamp: None,
@@ -437,21 +658,48 @@ fn covariances_gazebo_does_not_state_are_unknown() {
     assert_eq!(bytes.len(), 244 + 72);
 }
 
+/// The relay and type of what a ROS node sends, and the label and message Gazebo gets.
+type Command = (Relay, &'static str, (String, Vec<u8>));
+
+fn commands() -> [Command; 4] {
+    fn gz<M: Message + Name>(message: &M) -> (String, Vec<u8>) {
+        (M::full_name(), message.encode_to_vec())
+    }
+    let twist = Twist {
+        linear: vector(0.5, 0.125, 0.0),
+        angular: vector(0.0, 0.0, -1.25),
+        ..Default::default()
+    };
+    let bool = Boolean {
+        data: true,
+        ..Default::default()
+    };
+    let number = Double {
+        data: -0.75,
+        ..Default::default()
+    };
+    [
+        (Relay::CmdVel, "Twist", gz(&twist)),
+        (Relay::CmdVelStamped, "TwistStamped", gz(&twist)),
+        (Relay::Bool, "Bool", gz(&bool)),
+        (Relay::Float64, "Float64", gz(&number)),
+    ]
+}
+
 #[test]
 fn a_command_cut_short_anywhere_is_rejected() {
     let session = isolated_session();
-    let routes = [
-        route(Relay::CmdVel, "@/gz@/gz", "/cmd_vel", 0),
-        route(Relay::CmdVelStamped, "@/gz@/gz", "/cmd_vel", 0),
-    ];
+    let routes = commands().map(|(relay, ..)| route(relay, "@/gz@/gz", "/command", 0));
     let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
     let (_gazebo, received) = listen(&session, "@/gz@/gz");
     let mut rejected = 0;
-    for name in ["Twist", "TwistStamped"] {
+    for (_, name, ..) in commands() {
         let (path, command) = ros(name);
-        for end in 0..command.len() {
+        // ROS pads the end of a Bool.
+        let whole = if name == "Bool" { 5 } else { command.len() };
+        for end in 0..whole {
             session
-                .put(format!("0/cmd_vel/{path}"), &command[..end])
+                .put(format!("0/command/{path}"), &command[..end])
                 .wait()
                 .unwrap();
             rejected += 1;
@@ -464,40 +712,44 @@ fn a_command_cut_short_anywhere_is_rejected() {
 #[test]
 fn ros_commands_reach_gazebo() {
     let session = isolated_session();
-    let routes = [
-        route(Relay::CmdVel, "@/gz@/plain", "/cmd_vel", 0),
-        route(Relay::CmdVelStamped, "@/gz@/stamped", "/cmd_vel", 0),
-    ];
+    let gz = |name: &str| format!("@/gz@/{name}");
+    let routes = commands().map(|(relay, name, ..)| route(relay, &gz(name), "/command", 0));
     let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
-    let expected = Twist {
-        linear: vector(0.5, 0.125, 0.0),
-        angular: vector(0.0, 0.0, -1.25),
-        ..Default::default()
-    };
-    let mut rejected = 0;
-    for (name, gz) in [("Twist", "@/gz@/plain"), ("TwistStamped", "@/gz@/stamped")] {
+    for (rejected, (_, name, (label, expected))) in (1..).zip(commands()) {
         let (path, command) = ros(name);
-        let (_gazebo, received) = listen(&session, gz);
-        let key = format!("0/cmd_vel/{path}");
-        // Cut short, and with a byte order the header does not claim.
+        let (_gazebo, received) = listen(&session, &gz(name));
+        let key = format!("0/command/{path}");
+        // A byte order the header does not claim.
         let mut other_endian = command.clone();
         other_endian[1] = 0;
-        for bad in [&command[..command.len() - 1], &command[..3], &other_endian] {
-            session.put(&key, bad.to_vec()).wait().unwrap();
-            rejected += 1;
-        }
+        session.put(&key, other_endian).wait().unwrap();
         session.put(&key, command).wait().unwrap();
         let sample = received.recv_timeout(SOON).unwrap();
         assert_eq!(
             sample.attachment().unwrap().to_bytes().as_ref(),
-            Twist::full_name().as_bytes()
+            label.as_bytes()
         );
-        assert_eq!(
-            Twist::decode(&*sample.payload().to_bytes()).unwrap(),
-            expected
-        );
+        assert_eq!(sample.payload().to_bytes().as_ref(), expected, "{name}");
         assert_eq!(bridge.rejected(), rejected);
     }
+}
+
+#[test]
+fn a_false_bool_is_false_and_one_that_is_neither_is_rejected() {
+    let session = isolated_session();
+    let (_gazebo, received) = listen(&session, "@/gz@/gz");
+    let routes = [route(Relay::Bool, "@/gz@/gz", "/on", 0)];
+    let bridge = Bridge::new(&session, &session, "bridge", &routes).unwrap();
+    let (path, mut command) = ros("Bool");
+    let key = format!("0/on/{path}");
+    command[4] = 0;
+    session.put(&key, command.clone()).wait().unwrap();
+    let sample = received.recv_timeout(SOON).unwrap();
+    let relayed = Boolean::decode(&*sample.payload().to_bytes()).unwrap();
+    assert!(!relayed.data);
+    command[4] = 2;
+    session.put(&key, command).wait().unwrap();
+    assert_eq!(bridge.rejected(), 1);
 }
 
 #[test]

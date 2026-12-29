@@ -171,7 +171,15 @@ pub enum Error {
     #[error(transparent)]
     Carry(#[from] gz_sim_scene::CarryError),
     #[error(transparent)]
+    Weld(#[from] gz_sim_scene::WeldError),
+    #[error(transparent)]
     Battery(#[from] gz_sim_scene::BatteryError),
+    #[error(transparent)]
+    Base(#[from] gz_sim_scene::BaseError),
+    #[error(transparent)]
+    Actor(#[from] gz_sim_scene::ActorError),
+    #[error(transparent)]
+    Fault(#[from] gz_sim_scene::FaultError),
 }
 
 /// Whether pose publication and loaded IMU acquisition follow known subscriber interest.
@@ -1413,6 +1421,15 @@ fn time(nanos: i128) -> Result<Time, Error> {
     })
 }
 
+/// The inverse of [`time`], for a time that is not negative.
+fn duration(time: Time) -> Result<Duration, Error> {
+    let nanos = u32::try_from(time.nsec).ok().filter(|&n| n < 1_000_000_000);
+    match (u64::try_from(time.sec), nanos) {
+        (Ok(sec), Some(nanos)) => Ok(Duration::new(sec, nanos)),
+        _ => Err(Error::TimeRange),
+    }
+}
+
 fn clock(sim: Duration, real: Duration, system: SystemTime) -> Result<Clock, Error> {
     let system = match system.duration_since(UNIX_EPOCH) {
         Ok(duration) => duration.as_nanos() as i128,
@@ -1453,6 +1470,8 @@ pub struct Server {
     joint_controllers: Option<joint_controllers::Controllers>,
     command_budget: NonZeroUsize,
     pending_steps: u64,
+    /// The simulation time to pause at.
+    run_until: Option<Duration>,
     pending_reset: bool,
     prepared_reset: Option<UpdateInfo>,
     reset_failed: bool,
@@ -1623,6 +1642,7 @@ impl Server {
             .world()
             .iter_entities()
             .filter(|entity| entity.contains::<gz_sim_scene::CameraSensor>());
+        let has_cameras = external_camera.is_some();
         match (configured, cameras.next(), external_camera) {
             (true, Some(_), None) => return Err(Error::CameraOutputRequired),
             (true, Some(camera), Some(ExternalCamera::Single(id)))
@@ -1747,13 +1767,12 @@ impl Server {
         let control_key = world_key(&format!("/world/{world_name}/control"))?;
         let poses_key = world_key(&format!("/world/{world_name}/pose/info"))?;
         let world_io = match zenoh_config {
-            Some(zenoh_config) => world_io::WorldIo::new_with_config(
-                clock_key,
-                control_key,
-                poses_key,
+            Some(zenoh_config) => world_io::WorldIo::open(
+                [clock_key, control_key, poses_key],
                 config.capacity,
                 config.max_message_bytes,
                 zenoh_config,
+                has_cameras,
             ),
             None => world_io::WorldIo::new(
                 clock_key,
@@ -2018,6 +2037,7 @@ impl Server {
             joint_controllers,
             command_budget,
             pending_steps: 0,
+            run_until: None,
             pending_reset: false,
             prepared_reset: None,
             reset_failed: false,
@@ -2120,7 +2140,8 @@ impl Server {
         &self.simulation
     }
 
-    fn admit_world_edit(&self) -> Result<(), Error> {
+    /// Refuse a command that a closed world, or a reset to come, would lose.
+    fn admit_command(&self) -> Result<(), Error> {
         if self.is_shutdown {
             return Err(Error::WorldClosed);
         }
@@ -2130,6 +2151,11 @@ impl Server {
         if self.pending_reset || self.prepared_reset.is_some() {
             return Err(Error::IoPreparationRequired);
         }
+        Ok(())
+    }
+
+    fn admit_world_edit(&self) -> Result<(), Error> {
+        self.admit_command()?;
         self.simulation.validate_steps(0)?;
         if self
             .simulation
@@ -2210,6 +2236,22 @@ impl Server {
         )?)
     }
 
+    /// Weld two links where they are, as [`gz_sim_scene::weld_links`].
+    pub fn weld_links(&mut self, parent_link: u64, child_link: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::weld_links(
+            &mut self.simulation,
+            parent_link,
+            child_link,
+        )?)
+    }
+
+    /// Release two welded links, as [`gz_sim_scene::release_weld`].
+    pub fn release_weld(&mut self, a: u64, b: u64) -> Result<(), Error> {
+        self.admit_world_edit()?;
+        Ok(gz_sim_scene::release_weld(&mut self.simulation, a, b)?)
+    }
+
     /// Remove only a model in the bounded world-edit domain: no registered
     /// sensor/controller endpoints can be introduced or retired through this API.
     pub fn remove_editable_model(&mut self, id: u64) -> Result<Vec<u64>, Error> {
@@ -2263,6 +2305,26 @@ impl Server {
         gz_sim_scene::set_imu_active(&mut self.simulation, id, active)?;
         Ok(())
     }
+    /// Move a base without wheels, as [`gz_sim_scene::command_base`].
+    pub fn command_base(
+        &mut self,
+        model: u64,
+        command: gz_sim_scene::BaseCommand,
+    ) -> Result<(), Error> {
+        self.admit_command()?;
+        Ok(gz_sim_scene::command_base(
+            &mut self.simulation,
+            model,
+            command,
+        )?)
+    }
+
+    /// Leave a base to physics, as [`gz_sim_scene::release_base`].
+    pub fn release_base(&mut self, model: u64) -> Result<(), Error> {
+        self.admit_command()?;
+        Ok(gz_sim_scene::release_base(&mut self.simulation, model)?)
+    }
+
     /// Start or stop recharging a model's battery, as
     /// [`gz_sim_scene::set_battery_recharging`].
     pub fn set_battery_recharging(&mut self, model: u64, recharging: bool) -> Result<(), Error> {
@@ -2276,6 +2338,61 @@ impl Server {
         )?)
     }
 
+    /// Move a kinematic model along a script, as [`gz_sim_scene::set_actor_script`].
+    pub fn set_actor_script(
+        &mut self,
+        model: u64,
+        script: &gz_sim_scene::ActorScript,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_actor_script(
+            &mut self.simulation,
+            model,
+            script,
+        )?)
+    }
+
+    /// Stop a scripted model, as [`gz_sim_scene::clear_actor_script`].
+    pub fn clear_actor_script(&mut self, model: u64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::clear_actor_script(
+            &mut self.simulation,
+            model,
+        )?)
+    }
+
+    /// Give a lidar or an IMU a fault, as [`gz_sim_scene::set_sensor_fault`].
+    pub fn set_sensor_fault(
+        &mut self,
+        sensor: u64,
+        fault: Option<gz_sim_scene::SensorFault>,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_sensor_fault(
+            &mut self.simulation,
+            sensor,
+            fault,
+        )?)
+    }
+
+    /// Hold a drive's wheels still, as [`gz_sim_scene::set_drive_stalled`].
+    pub fn set_drive_stalled(&mut self, model: u64, stalled: bool) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_drive_stalled(
+            &mut self.simulation,
+            model,
+            stalled,
+        )?)
+    }
+
     /// Start or stop draining a model's battery, as
     /// [`gz_sim_scene::set_battery_draining`].
     pub fn set_battery_draining(&mut self, model: u64, draining: bool) -> Result<(), Error> {
@@ -2286,6 +2403,19 @@ impl Server {
             &mut self.simulation,
             model,
             draining,
+        )?)
+    }
+
+    /// Set the charge a model's battery holds, as
+    /// [`gz_sim_scene::set_battery_charge`].
+    pub fn set_battery_charge(&mut self, model: u64, charge: f64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_battery_charge(
+            &mut self.simulation,
+            model,
+            charge,
         )?)
     }
 
@@ -2612,6 +2742,10 @@ impl Server {
                 self.set_paused(true);
             }
         }
+        if !info.paused && self.run_until.is_some_and(|end| info.sim_time >= end) {
+            self.run_until = None;
+            self.set_paused(true);
+        }
         self.counters.controls_rejected = self.counters.controls_rejected.saturating_add(
             self.world_io
                 .rejected
@@ -2815,9 +2949,12 @@ impl Server {
         if self.simulation.validate_steps(0).is_err() {
             return false;
         }
-        if control.seed != 0 || control.run_to_sim_time.is_some() {
+        if control.seed != 0 {
             return false;
         }
+        let Ok(run_until) = control.run_to_sim_time.map(duration).transpose() else {
+            return false;
+        };
         let rewind = control
             .reset
             .is_some_and(|reset| reset.all || reset.time_only);
@@ -2850,6 +2987,13 @@ impl Server {
         };
         self.pending_steps = pending;
         self.pending_reset = rewind;
+        // A time already reached asks for nothing, as upstream.
+        let from = if rewind {
+            Duration::ZERO
+        } else {
+            self.simulation.elapsed()
+        };
+        self.run_until = run_until.filter(|&end| end > from);
         self.set_paused(control.pause && count == 0);
         true
     }

@@ -11,8 +11,8 @@ gz-sim-rs world.sdf --server --run --record-inputs run.log
 gz-sim-rs world.sdf --server --run --replay-inputs run.log
 ```
 
-Load the same file with the same options both times, since an input names what it
-changes by entity id. The step an input lands on does not depend on the real-time
+Load the same file with the same options both times, `--seed` among them. An input
+names what it changes by entity id. The step an input lands on does not depend on the real-time
 factor, on pauses or on stepping. Nothing else may send commands to the replaying
 world: give it a `GZ_PARTITION` of its own. Neither option works with cameras.
 
@@ -45,12 +45,12 @@ that time.
 At its end a replay prints how many inputs it applied, how many the world refused
 and how many it did not reach. A refused input means a different world.
 
-The log leaves out what was refused, pauses, steps and the real-time factor, since
-none of them changes where the world goes. It also leaves out edits from the browser
-viewer and link impulses on the GPU engine, so a run with those does not repeat. Noise
-on a lidar or an IMU is drawn only while something subscribes to it, so noisy readings
-repeat only with the same subscribers. The create services refuse while a world is
-recorded.
+The log leaves out what was refused, pauses, steps, times to run to and the real-time
+factor, since none of them changes where the world goes. It also leaves out edits from
+the browser viewer and link impulses on the GPU engine, so a run with those does not
+repeat. Noise on a lidar or an IMU is drawn only while something subscribes to it, so
+noisy readings repeat only with the same subscribers. The create
+services refuse while a world is recorded.
 
 ## In a program
 

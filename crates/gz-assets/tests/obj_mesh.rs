@@ -103,6 +103,58 @@ fn obj_visual_round_trip_and_nonuniform_scale_use_one_f32_backed_geometry() {
     assert!(decode_obj(b"v 0 0 0\nv 1e-50 0 0\nv 0 1e-50 0\nf 1 2 3\n").is_err());
 }
 
+/// Exporters name materials, which do not change the shape of a collision.
+#[test]
+fn collisions_ignore_the_materials_that_an_obj_names() {
+    let root = tempfile::tempdir().expect("fixture");
+    let load = |text: &str| {
+        fs::write(root.path().join("shape.obj"), text).expect("OBJ");
+        load(&input(root.path(), "shape.obj", [1.; 3]))
+    };
+    let plain = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 3 4\n";
+    let expected = load(plain).expect("plain");
+    // There is no such file, and names may have spaces.
+    let named = "mtllib ../no such.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl Red steel\nf 1 2 3\nusemtl\nf 1 3 4\n";
+    let actual = load(named).expect("materials");
+    assert_eq!(actual.vertices, expected.vertices);
+    assert_eq!(actual.triangles, expected.triangles);
+    assert!(load(&format!("{plain}maplib a.map\n")).is_err());
+    // The limits hold for lines that are left out too.
+    let long = format!("{plain}usemtl {}\n", "m".repeat(2048));
+    assert!(load(&long).is_err());
+    let error = obj_visual_glb(named.as_bytes()).expect_err("a visual shows materials");
+    assert!(error.0.contains("material"), "{error}");
+}
+
+/// Exporters round thin triangles until two corners are one point.
+#[test]
+fn collisions_leave_out_triangles_with_two_equal_corners() {
+    let root = tempfile::tempdir().expect("fixture");
+    let load = |text: &str| {
+        fs::write(root.path().join("shape.obj"), text).expect("OBJ");
+        load(&input(root.path(), "shape.obj", [1.; 3]))
+    };
+    // The last two are the first one after rounding.
+    let shape = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 9\nv -0 0 0\nv 1e-50 0 0\n";
+    for thin in ["f 1 5 2", "f 2 1 1", "f 6 2 1", "f 1 1 1"] {
+        let text = format!("{shape}{thin}\nf 1 2 3\n");
+        let mesh = load(&text).expect(thin);
+        assert_eq!(mesh.vertices, [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]]);
+        assert_eq!(mesh.triangles, [[0, 1, 2]]);
+        assert!(decode_obj(text.as_bytes()).is_err(), "{thin} in a visual");
+        assert!(load(&format!("{shape}{thin}\n")).is_err(), "only {thin}");
+    }
+    // A line that leaves the surface, or a post that coordinates like those of a map
+    // round away, would vanish.
+    let post = "v 4500000.1 0 0\nv 4500000.2 0 0\nv 4500000.1 0 3\nf 7 8 9\n";
+    for lost in ["f 1 5 4\n", post] {
+        let error = load(&format!("{shape}{lost}f 1 2 3\n")).expect_err(lost);
+        assert!(error.0.contains("not on the surface"), "{error}");
+    }
+    // Three points in a row stay an error.
+    assert!(load("v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 4\nf 1 2 3\n").is_err());
+}
+
 #[test]
 fn obj_malformed_and_external_or_nontriangle_syntax_fails_closed() {
     for bytes in [
