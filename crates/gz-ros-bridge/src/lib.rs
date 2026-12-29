@@ -12,7 +12,10 @@ mod convert;
 mod wire;
 
 use gz_sim_proto::{
-    msgs::{Boolean, Clock, Double, Imu, LaserScan, Model, Odometry, PoseV, StringMsg, Twist},
+    msgs::{
+        Boolean, CameraInfo, Clock, Double, Image, Imu, LaserScan, Model, Odometry, PoseV,
+        StringMsg, Twist,
+    },
     prost::Name,
 };
 use std::{
@@ -46,6 +49,10 @@ pub enum Relay {
     Tf,
     /// `gz.msgs.IMU` to `sensor_msgs/Imu`.
     Imu,
+    /// `gz.msgs.Image` to `sensor_msgs/Image`.
+    Image,
+    /// `gz.msgs.CameraInfo` to `sensor_msgs/CameraInfo`.
+    CameraInfo,
     /// The joints of a `gz.msgs.Model` to `sensor_msgs/JointState`.
     JointState,
     /// `gz.msgs.StringMsg` to `std_msgs/String`.
@@ -87,6 +94,13 @@ impl Relay {
             ),
             Self::Tf => (TF_MESSAGE, PoseV::full_name(), true, convert::tf),
             Self::Imu => (IMU, Imu::full_name(), true, convert::imu),
+            Self::Image => (IMAGE, Image::full_name(), true, convert::image),
+            Self::CameraInfo => (
+                CAMERA_INFO,
+                CameraInfo::full_name(),
+                true,
+                convert::camera_info,
+            ),
             Self::JointState => (JOINT_STATE, Model::full_name(), true, convert::joint_state),
             Self::String => (STRING, StringMsg::full_name(), true, convert::string),
             Self::Bool => (BOOL, Boolean::full_name(), false, convert::bool),

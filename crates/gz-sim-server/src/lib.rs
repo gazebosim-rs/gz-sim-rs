@@ -170,6 +170,8 @@ pub enum Error {
     #[error(transparent)]
     Base(#[from] gz_sim_scene::BaseError),
     #[error(transparent)]
+    Actor(#[from] gz_sim_scene::ActorError),
+    #[error(transparent)]
     Fault(#[from] gz_sim_scene::FaultError),
 }
 
@@ -1410,6 +1412,15 @@ fn time(nanos: i128) -> Result<Time, Error> {
     })
 }
 
+/// The inverse of [`time`], for a time that is not negative.
+fn duration(time: Time) -> Result<Duration, Error> {
+    let nanos = u32::try_from(time.nsec).ok().filter(|&n| n < 1_000_000_000);
+    match (u64::try_from(time.sec), nanos) {
+        (Ok(sec), Some(nanos)) => Ok(Duration::new(sec, nanos)),
+        _ => Err(Error::TimeRange),
+    }
+}
+
 fn clock(sim: Duration, real: Duration, system: SystemTime) -> Result<Clock, Error> {
     let system = match system.duration_since(UNIX_EPOCH) {
         Ok(duration) => duration.as_nanos() as i128,
@@ -1446,6 +1457,8 @@ pub struct Server {
     joint_controllers: Option<joint_controllers::Controllers>,
     command_budget: NonZeroUsize,
     pending_steps: u64,
+    /// The simulation time to pause at.
+    run_until: Option<Duration>,
     pending_reset: bool,
     prepared_reset: Option<UpdateInfo>,
     reset_failed: bool,
@@ -1999,6 +2012,7 @@ impl Server {
             joint_controllers,
             command_budget,
             pending_steps: 0,
+            run_until: None,
             pending_reset: false,
             prepared_reset: None,
             reset_failed: false,
@@ -2291,6 +2305,33 @@ impl Server {
             &mut self.simulation,
             model,
             recharging,
+        )?)
+    }
+
+    /// Move a kinematic model along a script, as [`gz_sim_scene::set_actor_script`].
+    pub fn set_actor_script(
+        &mut self,
+        model: u64,
+        script: &gz_sim_scene::ActorScript,
+    ) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::set_actor_script(
+            &mut self.simulation,
+            model,
+            script,
+        )?)
+    }
+
+    /// Stop a scripted model, as [`gz_sim_scene::clear_actor_script`].
+    pub fn clear_actor_script(&mut self, model: u64) -> Result<(), Error> {
+        if self.reset_failed {
+            return Err(Error::ResetStreams);
+        }
+        Ok(gz_sim_scene::clear_actor_script(
+            &mut self.simulation,
+            model,
         )?)
     }
 
@@ -2671,6 +2712,10 @@ impl Server {
                 self.set_paused(true);
             }
         }
+        if !info.paused && self.run_until.is_some_and(|end| info.sim_time >= end) {
+            self.run_until = None;
+            self.set_paused(true);
+        }
         self.counters.controls_rejected = self.counters.controls_rejected.saturating_add(
             self.world_io
                 .rejected
@@ -2873,9 +2918,12 @@ impl Server {
         if self.simulation.validate_steps(0).is_err() {
             return false;
         }
-        if control.seed != 0 || control.run_to_sim_time.is_some() {
+        if control.seed != 0 {
             return false;
         }
+        let Ok(run_until) = control.run_to_sim_time.map(duration).transpose() else {
+            return false;
+        };
         let rewind = control
             .reset
             .is_some_and(|reset| reset.all || reset.time_only);
@@ -2908,6 +2956,13 @@ impl Server {
         };
         self.pending_steps = pending;
         self.pending_reset = rewind;
+        // A time already reached asks for nothing, as upstream.
+        let from = if rewind {
+            Duration::ZERO
+        } else {
+            self.simulation.elapsed()
+        };
+        self.run_until = run_until.filter(|&end| end > from);
         self.set_paused(control.pause && count == 0);
         true
     }

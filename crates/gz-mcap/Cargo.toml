@@ -1,0 +1,27 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "gz-mcap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+clap.workspace = true
+gz-sim-proto.workspace = true
+gz-sim-server = { path = "../gz-sim-server" }
+mcap = { version = "0.26.0", default-features = false }
+prost-types = "0.14.4"
+signal-hook = "0.3.18"
+thiserror.workspace = true
+zenoh.workspace = true
+
+[dev-dependencies]
+# Tests connect to the port the system chose.
+zenoh = { workspace = true, features = ["unstable"] }
+serde_json = "=1.0.149"
+tempfile = "=3.25.0"
+
+[lints]
+workspace = true
