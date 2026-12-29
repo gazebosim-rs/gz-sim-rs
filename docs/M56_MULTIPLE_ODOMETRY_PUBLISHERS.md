@@ -3,6 +3,10 @@
 
 # Multiple ground-truth odometry publishers
 
+Up to `MAX_ODOMETRY_PUBLISHERS` (256) models, on Rapier or the multifidelity
+engine, may each have an `OdometryPublisher`. What follows records M56, which
+allowed eight, on Rapier only.
+
 M56 extends the existing Rapier ground-truth OdometryPublisher to zero through eight supported top-level model owners. Each owner retains its existing Odometry, OdometryWithCovariance and transform Pose_V channels, giving at most 24 distinct endpoint leases. Configure distinct topics and frames for every model. Duplicate owners/plugins, invalid configurations and raw or remapped endpoint collisions fail before output declarations.
 
 [The example](../examples/m56_multiple_odometry_publishers.sdf) contains a planar owner at 50 Hz and a spatial owner at 25 Hz with existing local/global translation and rotation offsets. It adds no wheel estimator or sensor. Positions and velocities derive from the same existing model-pose history. Planar and spatial frame conventions, first-sample transient, ten-sample means, covariance representation and noise behavior are unchanged. This is development Source, pending complete verification and release qualification.
