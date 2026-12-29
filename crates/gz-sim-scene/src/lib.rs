@@ -40,8 +40,8 @@ pub mod joint_posture;
 mod joint_state_publisher;
 mod linear_battery;
 pub use linear_battery::{
-    BatteryError, BatteryReading, BatteryStatus, battery_state, set_battery_draining,
-    set_battery_power_load, set_battery_recharging,
+    BatteryError, BatteryReading, BatteryStatus, battery_state, set_battery_charge,
+    set_battery_draining, set_battery_power_load, set_battery_recharging,
 };
 mod motion_columns;
 mod odometry_publisher;
