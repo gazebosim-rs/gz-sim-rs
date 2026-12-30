@@ -176,10 +176,6 @@ fn pid_and_broadcaster_configuration_reject_unknown_content_and_invalid_values()
             "systems::SceneBroadcaster\">",
             "systems::SceneBroadcaster\"><unknown/>",
         ),
-        WORLD.replace(
-            "<xyz>0 0 1</xyz>",
-            "<xyz>0 0 1</xyz><limit><velocity>2</velocity></limit>",
-        ),
     ] {
         assert!(load_local_replay_world(&source, "bad", "default", [0; 32]).is_err());
     }
@@ -333,13 +329,6 @@ fn force_pids_of_one_model_refuse_what_they_would_not_honour() {
         assert!(error.contains(feature), "{feature}: {error}");
     }
     assert!(!load(PhysicsEngine::Rapier, SLIDER, &one).is_empty());
-    let hinge = stars(1, 1, "").replace("</axis>", "<limit><velocity>1</velocity></limit></axis>");
-    let error = load_local_replay_world(&hinge, "hinge.sdf", "default", [0; 32]).err();
-    let error = error.unwrap().to_string();
-    assert!(
-        error.contains("force position-controller axis limits"),
-        "{error}"
-    );
 }
 
 #[test]

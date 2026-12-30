@@ -288,6 +288,7 @@ pub fn queue_link_world_wrench(
                     matches!(
                         j.0.kind,
                         sdformat::JointKind::Fixed
+                            | sdformat::JointKind::Revolute
                             | sdformat::JointKind::Prismatic
                             | sdformat::JointKind::Screw
                             | sdformat::JointKind::Universal

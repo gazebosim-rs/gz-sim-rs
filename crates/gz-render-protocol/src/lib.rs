@@ -154,7 +154,8 @@ pub enum Reply {
         #[serde(with = "plane")]
         rgba: Vec<u8>,
     },
-    /// Fixed 64×64 axial metres as little-endian f32 words, including +INF background.
+    /// Fixed 64×64 axial metres as little-endian f32 words, with +INF for the background
+    /// and -INF for a surface before the near plane.
     DepthFrame {
         request_id: u64,
         stamp: Stamp,
@@ -392,7 +393,8 @@ impl Reply {
             .as_chunks()
             .0
             .iter()
-            .all(|word| f32::from_le_bytes(*word) > 0.0)
+            .map(|word| f32::from_le_bytes(*word))
+            .all(|metres| metres > 0.0 || metres == f32::NEG_INFINITY)
     }
     /// Everything but the depths, which a reader does not have yet.
     fn valid(&self) -> bool {

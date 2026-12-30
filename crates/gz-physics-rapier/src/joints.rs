@@ -262,6 +262,8 @@ pub(super) struct Joints {
     next: u64,
     open: bool,
     pub(super) authored_welds: bool,
+    /// The step length that the passes of damped joints suit.
+    paced: Option<f64>,
 }
 impl Default for Joints {
     fn default() -> Self {
@@ -281,6 +283,7 @@ impl Default for Joints {
             next: 0,
             open: true,
             authored_welds: false,
+            paced: None,
         }
     }
 }
@@ -590,6 +593,7 @@ impl Joints {
             world_roots,
             next: initial.next,
             open: true,
+            paced: None,
         }
     }
     pub(super) fn preserve_high_water(&mut self, previous: &Self) {
@@ -1119,6 +1123,7 @@ impl RapierBackend {
     }
 
     pub(super) fn release_unconstrained_body(&mut self, id: BodyId) {
+        self.joints.paced = None;
         // Construction records retain registered endpoints; removal excludes its retired body.
         let handle = self.bodies[&id].0;
         if self.world.bodies[handle].additional_pgs_iterations() != 0

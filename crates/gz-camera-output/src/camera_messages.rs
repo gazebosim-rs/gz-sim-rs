@@ -28,7 +28,7 @@ pub enum CameraMessageError {
     #[error("expected one admitted target with an exact RGBA byte count")]
     InvalidFrame,
     #[error(
-        "expected one admitted little-endian f32 depth target with positive metres or positive infinity"
+        "expected one admitted little-endian f32 depth target with positive metres or an infinity"
     )]
     InvalidDepthFrame,
     #[error("finite depth must produce finite f32 XYZ coordinates")]
@@ -105,7 +105,8 @@ pub fn image_packet_at_size(
 }
 
 /// Publish axial metres directly as canonical R_FLOAT32 pixels. Background and
-/// far clipping are positive infinity; zero, negative and NaN samples are invalid.
+/// far clipping are positive infinity, a surface before the near plane negative infinity.
+/// Zero, finite negative and NaN samples are invalid.
 pub fn depth_image_packet(
     metres_le: &[u8],
     acquisition: Duration,
@@ -127,7 +128,7 @@ pub fn depth_image_packet_at_size(
         || metres_le.len() != (width * height * 4) as usize
         || metres_le.chunks_exact(4).any(|word| {
             let value = f32::from_le_bytes(word.try_into().expect("four-byte chunk"));
-            value.is_nan() || value <= 0.0
+            !(value > 0.0 || value == f32::NEG_INFINITY)
         })
     {
         return Err(CameraMessageError::InvalidDepthFrame);

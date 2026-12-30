@@ -696,13 +696,12 @@ fn depth_word_validation_uses_little_endian_not_host_or_big_endian_sign() {
 }
 
 #[test]
-fn depth_frame_rejects_nan_signed_zero_negative_and_negative_infinity_at_every_position() {
+fn depth_frame_rejects_nan_signed_zero_and_negative_at_every_position() {
     for bits in [
         0x0000_0000_u32,
         0x8000_0000,
         0xbf80_0000,
         0x8000_0001,
-        0xff80_0000,
         0x7fc0_0000,
         0x7f80_0001,
         0xffc0_0000,
@@ -1397,7 +1396,10 @@ fn replies_of_any_supported_size_cross_the_wire_with_valid_depth() {
                 stamp,
                 width,
                 height,
-                metres_le: f32::INFINITY.to_le_bytes().repeat(size as usize),
+                metres_le: [f32::INFINITY, f32::NEG_INFINITY]
+                    .map(f32::to_le_bytes)
+                    .concat()
+                    .repeat(size as usize / 2),
             }
         } else {
             Reply::SizedFrame {
@@ -1430,7 +1432,7 @@ fn replies_of_any_supported_size_cross_the_wire_with_valid_depth() {
         };
         assert!(write_reply(&mut Vec::new(), &reply).is_err());
     }
-    for value in [f32::NAN, f32::NEG_INFINITY, 0.0, -1.0] {
+    for value in [f32::NAN, 0.0, -1.0] {
         let reply = Reply::SizedDepthFrame {
             request_id: 1,
             stamp,
@@ -1724,7 +1726,7 @@ fn rgbd_wire_rejects_skewed_offset_nonfinite_or_overfull_snapshots() {
 
 #[test]
 fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
-    for case in 0..11 {
+    for case in 0..10 {
         let mut reply = Reply::RgbdFrame {
             request_id: 7,
             stamp: Stamp {
@@ -1757,10 +1759,9 @@ fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
                     metres_le.pop();
                 }
                 5 => metres_le.push(0),
-                6..=9 => metres_le[..4].copy_from_slice(
-                    &[0.0f32, -1.0, f32::NAN, f32::NEG_INFINITY][case - 6].to_le_bytes(),
-                ),
-                10 => *width = 63,
+                6..=8 => metres_le[..4]
+                    .copy_from_slice(&[0.0f32, -1.0, f32::NAN][case - 6].to_le_bytes()),
+                9 => *width = 63,
                 _ => unreachable!(),
             }
         }

@@ -1847,6 +1847,20 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Create a dynamic link that nothing can touch and no ray meets, readied for the
+    /// joints of an articulation or not. The shape in `body` has no effect.
+    pub fn spawn_untouchable_link(
+        &mut self,
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        articulation: bool,
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_untouchable_link(body, rotation, inertia, articulation)
+            .map_err(engine_error)
+    }
+
     /// Make the contacts of a dynamic body with fixed ones as soft as if it had `mass`,
     /// which is at most its own, so that a chassis on castors leaves its wheels their load.
     pub fn set_support_mass(&mut self, id: BodyId, mass: f64) -> Result<(), PhysicsError> {

@@ -30,7 +30,7 @@ use bevy::{
 use glam::DVec3;
 use gz_render_frame::{
     ConversionError, WorldPose,
-    camera::{Calibration, to_render_camera_pose},
+    camera::{Calibration, CameraConfig, CameraError, to_render_camera_pose},
     to_render_pose,
 };
 use std::{
@@ -206,6 +206,8 @@ pub enum RenderError {
     Device(#[from] wgpu::RequestDeviceError),
     #[error("invalid pose: {0}")]
     Pose(#[from] ConversionError),
+    #[error("invalid camera: {0}")]
+    Camera(#[from] CameraError),
     #[error("snapshot exceeds object limit or has duplicate or zero IDs")]
     InvalidIds,
     #[error("box dimensions and RGB values must be finite and in range")]
@@ -228,8 +230,6 @@ pub enum RenderError {
     ReadbackPoisoned,
     #[error("no scene snapshot is installed")]
     NoSnapshot,
-    #[error("metric depth requires every box strictly beyond the calibrated near plane")]
-    DepthNearClip,
     #[error("no calibrated metric-depth snapshot is installed")]
     NoDepthSnapshot,
     #[error("no synchronized RGBD snapshot is installed")]
@@ -858,9 +858,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// Install a calibrated, unlit metric-depth scene. Every box must be wholly
-    /// forward of the near plane; near/intersecting/behind geometry is refused.
-    /// This does not implement native near-range -INF sensor semantics.
+    /// Install a calibrated, unlit metric-depth scene.
     pub fn set_calibrated_depth_snapshot(
         &mut self,
         snapshot: &Snapshot,
@@ -868,11 +866,7 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         self.check_device()?;
-        if snapshot.visuals.len() > MAX_OBJECTS {
-            return Err(RenderError::InvalidIds);
-        }
-        depth::validate_near(snapshot, calibration, pose)?;
-        self.set_calibrated_snapshot(snapshot, calibration, pose)?;
+        self.set_calibrated_snapshot(snapshot, depth::rendered(calibration)?, pose)?;
         self.app.world_mut().entity_mut(self.camera).insert((
             Msaa::Off,
             Camera3d {
@@ -887,8 +881,6 @@ impl Renderer {
     }
 
     /// Install actual primitive meshes for calibrated axial metric depth.
-    /// Admission conservatively checks every enclosing oriented-box corner;
-    /// curved surfaces do not relax the existing near-plane restriction.
     pub fn set_calibrated_primitive_depth_snapshot(
         &mut self,
         snapshot: &PrimitiveSnapshot,
@@ -896,43 +888,9 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         self.check_device()?;
-        if snapshot.visuals.len() > MAX_OBJECTS {
-            return Err(RenderError::InvalidIds);
-        }
-        let bounds = Snapshot {
-            epoch: snapshot.epoch,
-            time: snapshot.time,
-            origin: snapshot.origin,
-            visuals: snapshot
-                .visuals
-                .iter()
-                .map(|visual| {
-                    let (id, pose, size, color) = match visual {
-                        PrimitiveVisual::Box(v) => (v.id, v.pose, v.size, v.color),
-                        PrimitiveVisual::Cylinder(v) => (
-                            v.id,
-                            v.pose,
-                            DVec3::new(2.0 * v.radius, 2.0 * v.radius, v.length),
-                            v.color,
-                        ),
-                        PrimitiveVisual::Sphere(v) => {
-                            (v.id, v.pose, DVec3::splat(2.0 * v.radius), v.color)
-                        }
-                        PrimitiveVisual::Ellipsoid(v) => (v.id, v.pose, 2.0 * v.radii, v.color),
-                    };
-                    BoxVisual {
-                        id,
-                        pose,
-                        size,
-                        color,
-                    }
-                })
-                .collect(),
-        };
-        depth::validate_near(&bounds, calibration, pose)?;
         // This installer completes its own ID/color/pose/dimension/f32/busy
         // preflight before committing any assets, entities or cancellation.
-        self.set_calibrated_primitive_snapshot(snapshot, calibration, pose)?;
+        self.set_calibrated_primitive_snapshot(snapshot, depth::rendered(calibration)?, pose)?;
         // RGB installation clears depth mode. Restore it only after success;
         // these component updates cannot introduce another admission failure.
         self.app.world_mut().entity_mut(self.camera).insert((
@@ -1018,6 +976,7 @@ impl Renderer {
             &depth,
             stamp,
             calibration,
+            world.resource::<ClearColor>().0.to_srgba().to_u8_array(),
         )?);
         let done = Arc::new(AtomicBool::new(false));
         let callback = done.clone();

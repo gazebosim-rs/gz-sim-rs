@@ -1560,6 +1560,9 @@ fn build_model(
         &model.scoped_name,
         "conflicting joint actuator ownership",
     )?;
+    let force_driven = controller_plan
+        .as_ref()
+        .is_some_and(joint_controller::Plan::force_driven);
     // GPU tool admission validates the complete joint graph and both axes before scene construction.
     let reduced_plan = if gpu_arm {
         None
@@ -1572,17 +1575,13 @@ fn build_model(
             backend.as_ref().map(|backend| backend.engine()),
             parent.is_static || model.is_static,
             &actuated,
+            force_driven,
             coated_tree,
         )?
     };
     let construction = match &reduced_plan {
         Some(plan) => joints::JointConstruction::Reduced(plan),
-        None if controller_plan
-            .as_ref()
-            .is_some_and(|plan| !plan.force_driven()) =>
-        {
-            joints::JointConstruction::Controller
-        }
+        None if controller_plan.is_some() && !force_driven => joints::JointConstruction::Controller,
         None => joints::JointConstruction::Impulse,
     };
     // Impulse hinges use link-frame anchors. Rapier applies the inertia at its
@@ -1672,9 +1671,25 @@ fn build_model(
         let collisions: Vec<_> = link.collisions.iter().filter(|c| solid(c)).collect();
         // Scenery such as a floor marking: it shows, and nothing can touch it.
         let scenery = is_static && local_engine && collisions.is_empty() && link.sensors.is_empty();
+        // A jointed link moves with its robot, whether or not anything can touch it.
+        // The tiers and the reduced solver of an articulation look at its colliders.
+        let untouchable = context.engine == PhysicsEngine::MultiFidelity
+            && !is_static
+            && prescribed.is_none()
+            && collisions.is_empty()
+            && model.joints.iter().any(|joint| {
+                [&joint.parent, &joint.child].into_iter().any(|end| {
+                    sdf.resolve_name(&model.scoped_name, end)
+                        .is_ok_and(|end| end == *name)
+                })
+            })
+            && !reduced_plan
+                .as_ref()
+                .is_some_and(joints::ReducedPlan::needs_uniform_links);
         require(
             observer
                 || scenery
+                || untouchable
                 || (gpu_arm && collisions.is_empty())
                 || collisions.len() == 1
                 || (context.contact_compounds && (1..=2).contains(&collisions.len()))
@@ -1930,10 +1945,11 @@ fn build_model(
             }
             None => {
                 let spec = BodySpec {
-                    shape: match solids[0].geometry {
-                        PartGeometry::Primitive(shape) => shape,
-                        // The parts give a link with a hull its shape.
-                        PartGeometry::ConvexHull(_) => Shape::Sphere { radius: 1. },
+                    shape: match solids.first().map(|part| &part.geometry) {
+                        Some(&PartGeometry::Primitive(shape)) => shape,
+                        // The parts give a link with a hull its shape, and none has any
+                        // where nothing touches the link.
+                        Some(PartGeometry::ConvexHull(_)) | None => Shape::Sphere { radius: 1. },
                     },
                     position: pose.translation,
                     velocity: velocity.linear_at_com,
@@ -1964,7 +1980,17 @@ fn build_model(
                                     rotation: part.orientation,
                                 })
                         });
-                    let id = if compound && context.contact_compounds {
+                    let id = if untouchable {
+                        backend
+                            .downcast_mut::<MultiFidelityBackend>()
+                            .expect("robot joints need the multi-fidelity engine")
+                            .spawn_untouchable_link(
+                                spec,
+                                rotation,
+                                inertia,
+                                reduced_plan.is_some(),
+                            )?
+                    } else if compound && context.contact_compounds {
                         backend
                             .downcast_mut::<gz_physics_rapier::RapierBackend>()
                             .expect("validated Rapier contact plan")
