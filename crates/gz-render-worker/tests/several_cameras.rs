@@ -430,21 +430,16 @@ fn an_rgbd_camera_clips_its_depth_image_alone() {
     let scene = |kind, clip: [Option<f64>; 2]| {
         let source = world(&[(kind, [320, 200])]);
         let wall = source.find("<visual").unwrap();
-        let mut sim = load(&(source[..wall].to_owned() + shape + &source[wall..]));
-        let world = sim.world_mut();
-        let mut sensors = world.query::<&mut CameraSensor>();
-        let mut sensor = sensors.single_mut(world).unwrap();
-        let sdformat::SensorConfig::Camera(camera) =
-            &mut std::sync::Arc::make_mut(&mut sensor.0).config
-        else {
-            panic!("a camera")
-        };
+        let source = source[..wall].to_owned() + shape + &source[wall..];
         let [near, far] = clip;
-        camera.has_depth_near_clip = near.is_some();
-        camera.depth_near_clip = near.unwrap_or(5.0);
-        camera.has_depth_far_clip = far.is_some();
-        camera.depth_far_clip = far.unwrap_or(0.5);
-        sim
+        let limit = |name, value: Option<f64>| {
+            value.map_or(String::new(), |value| format!("<{name}>{value}</{name}>"))
+        };
+        let clip = limit("near", near) + &limit("far", far);
+        load(&source.replace(
+            "</camera>",
+            &format!("<depth_camera><clip>{clip}</clip></depth_camera></camera>"),
+        ))
     };
     let view = |clip| {
         let [color, depth] = rgbd_images(scene("rgbd_camera", clip)).unwrap();
