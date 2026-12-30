@@ -253,3 +253,18 @@ fn opt_in_servo_step_overflow_preserves_native_mode_construction_ids_and_pending
         assert!((backend.joint_state(joint).unwrap().velocity - 0.1875).abs() < 1e-12);
     }
 }
+
+#[test]
+fn only_the_multifidelity_engine_paces_a_driven_joint() {
+    for (clock, passes) in [(FleetClock::Disabled, 0), (FleetClock::Coupled, 1)] {
+        let (mut backend, _, child, joint) = setup(false, true);
+        backend.fleet_clock = clock;
+        backend.replace_joint_servo(joint, motor(1.0, 5.0)).unwrap();
+        backend.step(Duration::from_millis(1)).unwrap();
+        let body = &backend.world.bodies[backend.bodies[&child].0];
+        assert_eq!(body.additional_pgs_iterations(), passes);
+        backend.replace_joint_servo(joint, motor(2.0, 5.0)).unwrap();
+        assert!(backend.delete_world_joint(joint));
+        backend.step(Duration::from_millis(1)).unwrap();
+    }
+}

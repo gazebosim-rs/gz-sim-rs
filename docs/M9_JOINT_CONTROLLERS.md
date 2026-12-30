@@ -79,12 +79,39 @@ A `JointPositionController` without `use_velocity_commands` is upstream's force
 PID: `p_gain`, `i_gain`, `d_gain`, `i_min`, `i_max`, `cmd_min`, `cmd_max` and
 `cmd_offset`, with the joint's effort limit as the last clamp. On the multifidelity
 engine a model may have up to 32 of them (`MAX_MODEL_CONTROLLERS`), and a world
-64 in eight models, each on its own revolute or prismatic joint. They cannot share a model with controllers that command a
-velocity, and `set_model_fidelity` refuses to prescribe a model that has them. The engine
-enforces the joint's `<velocity>` limit. A relative
+64 in eight models, each on its own revolute or prismatic joint.
+`set_model_fidelity` refuses to prescribe a model that has them. The engine enforces the joint's `<velocity>` limit. A relative
 `<topic>` counts from the root, as upstream. A topic that upstream would rewrite, such as one
 with a space, is refused, and so are two controllers on one topic. Upstream's
 other fields, among them `sub_topic` and `use_actuator_msg`, are refused.
+
+## Velocity commands on the multifidelity engine
+
+`JointController`, and `JointPositionController` with `use_velocity_commands`, set the
+velocity motor of a revolute, prismatic, screw or universal joint there, as strong as the
+joint's `<effort>`. A model may mix them with force controllers, within the same counts,
+and is solved as one robot. A position is commanded as upstream does it: the velocity
+that ends on the target after one step, up to `cmd_max`. The joint needs a finite
+`<effort>` and `<velocity>`, a position controller also a finite `cmd_max`, and
+the topic has to be absolute.
+
+The solver makes more passes for a longer chain and step, so a longer arm costs more. A
+loaded arm keeps a small error: horizontal arms of 6 kg links, 0.3 m each, were
+after 10 s off level by up to
+
+| links | 1 ms | 4 ms | 10 ms |
+|---|---|---|---|
+| 3 | 0.04 mrad | 0.7 mrad | 4 mrad |
+| 6 | 0.2 mrad | 1.8 mrad | 7 mrad |
+| 12 | 0.3 mrad | 2.3 mrad | 9 mrad |
+
+while their joints reported up to 0.03, 0.05 and 0.09 rad/s. Twenty links do not hold at
+10 ms. `additional_pgs_iterations` adds passes.
+
+- A `JointController` at zero holds no position: under a load its joint creeps, in an arm
+  of six such links by 0.1 rad/s. Hold a position with a `JointPositionController`.
+- A joint whose `<effort>` is too weak to stop it within a step swings about its target for
+  long, as upstream's formula allows. `set_joint_position_response_period` damps it.
 
 ## Runnable accepted example
 
