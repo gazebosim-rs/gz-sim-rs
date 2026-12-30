@@ -242,6 +242,14 @@ impl Scene {
         };
         self.check_projected()
     }
+    /// Whether it fits also once its poses have the most digits.
+    pub(super) fn check_room_to_move(&self) -> io::Result<()> {
+        const DIGITS: usize = 7 * 24;
+        if encode(self)?.len() + DIGITS * self.visuals.len() > MAX_BYTES {
+            return Err(invalid("gzweb snapshot of moving visuals exceeds 64 KiB"));
+        }
+        Ok(())
+    }
     fn check_projected(&self) -> io::Result<()> {
         if self.visuals.iter().any(|visual| {
             !visual
