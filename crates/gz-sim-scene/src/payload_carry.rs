@@ -37,7 +37,8 @@ struct Carried(BTreeMap<u64, Carry>);
 
 /// Carry `payload_model` with `carrier_link`, `offset` being the payload's pose in
 /// the link frame; `None` keeps their current relative pose. The payload moves to
-/// that offset now. It must be a dynamic model `set_model_state` admits.
+/// that offset now. It must be a dynamic model `set_model_state` admits,
+/// without sensors.
 pub fn attach_payload(
     sim: &mut Simulation,
     carrier_link: u64,
