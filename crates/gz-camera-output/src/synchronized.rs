@@ -137,12 +137,14 @@ fn extract_synchronized_rgbd(
             origin,
             visuals,
             camera,
+            lighting,
         } => Ok(Request::CalibratedRgbdShapeSnapshot {
             request_id,
             stamp,
             origin,
             visuals,
             camera,
+            lighting,
         }),
         Request::CalibratedSnapshot {
             request_id,
@@ -165,6 +167,7 @@ fn extract_synchronized_rgbd(
                 })
                 .collect(),
             camera,
+            lighting: None,
         }),
         _ => Err(SnapshotError::InvalidCamera(ids[0])),
     }

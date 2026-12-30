@@ -2882,6 +2882,7 @@ dependencies = [
  "bevy",
  "glam 0.33.12",
  "gz-render-frame",
+ "gz-render-protocol",
  "pollster",
  "thiserror 2.0.18",
  "wgpu",

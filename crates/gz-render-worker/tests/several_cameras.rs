@@ -342,6 +342,11 @@ fn a_skewed_rgbd_camera_is_refused() {
 
 /// The first color and depth image of an RGBD camera that looks at `visuals`.
 fn rgbd_view(visuals: &str) -> Result<[Vec<u8>; 2], CameraServerError> {
+    rgbd_view_in(visuals, "")
+}
+
+/// The same, with `elements` in the world.
+fn rgbd_view_in(visuals: &str, elements: &str) -> Result<[Vec<u8>; 2], CameraServerError> {
     let (session, endpoint) = observer();
     let mut source = world(&[("rgbd_camera", [320, 200])]);
     // Into the link of the wall.
@@ -351,6 +356,7 @@ fn rgbd_view(visuals: &str) -> Result<[Vec<u8>; 2], CameraServerError> {
         r#"<frame name="tilted"><pose relative_to="body">-1 -0.3 0.1 0.4 0.3 0.2</pose></frame>"#;
     let link = source[..wall].rfind("<link").unwrap();
     source.insert_str(link, tilted);
+    let source = source.replace("</world>", &format!("{elements}</world>"));
     let (mut app, settings) = application(&source, &endpoint)?;
     let images = ["image", "depth_image"].map(|name| {
         let topic = format!("/rig_0/{name}");
@@ -390,6 +396,43 @@ fn visual(pose: &str, geometry: &str) -> String {
 fn depths(bytes: &[u8]) -> Vec<f32> {
     let words = bytes.as_chunks().0.iter();
     words.map(|word| f32::from_le_bytes(*word)).collect()
+}
+
+#[test]
+fn the_lights_of_the_world_shade_its_images() {
+    let view = |light: &str| {
+        let scene =
+            "<scene><ambient>0.1 0.1 0.1 1</ambient><background>0 0 1 1</background></scene>";
+        let [color, _] = rgbd_view_in("", &format!("{scene}{light}</light>")).unwrap();
+        // The red wall in the center of the image, and at its left edge.
+        [160, 0].map(|column| {
+            let [red, green, blue] = color[3 * (100 * 320 + column)..][..3] else {
+                unreachable!()
+            };
+            assert_eq!([green, blue], [0; 2]);
+            red
+        })
+    };
+    let common = "<diffuse>0.8 0.8 0.8 1</diffuse><cast_shadows>";
+    let sun = |direction: &str| {
+        view(&format!(
+            "<light name='sun' type='directional'>{common}true</cast_shadows><direction>{direction}</direction>"
+        ))
+    };
+    // What the ambient light alone gives the wall.
+    let dark = 50;
+    let lit = sun("1 0 0");
+    assert!(lit.iter().all(|red| *red > 200), "{lit:?}");
+    assert_eq!(sun("-1 0 0"), [dark; 2]);
+
+    let reach = "false</cast_shadows><pose>1 0 1 0 0 0</pose><attenuation><range>10</range><linear>0</linear><constant>1</constant><quadratic>0</quadratic></attenuation>";
+    let [center, edge] = view(&format!("<light name='bulb' type='point'>{common}{reach}"));
+    assert!(center > edge + 20 && edge > dark + 20, "{center} {edge}");
+    let [center, edge] = view(&format!(
+        "<light name='torch' type='spot'>{common}{reach}<direction>1 0 0</direction><spot><inner_angle>0.2</inner_angle><outer_angle>0.6</outer_angle><falloff>1</falloff></spot>"
+    ));
+    assert!(center > dark + 100, "{center}");
+    assert_eq!(edge, dark);
 }
 
 #[test]

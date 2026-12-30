@@ -571,6 +571,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
                 origin,
                 visuals: visuals.clone(),
                 camera: camera.clone(),
+                lighting: Some(dim_lighting()),
             }
         };
         let WorkerRequest::Snapshot {
@@ -579,6 +580,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
             origin: got_origin,
             visuals: WorkerVisuals::Shapes(got),
             camera: Some(got_camera),
+            lighting: got_lighting,
             kind: got_kind,
         } = wire.into()
         else {
@@ -589,6 +591,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
         assert_eq!(got_origin, origin);
         assert_eq!(got, visuals);
         assert_eq!(got_camera, camera);
+        assert_eq!(got_lighting, (!depth).then(dim_lighting));
         assert_eq!(
             got_kind,
             if depth {
@@ -611,6 +614,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
         origin: got_origin,
         visuals: WorkerVisuals::Boxes(got),
         camera: Some(got_camera),
+        lighting: None,
         kind: CaptureKind::Depth,
     } = wire.into()
     else {
@@ -620,6 +624,15 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
     assert_eq!(got_origin, origin);
     assert!(got.is_empty());
     assert_eq!(got_camera, camera);
+}
+
+fn dim_lighting() -> Box<gz_render_protocol::Lighting> {
+    Box::new(gz_render_protocol::Lighting {
+        ambient: [0.1; 3],
+        background: [0.2; 3],
+        lights: Vec::new(),
+        surfaces: Vec::new(),
+    })
 }
 
 #[test]
@@ -657,6 +670,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
         origin: [4., 3., 2.],
         visuals: visuals.clone(),
         camera: camera.clone(),
+        lighting: Some(dim_lighting()),
     };
     let WorkerRequest::Snapshot {
         request_id,
@@ -664,6 +678,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
         origin,
         visuals: WorkerVisuals::Shapes(actual),
         camera: Some(actual_camera),
+        lighting: Some(actual_lighting),
         kind,
     } = request.into()
     else {
@@ -674,6 +689,7 @@ fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera
     assert_eq!(origin, [4., 3., 2.]);
     assert_eq!(actual, visuals);
     assert_eq!(actual_camera, camera);
+    assert_eq!(actual_lighting, dim_lighting());
     assert_eq!(kind, CaptureKind::Rgbd);
 }
 

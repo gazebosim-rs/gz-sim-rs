@@ -38,6 +38,7 @@ enum WorkerRequest {
         origin: [f64; 3],
         visuals: WorkerVisuals,
         camera: Option<Box<Camera>>,
+        lighting: Option<Box<gz_render_protocol::Lighting>>,
         kind: CaptureKind,
     },
     Capture {
@@ -62,6 +63,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: None,
+                lighting: None,
                 kind: CaptureKind::Rgba,
             },
             Request::CalibratedSnapshot {
@@ -76,6 +78,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: Some(camera),
+                lighting: None,
                 kind: CaptureKind::Rgba,
             },
             Request::CalibratedDepthSnapshot {
@@ -90,6 +93,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: Some(camera),
+                lighting: None,
                 kind: CaptureKind::Depth,
             },
             Request::CalibratedShapeSnapshot {
@@ -98,12 +102,14 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals,
                 camera,
+                lighting,
             } => Self::Snapshot {
                 request_id,
                 stamp,
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
+                lighting,
                 kind: CaptureKind::Rgba,
             },
             Request::CalibratedDepthShapeSnapshot {
@@ -118,6 +124,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
+                lighting: None,
                 kind: CaptureKind::Depth,
             },
             Request::CalibratedRgbdShapeSnapshot {
@@ -126,12 +133,14 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals,
                 camera,
+                lighting,
             } => Self::Snapshot {
                 request_id,
                 stamp,
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
+                lighting,
                 kind: CaptureKind::Rgbd,
             },
             Request::Capture { request_id } => Self::Capture { request_id },
@@ -550,6 +559,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         origin,
                         visuals,
                         camera,
+                        lighting,
                         kind,
                     } => {
                         if request_id <= last_snapshot_id {
@@ -667,6 +677,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             }
                                         })
                                         .collect(),
+                                    lighting: lighting.map(|lighting| *lighting),
                                 }),
                             ),
                         };

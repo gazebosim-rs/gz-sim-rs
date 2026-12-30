@@ -58,6 +58,36 @@ textures of the file are not used. The web viewer refuses a mesh visual that has
 The renderer of each camera reads a file when it first sees it, and again when it starts
 again, as after a reset. A file that cannot be read ends the run with its name.
 
+## Lights and materials
+
+If the world has a `<light>`, color images are lit as Gazebo's with the Ogre 2 engine, and
+most pixels differ by at most one level of 255. They show:
+
+- directional, point and spot lights, up to 16, with their diffuse and specular color,
+  intensity, attenuation, cone and falloff;
+- shadows of up to 10 directional lights, up to 500 m from the camera;
+- the diffuse, specular and emissive color of each material;
+- the ambient light and the background color of the world's `<scene>`.
+
+As in Gazebo, a material's `<ambient>` and `<shininess>` change nothing, nor does the
+constant attenuation of a light. A visual casts no shadow with `<cast_shadows>false`, nor
+does the back of a plane, but one that the camera's `<visibility_mask>` hides does. A light
+without range shows nothing, nor does a spot without a cone, or with one of more than half a
+turn or an inner angle above the outer.
+
+Some things differ from Gazebo. It keeps the shadows of eight directional lights and drops
+the rest with a warning; here an eleventh light with shadows, or a seventeenth of any kind,
+ends the run. A light with `<light_on>false` is off. An ellipsoid is
+shaded by its true surface. A mesh has flat triangles, also where the normals of its file
+would make it look smooth.
+
+A world without a light shows each visual in its plain diffuse color on a dark background,
+while Gazebo still has the ambient light. An emissive color is refused there. Point and spot
+lights that cast shadows end the run, as do transparent, textured and physically based
+materials. Shadows need a Vulkan driver with depth clip control; a camera of a world with
+them stops without it. Far from the camera they are coarse. A depth camera sees no lights,
+so it takes any.
+
 ## Preparation and ownership
 
 Construct from a loaded `Simulation`, `ServerOptions`, explicit world Zenoh

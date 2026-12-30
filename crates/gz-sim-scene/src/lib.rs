@@ -303,6 +303,10 @@ pub struct CollisionDensity(pub f64);
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WorldLight(pub Box<sdformat::Light>);
 
+/// The `<scene>` of the loaded world, or its defaults.
+#[derive(Resource, Debug, Clone)]
+pub struct WorldScene(pub sdformat::Scene);
+
 /// The shape a collision declares, shared with the reset blueprint. Editing it
 /// does not reconfigure the installed backend. One that can touch nothing has none.
 #[derive(Component, Debug, Clone)]
@@ -1160,6 +1164,8 @@ fn load_parsed_world(
         ));
     }
     sim.world_mut().insert_resource(Gravity(world.gravity));
+    sim.world_mut()
+        .insert_resource(WorldScene(world.scene.clone()));
     #[cfg(feature = "gpu-batch")]
     if let Some(plan) = gpu_plan {
         gpu_scene::install_loaded(&mut sim, plan, &context.links, gpu_worker)?;
