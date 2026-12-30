@@ -169,7 +169,7 @@ fn xyz_rgb_complete_plane_lengths_and_every_invalid_depth_position_refuse() {
             Err(CameraMessageError::InvalidDepthFrame)
         );
     }
-    for value in [f32::NAN, f32::NEG_INFINITY, 0., -0., -1.] {
+    for value in [f32::NAN, 0., -0., -1.] {
         for i in [0, 2048, 4095] {
             let mut bad = metres.clone();
             bad[i * 4..i * 4 + 4].copy_from_slice(&value.to_le_bytes());

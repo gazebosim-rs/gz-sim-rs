@@ -154,6 +154,10 @@ fn xyz_no_hit_slots_are_exact_infinity_triples_with_truthful_density() {
     for word in all.data.chunks_exact(4) {
         assert_eq!(word, [0, 0, 0x80, 0x7f]);
     }
+    let near = f32::NEG_INFINITY;
+    let packet = xyz_cloud_packet(&plane(near), Duration::ZERO, "frame", 1, centered).unwrap();
+    assert!(!packet.is_dense);
+    assert_eq!(point(&packet, 0), [near; 3]);
     let mut mixed = plane(2.0);
     for index in [0, 2048, 4095] {
         mixed[index * 4..index * 4 + 4].copy_from_slice(&f32::INFINITY.to_le_bytes());
@@ -183,14 +187,7 @@ fn xyz_refuses_wrong_length_and_malformed_depth_at_early_middle_and_last_slots()
             Err(CameraMessageError::InvalidDepthFrame)
         );
     }
-    for value in [
-        0.0,
-        -0.0,
-        -1.0,
-        f32::NEG_INFINITY,
-        f32::NAN,
-        f32::from_bits(0x7f80_0001),
-    ] {
+    for value in [0.0, -0.0, -1.0, f32::NAN, f32::from_bits(0x7f80_0001)] {
         for index in [0, 2048, 4095] {
             let mut values = plane(1.0);
             values[index * 4..index * 4 + 4].copy_from_slice(&value.to_le_bytes());

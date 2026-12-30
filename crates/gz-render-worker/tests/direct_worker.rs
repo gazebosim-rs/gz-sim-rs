@@ -1662,7 +1662,8 @@ fn metric_depth_survives_invalid_snapshot_and_roundtrips_color_modes() {
             nanoseconds: 2,
             ..stamp
         },
-        0.2,
+        // Too far to render.
+        1e300,
     ));
     assert!(matches!(
         worker.next(),

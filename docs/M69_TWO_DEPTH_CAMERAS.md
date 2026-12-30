@@ -13,9 +13,8 @@ replacement or silently becomes scalar selection.
 The fixture `examples/m69_two_depth_cameras.sdf` has five static `body` links:
 `rig_a` at `(0,-2,1)`, `rig_b` at `(0,2,1)`, `backdrop` at `(6,0,1)`, and
 `occluder_a` / `occluder_b` at `(2,-2,1)` / `(3,2,1)`. The backdrop is a
-`(0.2,16,16)` box; both occluders are `(0.4,0.4,0.4)` boxes. Gravity is zero,
-no world light is configured, and both cameras face world +X. Every visual's
-oriented bounds lie strictly ahead of both near planes. There is no solver,
+`(0.2,16,16)` box; both occluders are `(0.4,0.4,0.4)` boxes. Gravity is zero, no
+world light is configured, and both cameras face world +X. There is no solver,
 geometry, material or renderer change.
 
 Both depth sensors are 64 by 64, horizontal field of view pi/2, near 0.1 m and

@@ -37,8 +37,11 @@ scoped name, is the parent of its topics, as in Gazebo: `image`, `depth_image` a
 without a subscriber is not sent. Its `points` topic is not served; a node such as
 `depth_image_proc` can derive the cloud. Skewed intrinsics without a `<projection>` are
 refused. The color image is not antialiased, since its pixels are those of the depth
-image, and every visual must be beyond the camera's near plane, as for a `depth_camera`:
-one behind the camera ends the run.
+image.
+
+Depth is `+inf` where nothing is seen or beyond the far plane, and `-inf` where a surface
+is before the near plane, where the color is the background's. Like Gazebo's, the
+camera renders from 0.9 of the near distance: what is nearer still is not seen.
 
 ## Preparation and ownership
 

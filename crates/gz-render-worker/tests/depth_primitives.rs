@@ -194,7 +194,7 @@ fn decoded_image(sample: zenoh::sample::Sample, stamp: Duration, sequence: u64) 
     for word in image.data.chunks_exact(4) {
         let value = f32::from_le_bytes(word.try_into().unwrap());
         assert!(
-            value > 0.0 && !value.is_nan(),
+            value > 0.0 || value == f32::NEG_INFINITY,
             "invalid metric depth {value}"
         );
     }
@@ -646,63 +646,35 @@ fn equal_radii_ellipsoid_and_sphere_preserve_every_actual_depth_byte() {
 }
 
 #[test]
-fn curved_depth_conservative_near_refusal_returns_typed_failure_without_image() {
+fn a_shape_behind_a_depth_camera_changes_nothing() {
+    if isolation::child("a_shape_behind_a_depth_camera_changes_nothing", 90) {
+        return;
+    }
+    let shape_at = |pose: &str| {
+        let source = XML.replace("<pose>4 -1.5 0 0 0 0</pose>", pose);
+        assert_ne!(source, XML);
+        one_depth_frame(&source)
+    };
+    let behind = shape_at("<pose>-4 -1.5 0 0 0 0</pose>");
+    assert_eq!(behind, shape_at("<pose>4 -400 0 0 0 0</pose>"));
+}
+
+/// The cap of the cylinder, 0.5 m before its center, covers the middle of the image.
+#[test]
+fn a_shape_before_the_near_plane_is_published_as_minus_infinity() {
     if isolation::child(
-        "curved_depth_conservative_near_refusal_returns_typed_failure_without_image",
+        "a_shape_before_the_near_plane_is_published_as_minus_infinity",
         90,
     ) {
         return;
     }
-    let source = XML.replace(
-        "<pose>4 -1.5 0 0 0 0</pose>",
-        "<pose>0.5 -1.5 0 0 0 0</pose>",
-    );
-    assert_ne!(source, XML);
-    let mut rig = Rig::with_source(&source);
-    let images = rig
-        .observer
-        .declare_subscriber(rig.image.clone())
-        .wait()
-        .unwrap();
-    let infos = rig
-        .observer
-        .declare_subscriber(rig.info.clone())
-        .wait()
-        .unwrap();
-    rig.matching();
-    let acquired = rig.app.update(&rig.settings).unwrap();
-    assert_eq!(acquired.info.sim_time, Duration::from_millis(1));
-    assert_eq!(acquired.requested, Some(Progress::Pending));
-    info(
-        infos.recv_timeout(Duration::from_secs(5)).unwrap().unwrap(),
-        acquired.info.sim_time,
-    );
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        match rig.app.pump() {
-            Ok(Some(Progress::Pending | Progress::Backpressure)) => thread::yield_now(),
-            Err(CameraServerError::Camera(CameraOutputError::Worker {
-                kind,
-                request_id,
-                message,
-            })) => {
-                assert_eq!(kind, gz_render_protocol::FailureKind::InvalidSnapshot);
-                assert_eq!(request_id, Some(1));
-                assert_eq!(
-                    message,
-                    "metric depth requires every box strictly beyond the calibrated near plane"
-                );
-                break;
-            }
-            other => panic!("curved near bound was not explicitly refused: {other:?}"),
-        }
-        assert!(Instant::now() < deadline, "curved near rejection timed out");
-    }
-    assert_eq!(
-        rig.app.server().simulation().elapsed(),
-        Duration::from_millis(1)
-    );
-    assert!(images.try_recv().unwrap().is_none());
-    rig.app.shutdown();
-    assert!(!rig.app.has_camera_output());
+    let middle = |x: f64| {
+        let source = XML.replace("<near>0.1</near>", "<near>0.5</near>").replace(
+            "<pose>4 -1.5 0 0 0 0</pose>",
+            &format!("<pose>{x} 0 0 0 0 0</pose>"),
+        );
+        metres(&one_depth_frame(&source), 32, 32)
+    };
+    assert!((middle(1.02) - 0.52).abs() < 1e-4);
+    assert_eq!(middle(0.98), f32::NEG_INFINITY);
 }

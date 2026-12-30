@@ -56,16 +56,16 @@ pub fn xyz_cloud_packet_at_size(
     let mut is_dense = true;
     for (index, word) in metres_le.chunks_exact(4).enumerate() {
         let depth = f32::from_le_bytes(word.try_into().expect("four-byte chunk"));
-        if depth.is_nan() || depth <= 0.0 {
-            return Err(CameraMessageError::InvalidDepthFrame);
-        }
-        if depth == f32::INFINITY {
+        if depth.is_infinite() {
             // Do not multiply infinity by a zero pixel-ray component.
             is_dense = false;
             for _ in 0..3 {
-                data.extend_from_slice(&f32::INFINITY.to_le_bytes());
+                data.extend_from_slice(word);
             }
             continue;
+        }
+        if depth.is_nan() || depth <= 0.0 {
+            return Err(CameraMessageError::InvalidDepthFrame);
         }
         let depth = f64::from(depth);
         let column = (index % width as usize) as f64 + 0.5;
