@@ -295,6 +295,14 @@ impl Catalog {
     pub(super) fn replay_encode(&self) -> io::Result<String> {
         self.encode()
     }
+    /// Whether it fits also once its flags and epoch have the most characters.
+    pub(super) fn check_room_to_change(&self) -> io::Result<()> {
+        const EPOCH: usize = 20;
+        if self.encode()?.len() + EPOCH + 2 * self.models.len() > snapshot::MAX_BYTES {
+            return Err(invalid());
+        }
+        Ok(())
+    }
     pub(super) fn encode(&self) -> io::Result<String> {
         let mut owned = BTreeSet::new();
         let mut models = BTreeSet::new();
@@ -375,9 +383,79 @@ struct Template {
     visual: snapshot::Visual,
 }
 
-pub(super) struct Lifecycle {
+/// What the catalog of any scene needs.
+#[derive(Clone)]
+pub(super) struct Catalogs {
     can_edit_state: bool,
     fixed_population: bool,
+    templates: Vec<TemplateInfo>,
+}
+
+impl Catalogs {
+    pub(super) fn catalog(&self, sim: &Simulation, scene: &snapshot::Scene) -> io::Result<Catalog> {
+        let world = sim.world();
+        let mut unclaimed: BTreeSet<_> = scene.visual_ids().collect();
+        let mut models = Vec::new();
+        for root in world
+            .iter_entities()
+            .filter(|entity| entity.get::<EntityKind>() == Some(&EntityKind::Model))
+        {
+            let Some(parent) = root.get::<ChildOf>().map(ChildOf::parent) else {
+                continue;
+            };
+            if world.get::<EntityId>(parent).map(EntityId::get) != Some(scene.world_id()) {
+                continue;
+            }
+            let id = root.get::<EntityId>().ok_or_else(invalid)?.get();
+            let mut pending = vec![root.id()];
+            let mut visited = BTreeSet::new();
+            let mut visuals = Vec::new();
+            while let Some(entity) = pending.pop() {
+                if !visited.insert(entity) {
+                    return Err(invalid());
+                }
+                if world.get::<EntityKind>(entity) == Some(&EntityKind::Visual) {
+                    let id = world.get::<EntityId>(entity).ok_or_else(invalid)?.get();
+                    if !unclaimed.remove(&id) {
+                        return Err(invalid());
+                    }
+                    visuals.push(id);
+                }
+                if let Some(children) = world.get::<Children>(entity) {
+                    pending.extend(children.iter());
+                }
+            }
+            if visuals.is_empty() {
+                continue;
+            }
+            visuals.sort_unstable();
+            let admitted = self.can_edit_state && model_state(sim, id).is_ok();
+            models.push(Model {
+                model_id: id,
+                name: root.get::<Name>().ok_or_else(invalid)?.0.clone(),
+                visual_ids: visuals,
+                can_remove: admitted && !self.fixed_population,
+                can_set_state: admitted,
+            });
+        }
+        if !unclaimed.is_empty() {
+            return Err(invalid());
+        }
+        models.sort_unstable_by_key(|model| model.model_id);
+        Ok(Catalog {
+            version: 1,
+            kind: "lifecycle_catalog",
+            world_id: scene.world_id(),
+            epoch: sim.epoch(),
+            scene_sequence: scene.sequence(),
+            templates: self.templates.clone(),
+            models,
+        })
+    }
+}
+
+pub(super) struct Lifecycle {
+    pub catalogs: Catalogs,
     templates: Vec<Template>,
     pub pending: Vec<Pending>,
     replies: Vec<(Pending, String)>,
@@ -458,8 +536,11 @@ impl Lifecycle {
             });
         }
         let result = Self {
-            can_edit_state,
-            fixed_population,
+            catalogs: Catalogs {
+                can_edit_state,
+                fixed_population,
+                templates: templates.iter().map(|t| t.info.clone()).collect(),
+            },
             templates,
             pending: Vec::new(),
             replies: Vec::new(),
@@ -469,68 +550,7 @@ impl Lifecycle {
     }
 
     pub(super) fn catalog(&self, sim: &Simulation, scene: &snapshot::Scene) -> io::Result<Catalog> {
-        let world = sim.world();
-        let mut unclaimed: BTreeSet<_> = scene.visual_ids().collect();
-        let mut models = Vec::new();
-        for root in world
-            .iter_entities()
-            .filter(|entity| entity.get::<EntityKind>() == Some(&EntityKind::Model))
-        {
-            let Some(parent) = root.get::<ChildOf>().map(ChildOf::parent) else {
-                continue;
-            };
-            if world.get::<EntityId>(parent).map(EntityId::get) != Some(scene.world_id()) {
-                continue;
-            }
-            let id = root.get::<EntityId>().ok_or_else(invalid)?.get();
-            let mut pending = vec![root.id()];
-            let mut visited = BTreeSet::new();
-            let mut visuals = Vec::new();
-            while let Some(entity) = pending.pop() {
-                if !visited.insert(entity) {
-                    return Err(invalid());
-                }
-                if world.get::<EntityKind>(entity) == Some(&EntityKind::Visual) {
-                    let id = world.get::<EntityId>(entity).ok_or_else(invalid)?.get();
-                    if !unclaimed.remove(&id) {
-                        return Err(invalid());
-                    }
-                    visuals.push(id);
-                }
-                if let Some(children) = world.get::<Children>(entity) {
-                    pending.extend(children.iter());
-                }
-            }
-            if visuals.is_empty() {
-                continue;
-            }
-            visuals.sort_unstable();
-            let admitted = self.can_edit_state && model_state(sim, id).is_ok();
-            models.push(Model {
-                model_id: id,
-                name: root.get::<Name>().ok_or_else(invalid)?.0.clone(),
-                visual_ids: visuals,
-                can_remove: admitted && !self.fixed_population,
-                can_set_state: admitted,
-            });
-        }
-        if !unclaimed.is_empty() {
-            return Err(invalid());
-        }
-        models.sort_unstable_by_key(|model| model.model_id);
-        Ok(Catalog {
-            version: 1,
-            kind: "lifecycle_catalog",
-            world_id: scene.world_id(),
-            epoch: sim.epoch(),
-            scene_sequence: scene.sequence(),
-            templates: self
-                .templates
-                .iter()
-                .map(|template| template.info.clone())
-                .collect(),
-            models,
-        })
+        self.catalogs.catalog(sim, scene)
     }
 
     pub(super) fn encode_catalog(

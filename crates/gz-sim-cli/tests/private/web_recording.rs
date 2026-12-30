@@ -120,6 +120,102 @@ fn real_native_browser_mutations_motion_reset_and_raw_outcomes_are_recorded_befo
     drop(socket);
 }
 
+fn cube(name: &str) -> String {
+    let cube = "<geometry><box><size>1 1 1</size></box></geometry>";
+    format!(
+        "<model name='{name}'><link name='l'><collision name='c'>{cube}</collision><visual name='v'>{cube}</visual></link></model>"
+    )
+}
+
+fn create(server: &mut Server, name: &str) -> Result<u64, String> {
+    let sdf = format!("<sdf version='1.12'>{}</sdf>", cube("a"));
+    let model = gz_sim_scene::ModelSource::Sdf(&sdf);
+    let created = server.create_model(model, Some(name), false, None);
+    created.map_err(|error| error.to_string())
+}
+
+#[test]
+fn a_recording_shows_a_reset_before_what_is_created_after_it() {
+    let mut fixture = Fixture::new(true);
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("capture");
+    let mut bridge = Bridge::new_recording(
+        fixture.server.simulation(),
+        "default",
+        0,
+        &fixture.sdf,
+        &path,
+    )
+    .unwrap();
+    let mut publish = |server: &Server| {
+        // As if the last frame were this recent.
+        bridge.published = Instant::now();
+        bridge
+            .publish(server.simulation(), "default", vec![])
+            .unwrap();
+    };
+    publish(&fixture.server);
+    let reset = WorldControl {
+        pause: true,
+        reset: Some(WorldReset {
+            all: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert!(fixture.server.apply_local_control(reset));
+    fixture.server.prepare_io().unwrap();
+    fixture.server.tick().unwrap();
+    publish(&fixture.server);
+    create(&mut fixture.server, "late").unwrap();
+    publish(&fixture.server);
+    bridge
+        .finish_recording(fixture.server.simulation(), "default")
+        .unwrap();
+    let frames = super::super::recording::admitted_frames(&path).unwrap();
+    let seen: Vec<_> = frames
+        .iter()
+        .map(|frame| {
+            let visuals = frame["scene"]["visuals"].as_array().unwrap().len();
+            (frame["scene"]["epoch"].as_u64().unwrap(), visuals)
+        })
+        .collect();
+    let (_, loaded) = seen[0];
+    assert_eq!(seen, [(0, loaded), (1, loaded), (1, loaded + 1)]);
+}
+
+#[test]
+fn a_model_that_the_catalog_has_no_room_for_is_not_created() {
+    // JSON has two bytes for each quote.
+    let name = |index: usize| format!("{index:0>3}{}", "&quot;".repeat(217));
+    let loaded: String = (0..65).map(|index| cube(&name(index))).collect();
+    let xml = format!(
+        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>{loaded}</world></sdf>"
+    );
+    let engine = gz_sim_scene::PhysicsEngine::Rapier;
+    let mut fixture = Fixture::load(true, &xml, "m10_world_lifecycle.sdf", engine);
+    let check = fixture.bridge.check("default");
+    fixture.server.add_create_check(check);
+    let mut created = 0;
+    let why = loop {
+        match create(
+            &mut fixture.server,
+            &name(100 + created).replace("&quot;", "\""),
+        ) {
+            Ok(_) => created += 1,
+            Err(why) => break why,
+        }
+        assert!(created < 60);
+        let sim = fixture.server.simulation();
+        // Any sequence that is not the last one.
+        let assets = lock(&fixture.bridge.assets).unwrap();
+        let scene = snapshot::extract_with_assets(sim, "default", 7, assets.as_ref()).unwrap();
+        let lifecycle = fixture.bridge.lifecycle.as_ref().unwrap();
+        lifecycle.encode_catalog(sim, &scene).unwrap();
+    };
+    assert!(why.contains("outside the admitted contract"), "{why}");
+}
+
 #[test]
 fn public_recording_constructor_preserves_native_state_and_refuses_existing_output() {
     let fixture = Fixture::new(true);

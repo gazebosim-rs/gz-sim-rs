@@ -73,14 +73,100 @@ fn a_link_that_needs_a_body_still_needs_a_collision() {
         "</model>",
         "<joint name='j' type='fixed'><parent>world</parent><child>link</child></joint></model>",
     );
-    for engine in ENGINES {
-        for models in [&falls, &senses, &jointed] {
-            let error = load(models, engine).err();
-            assert!(
-                matches!(error, Some(LoadError::Unsupported { .. })),
-                "{engine:?} {models}: {error:?}"
-            );
+    let hinge = |plugin: &str| {
+        let ball = |name: &str, x: f64| {
+            format!(
+                "<link name='{name}'><pose>{x} 0 1 0 0 0</pose><collision name='c'><geometry>\
+                 <sphere><radius>0.1</radius></sphere></geometry></collision></link>"
+            )
+        };
+        format!(
+            "<model name='arm'>{}{}<joint name='j' type='revolute'><parent>a</parent>\
+             <child>b</child><axis><xyz>0 0 1</xyz></axis></joint>{plugin}</model>",
+            ball("a", 0.),
+            ball("b", 1.)
+        )
+    };
+    let plain = hinge("");
+    load(&plain, PhysicsEngine::MultiFidelity).unwrap();
+    let loose = plain.replace("</model>", "<link name='loose'/></model>");
+    let switchable = hinge(
+        "<plugin filename='gz-sim-switchable-articulation-system' \
+         name='gz::sim::systems::SwitchableArticulation'/>",
+    );
+    load(&switchable, PhysicsEngine::MultiFidelity).unwrap();
+    let last = |models: &str, from: &str, to: &str| {
+        let at = models.rfind(from).unwrap();
+        format!("{}{to}{}", &models[..at], &models[at + from.len()..])
+    };
+    let masked = format!("</geometry>{NO_MASK}</collision>");
+    let switchable = last(&switchable, "</geometry></collision>", &masked);
+    let bounces = hinge(
+        "<plugin filename='gz-sim-contact-material-system' \
+         name='gz::sim::systems::ContactMaterial'><restitution link='b'>0.5</restitution></plugin>",
+    );
+    load(&bounces, PhysicsEngine::MultiFidelity).unwrap();
+    let bounces = last(&bounces, "</geometry></collision>", &masked);
+    for (engine, models) in [
+        (PhysicsEngine::Rapier, &falls),
+        (PhysicsEngine::MultiFidelity, &falls),
+        (PhysicsEngine::Rapier, &senses),
+        (PhysicsEngine::MultiFidelity, &senses),
+        (PhysicsEngine::Rapier, &jointed),
+        (PhysicsEngine::MultiFidelity, &loose),
+        (PhysicsEngine::MultiFidelity, &switchable),
+        (PhysicsEngine::MultiFidelity, &bounces),
+    ] {
+        let error = load(models, engine).err();
+        assert!(
+            matches!(error, Some(LoadError::Unsupported { .. })),
+            "{engine:?} {models}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn a_jointed_link_without_collisions_moves_and_weighs_but_touches_nothing() {
+    // A platform on a sprung lift, 1 m up, that the ball falls through onto the post.
+    let lift = "<model name='lift'><link name='post'><pose>0 0 0.1 0 0 0</pose><inertial>\
+        <mass>50</mass></inertial><collision name='c'><geometry><box><size>1 1 0.2</size></box>\
+        </geometry></collision></link>\
+        <link name='platform'><pose>0 0 1 0 0 0</pose><inertial><mass>2</mass></inertial>\
+        <visual name='v'><geometry><box><size>1 1 0.04</size></box></geometry></visual>GHOST</link>\
+        <joint name='slide' type='prismatic'><parent>post</parent><child>platform</child><axis>\
+        <xyz>0 0 1</xyz><dynamics><damping>40</damping><spring_reference>0</spring_reference>\
+        <spring_stiffness>200</spring_stiffness></dynamics></axis></joint></model>\
+        <model name='scanner'><static>true</static><pose>0.4 0.4 1.5 0 1.5707963267948966 0</pose>\
+        <link name='link'><sensor name='lidar' type='lidar'><update_rate>10</update_rate>\
+        <topic>/scan</topic><lidar><scan><horizontal><samples>2</samples><resolution>1</resolution>\
+        <min_angle>0</min_angle><max_angle>0.01</max_angle></horizontal></scan><range><min>0.05</min>\
+        <max>10</max></range></lidar></sensor><collision name='c'><geometry><box>\
+        <size>0.02 0.02 0.02</size></box></geometry></collision></link></model>";
+    let ghost = format!(
+        "<collision name='g'><geometry><box><size>1 1 0.04</size></box></geometry>{NO_MASK}\
+         </collision>"
+    );
+    for ghost in ["", ghost.as_str()] {
+        let models = lift.replace("GHOST", ghost);
+        let mut sim = load(&models, PhysicsEngine::MultiFidelity).unwrap();
+        for _ in 0..2 {
+            sim.step_exact(2000).unwrap();
+            // The spring gives by weight over stiffness.
+            let platform = height(&mut sim, "default::lift::platform");
+            assert!((platform - 1. + 2. * 9.8 / 200.).abs() < 2e-3, "{platform}");
+            let ball = height(&mut sim, "default::ball::link");
+            assert!((ball - 0.7).abs() < 0.02, "{ball}");
+            let lidar = id(&mut sim, "default::scanner::link::lidar").unwrap();
+            let lidar = entity_by_id(sim.world(), lidar).unwrap();
+            let scan = sim.world().get::<LidarSample>(lidar).unwrap();
+            assert!((scan.ranges[0] - 1.3).abs() < 2e-3, "{scan:?}");
+            reset_loaded_world(&mut sim, |_| ()).unwrap();
         }
+        let lift = id(&mut sim, "default::lift").unwrap();
+        remove_model(&mut sim, lift).unwrap();
+        sim.step_exact(1000).unwrap();
+        let ball = height(&mut sim, "default::ball::link");
+        assert!((ball - 0.5).abs() < 0.02, "{ball}");
     }
 }
 
