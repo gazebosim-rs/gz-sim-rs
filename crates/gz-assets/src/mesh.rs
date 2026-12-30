@@ -20,7 +20,7 @@ mod capsule;
 mod cylinder;
 mod obj;
 mod plane;
-pub use plane::plane_visual_glb;
+pub use plane::{plane_rotation, plane_visual_glb};
 mod stl;
 pub use capsule::capsule_visual_glb;
 pub use cylinder::cylinder_visual_glb;

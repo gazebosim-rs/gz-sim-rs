@@ -30,7 +30,7 @@ use bevy::{
     shader::ShaderCacheError,
     window::ExitCondition,
 };
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 use gz_render_frame::{
     ConversionError, WorldPose,
     camera::{Calibration, CameraConfig, CameraError, to_render_camera_pose},
@@ -93,6 +93,14 @@ pub struct EllipsoidVisual {
     pub radii: DVec3,
     pub color: [f32; 3],
 }
+/// A rectangle around the origin of its pose, which shows from +Z only.
+#[derive(Debug, Clone)]
+pub struct PlaneVisual {
+    pub id: u64,
+    pub pose: WorldPose,
+    pub size: DVec2,
+    pub color: [f32; 3],
+}
 /// A mesh that [`Renderer::add_mesh`] installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MeshId(usize);
@@ -110,6 +118,7 @@ pub enum PrimitiveVisual {
     Cylinder(CylinderVisual),
     Sphere(SphereVisual),
     Ellipsoid(EllipsoidVisual),
+    Plane(PlaneVisual),
     Mesh(MeshVisual),
 }
 #[derive(Debug, Clone)]
@@ -124,6 +133,7 @@ enum MeshKind {
     Box,
     Cylinder,
     Sphere,
+    Plane,
     Loaded(MeshId),
 }
 
@@ -332,7 +342,7 @@ pub enum UpdateStatus {
 /// Owns all renderer state. Drive it outside simulation stepping.
 ///
 /// Legacy targets are 64×64. The default camera looks from (0,0,5) toward the
-/// render origin; calibrated RGB snapshots also support cylinders, spheres and ellipsoids.
+/// render origin; calibrated RGB snapshots support every [`PrimitiveVisual`].
 /// Legacy snapshots support boxes with optional directional illumination. This is not a sensor API.
 pub struct Renderer {
     app: App,
@@ -340,6 +350,7 @@ pub struct Renderer {
     target: Handle<Image>,
     target_dimensions: [u32; 2],
     mesh: Handle<Mesh>,
+    plane_mesh: Handle<Mesh>,
     cylinder_mesh: Option<Handle<Mesh>>,
     sphere_mesh: Option<Handle<Mesh>>,
     loaded_meshes: Vec<Handle<Mesh>>,
@@ -452,12 +463,16 @@ impl Renderer {
         let mesh = world
             .resource_mut::<Assets<Mesh>>()
             .add(Cuboid::new(1.0, 1.0, 1.0));
+        let plane_mesh = world
+            .resource_mut::<Assets<Mesh>>()
+            .add(Plane3d::new(Vec3::Y, Vec2::splat(0.5)));
         Ok(Self {
             app,
             camera,
             target,
             target_dimensions: [WIDTH, HEIGHT],
             mesh,
+            plane_mesh,
             cylinder_mesh: None,
             sphere_mesh: None,
             loaded_meshes: Vec::new(),
@@ -657,6 +672,13 @@ impl Renderer {
                         MeshKind::Sphere,
                     )
                 }
+                PrimitiveVisual::Plane(visual) => (
+                    visual.id,
+                    visual.pose,
+                    visual.size.extend(1.0),
+                    visual.color,
+                    MeshKind::Plane,
+                ),
                 PrimitiveVisual::Mesh(visual) => {
                     if visual.mesh.0 >= self.loaded_meshes.len() {
                         return Err(RenderError::InvalidMesh);
@@ -800,6 +822,7 @@ impl Renderer {
                     .as_ref()
                     .expect("validated sphere mesh")
                     .clone(),
+                MeshKind::Plane => self.plane_mesh.clone(),
                 MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].clone(),
             };
             let color = Color::srgb(color[0], color[1], color[2]);

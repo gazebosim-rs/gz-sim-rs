@@ -13,7 +13,7 @@ use gz_render_protocol::{
     read_request, write_reply,
 };
 use gz_renderer::{
-    BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, MeshId, MeshVisual,
+    BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, MeshId, MeshVisual, PlaneVisual,
     PrimitiveSnapshot, PrimitiveVisual, RenderError, Renderer, RgbdFrame, Snapshot, SphereVisual,
     UpdateStatus,
 };
@@ -636,6 +636,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         id: v.id,
                                                         pose,
                                                         radius,
+                                                        color: v.color,
+                                                    })
+                                                }
+                                                Geometry::Plane { size } => {
+                                                    PrimitiveVisual::Plane(PlaneVisual {
+                                                        id: v.id,
+                                                        pose,
+                                                        size: size.into(),
                                                         color: v.color,
                                                     })
                                                 }

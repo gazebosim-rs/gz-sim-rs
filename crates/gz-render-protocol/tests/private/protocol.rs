@@ -1129,6 +1129,22 @@ fn version_six_ellipsoid_wire_preserves_semiaxes_and_every_old_shape_payload() {
 }
 
 #[test]
+fn planes_travel_with_a_finite_size() {
+    let with = |size| {
+        let mut request = ellipsoid_shape_snapshot();
+        if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut request {
+            visuals[3].geometry = Geometry::Plane { size };
+        }
+        request
+    };
+    let request = with([100.0, 0.5]);
+    let mut wire = Vec::new();
+    write_request(&mut wire, &request).unwrap();
+    assert_eq!(read_request(&mut wire.as_slice()).unwrap(), Some(request));
+    assert!(!with([100.0, f64::INFINITY]).wire_valid());
+}
+
+#[test]
 fn meshes_travel_as_a_bounded_path_and_a_finite_scale() {
     let with = |path: String, scale| {
         let mut request = ellipsoid_shape_snapshot();

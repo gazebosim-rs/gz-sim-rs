@@ -453,9 +453,9 @@ fn cylinder_rgb_refuses_invalid_dimensions_unsupported_geometry_and_material_wit
                 && row.geometry == gz_render_protocol::Geometry::Sphere { radius: 1.0 })
     ));
     sim.world_mut().get_mut::<VisualGeometry>(visual).unwrap().0 =
-        Arc::new(sdformat::Geometry::Plane {
-            normal: [0.0, 0.0, 1.0],
-            size: [1.0; 2],
+        Arc::new(sdformat::Geometry::Capsule {
+            radius: 0.5,
+            length: 1.0,
         });
     assert_eq!(
         extract_camera(&sim, id, 1, [0.0; 3]),
@@ -1317,6 +1317,36 @@ fn calibrated_depth_primitives_preserve_all_local_shapes_and_exact_box_wire_roun
         (sim.elapsed(), sim.epoch(), sim.scheduled_system_counts()),
         before
     );
+}
+
+#[test]
+fn a_plane_without_a_normal_or_an_area_is_refused() {
+    use gz_sim_scene::VisualGeometry;
+    let (mut sim, id) = ellipsoid_source(DEPTH_PRIMITIVES_SCENE);
+    let visual = ellipsoid_visual(&sim);
+    let visual_id = sim
+        .world()
+        .get::<gz_sim_core::EntityId>(visual)
+        .unwrap()
+        .get();
+    let mut extract = |normal, size| {
+        sim.world_mut().get_mut::<VisualGeometry>(visual).unwrap().0 =
+            Arc::new(sdformat::Geometry::Plane { normal, size });
+        extract_camera(&sim, id, 1, [0.0; 3])
+    };
+    assert!(extract([0.0, 0.0, 2.0], [100.0, 1.0]).is_ok());
+    for (normal, size) in [
+        ([0.0; 3], [1.0, 1.0]),
+        ([0.0, f64::NAN, 1.0], [1.0, 1.0]),
+        ([0.0, 0.0, 1.0], [1.0, 0.0]),
+        ([0.0, 0.0, 1.0], [f64::INFINITY, 1.0]),
+    ] {
+        assert_eq!(
+            extract(normal, size),
+            Err(SnapshotError::InvalidVisual(visual_id)),
+            "{normal:?} {size:?}"
+        );
+    }
 }
 
 #[test]

@@ -4,6 +4,17 @@
 use super::{MeshError, TriangleMesh, invalid, stl::colored_visual_glb};
 use glam::{DQuat, DVec3};
 
+/// The rotation from +Z to the normal of a plane, or `None` for a normal without a
+/// direction. As in Gazebo, a normal almost at -Z gives half a turn about X.
+pub fn plane_rotation(normal: [f64; 3]) -> Option<DQuat> {
+    let normal = DVec3::from(normal).try_normalize()?;
+    Some(if normal.z + 1.0 < 1e-6 {
+        DQuat::from_xyzw(1.0, 0.0, 0.0, 0.0)
+    } else {
+        DQuat::from_rotation_arc(DVec3::Z, normal)
+    })
+}
+
 /// Finite SDF visual rotated from local +Z to the authored normal, as in Gazebo.
 /// The physical collision half-space remains independent of these dimensions.
 pub fn plane_visual_glb(
@@ -11,10 +22,7 @@ pub fn plane_visual_glb(
     size: [f64; 2],
     diffuse: [f32; 4],
 ) -> Result<Vec<u8>, MeshError> {
-    let n = DVec3::from(normal);
-    let unit = n
-        .try_normalize()
-        .ok_or_else(|| invalid("invalid plane normal"))?;
+    let rotation = plane_rotation(normal).ok_or_else(|| invalid("invalid plane normal"))?;
     if !size
         .iter()
         .all(|&v| (v as f32).is_finite() && (v * 0.5) as f32 > 0.0)
@@ -26,7 +34,6 @@ pub fn plane_visual_glb(
             "generated plane requires finite opaque diffuse color",
         ));
     }
-    let rotation = DQuat::from_rotation_arc(DVec3::Z, unit);
     let [x, y] = size.map(|v| v * 0.5);
     let corners = [(-x, -y), (x, -y), (x, y), (-x, y)];
     let mesh = TriangleMesh {
@@ -42,6 +49,18 @@ pub fn plane_visual_glb(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_normal_almost_down_turns_the_rectangle_as_one_straight_down() {
+        for normal in [[0.0, 0.0, -1.0], [1e-6, 1e-6, -1.0], [9e-4, 9e-4, -1.0]] {
+            let x = plane_rotation(normal).unwrap() * DVec3::X;
+            assert!(x.distance(DVec3::X) < 1e-9, "{normal:?} {x}");
+        }
+        let normal = DVec3::new(2e-3, 0.0, -1.0);
+        let turned = plane_rotation(normal.to_array()).unwrap() * DVec3::Z;
+        assert!(turned.distance(normal.normalize()) < 1e-9);
+        assert_eq!(plane_rotation([0.0; 3]), None);
+    }
 
     #[test]
     fn finite_rectangle_preserves_authored_size_orientation_and_color() {

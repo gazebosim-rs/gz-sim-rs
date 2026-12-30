@@ -1757,7 +1757,7 @@ fn software_primitive_depth_matches_finite_meshes_and_preserves_modes_and_old_fr
             PrimitiveVisual::Cylinder(v) => &mut v.pose,
             PrimitiveVisual::Sphere(v) => &mut v.pose,
             PrimitiveVisual::Ellipsoid(v) => &mut v.pose,
-            PrimitiveVisual::Mesh(v) => &mut v.pose,
+            PrimitiveVisual::Plane(_) | PrimitiveVisual::Mesh(_) => unreachable!(),
         };
         pose.translation = offset + turn * pose.translation;
         pose.rotation = turn * pose.rotation;

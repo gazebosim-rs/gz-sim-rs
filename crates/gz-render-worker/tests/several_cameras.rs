@@ -379,6 +379,45 @@ fn rgbd_view(visuals: &str) -> Result<[Vec<u8>; 2], CameraServerError> {
     Ok(received.map(Option::unwrap))
 }
 
+/// A green visual in the tilted frame of [`rgbd_view`].
+fn visual(pose: &str, geometry: &str) -> String {
+    format!(
+        r#"<visual name="shape"><pose relative_to="tilted" rotation_format="quat_xyzw">{pose}</pose>
+        <geometry>{geometry}</geometry><material><diffuse>0 1 0 1</diffuse></material></visual>"#
+    )
+}
+
+fn depths(bytes: &[u8]) -> Vec<f32> {
+    let words = bytes.as_chunks().0.iter();
+    words.map(|word| f32::from_le_bytes(*word)).collect()
+}
+
+#[test]
+fn a_plane_shows_its_rectangle_from_the_front_only() {
+    let normal = glam::DVec3::new(-2.0, 1.0, 1.0);
+    let plane = |normal: glam::DVec3| {
+        let [x, y, z] = normal.to_array();
+        let geometry = format!("<plane><normal>{x} {y} {z}</normal><size>0.9 0.3</size></plane>");
+        rgbd_view(&visual("0.1 0.2 0 0 0 0 1", &geometry)).unwrap()
+    };
+    let [x, y, z, w] =
+        glam::DQuat::from_rotation_arc(glam::DVec3::Z, normal.normalize()).to_array();
+    let sheet = rgbd_view(&visual(
+        &format!("0.1 0.2 0 {x} {y} {z} {w}"),
+        "<box><size>0.9 0.3 0.00001</size></box>",
+    ))
+    .unwrap();
+    let [color, depth] = plane(normal);
+    assert!(color == sheet[0], "the colors differ");
+    let depth = depths(&depth);
+    let nearer = depth.iter().filter(|depth| **depth < 1.9).count();
+    assert!(nearer > 1000, "{nearer} pixels show the plane");
+    for (plane, expected) in depth.iter().zip(depths(&sheet[1])) {
+        assert!((plane - expected).abs() < 1e-4, "{plane} {expected}");
+    }
+    assert!(plane(-normal) == rgbd_view("").unwrap(), "the back shows");
+}
+
 #[test]
 fn a_mesh_looks_like_the_box_it_describes() {
     // A box of 0.4 by 0.6 by 0.8 m around (0.1, 0.5, 0.2), at a tenth of its size.
@@ -406,16 +445,10 @@ fn a_mesh_looks_like_the_box_it_describes() {
     }
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("box.obj"), obj).unwrap();
-    let visual = |pose: &str, geometry: &str| {
-        format!(
-            r#"<visual name="shape"><pose relative_to="tilted">{pose}</pose><geometry>{geometry}</geometry>
-            <material><diffuse>0 1 0 1</diffuse></material></visual>"#
-        )
-    };
     let mesh = |file: &str, scale: &str| {
         let uri = format!("file://{}/{file}", folder.path().display());
         visual(
-            "0 0 0 0 0 0",
+            "0 0 0 0 0 0 1",
             &format!("<mesh><uri>{uri}</uri><scale>{scale}</scale></mesh>"),
         )
     };
@@ -423,18 +456,18 @@ fn a_mesh_looks_like_the_box_it_describes() {
     let small = mesh("box.obj", "0.1 0.03 0.2").replace("shape", "small");
     let both = mesh("box.obj", "0.1 0.1 0.1") + &small;
     let [color, depth] = rgbd_view(&both).unwrap();
-    let boxes = visual("0.1 0.5 0.2 0 0 0", "<box><size>0.4 0.6 0.8</size></box>")
-        + &visual("0.1 0.15 0.4 0 0 0", "<box><size>0.4 0.18 1.6</size></box>")
-            .replace("shape", "small");
+    let boxes = visual("0.1 0.5 0.2 0 0 0 1", "<box><size>0.4 0.6 0.8</size></box>")
+        + &visual(
+            "0.1 0.15 0.4 0 0 0 1",
+            "<box><size>0.4 0.18 1.6</size></box>",
+        )
+        .replace("shape", "small");
     let [box_color, box_depth] = rgbd_view(&boxes).unwrap();
     assert!(color == box_color, "the colors differ");
-    let depths = |bytes: &[u8]| -> Vec<f32> {
-        let words = bytes.as_chunks().0.iter();
-        words.map(|word| f32::from_le_bytes(*word)).collect()
-    };
-    let nearer = depths(&depth).iter().filter(|depth| **depth < 1.9).count();
+    let depth = depths(&depth);
+    let nearer = depth.iter().filter(|depth| **depth < 1.9).count();
     assert!(nearer > 1000, "{nearer} pixels show the shape");
-    for (mesh, expected) in depths(&depth).iter().zip(depths(&box_depth)) {
+    for (mesh, expected) in depth.iter().zip(depths(&box_depth)) {
         assert!((mesh - expected).abs() < 1e-4, "{mesh} {expected}");
     }
 
