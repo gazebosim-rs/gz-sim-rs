@@ -101,6 +101,7 @@ mod joints;
 mod local_replay;
 mod noise;
 mod urdf;
+mod visual_rays;
 pub use joints::{
     BallJointSample, JointDefinition, JointHandle, JointSample, UniversalJointSample,
 };
@@ -515,9 +516,20 @@ pub struct ImuPublication {
     pub topic: String,
 }
 
-/// What a mesh's hull depends on: its document, URI, scale, submesh and whether that is
+/// What a mesh's hull or surface depends on: its document, URI, scale, submesh and whether that is
 /// centered, and whether it asks for a decomposition.
 type MeshKey = (String, String, [u64; 3], String, bool, bool);
+
+fn mesh_key(mesh: &sdformat::Mesh) -> MeshKey {
+    (
+        mesh.source.uri.clone(),
+        mesh.uri.clone(),
+        mesh.scale.map(f64::to_bits),
+        mesh.submesh.clone(),
+        mesh.center_submesh,
+        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
+    )
+}
 
 struct SceneContext<'a> {
     gpu_tool_scene: bool,
@@ -596,6 +608,12 @@ pub enum LoadError {
     },
     #[error("{entity}: mesh collision: {source}")]
     Mesh {
+        entity: String,
+        source: gz_assets::mesh::MeshError,
+    },
+    /// Only a world with a `gpu_lidar` reads the meshes of its visuals.
+    #[error("{entity}: mesh visual that a gpu_lidar sees: {source}")]
+    VisualMesh {
         entity: String,
         source: gz_assets::mesh::MeshError,
     },
@@ -1150,6 +1168,9 @@ fn load_world_with_automatic_owner(
         sim.world_mut(),
     );
     debug_assert!(visuals.next().is_none());
+    if lidar::sees_visuals(sim.world()) {
+        visual_rays::prepare(&mut sim)?;
+    }
     let mut cameras = context.cameras.into_iter();
     retain_camera_sensors(
         &mut sdf.worlds[world_index].models,
@@ -1689,15 +1710,7 @@ fn build_model(
                     || context.convex_hulls && !is_static;
                 if local_engine && hull {
                     // A fleet of one robot reads its files once.
-                    let key = (
-                        mesh.source.uri.clone(),
-                        mesh.uri.clone(),
-                        mesh.scale.map(f64::to_bits),
-                        mesh.submesh.clone(),
-                        mesh.center_submesh,
-                        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
-                    );
-                    let points = match context.hull_points.entry(key) {
+                    let points = match context.hull_points.entry(mesh_key(mesh)) {
                         Entry::Occupied(points) => points.get().clone(),
                         Entry::Vacant(slot) => {
                             let points = gz_assets::mesh::load_hull_points(mesh);

@@ -66,7 +66,10 @@ pub fn assert_cpu_lidar(
         .collect();
     assert_eq!(sensors.len(), 1);
     let sensor = sensors[0];
-    assert_eq!(sensor.effective_type(), Some(sdformat::SensorType::Lidar));
+    assert!(matches!(
+        sensor.effective_type(),
+        Some(sdformat::SensorType::Lidar | sdformat::SensorType::GpuLidar)
+    ));
     assert_eq!(
         sensor.update_rate, 0.0,
         "these exact old inputs request continuous sampling"
