@@ -111,6 +111,7 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
                 (joint.kind == sdformat::JointKind::Prismatic
                     || axis.lower == f64::NEG_INFINITY && axis.upper == f64::INFINITY)
                     && axis.velocity == f64::INFINITY
+                    && axis.effort == f64::INFINITY
                     && axis.dynamics.damping == 0.
                     && axis.dynamics.friction == 0.
                     && axis.dynamics.spring_stiffness == 0.
@@ -405,13 +406,7 @@ fn validate_axis(
                     && (allow_stops || axis.velocity.is_finite())
                     && axis.velocity > 0.0
             } else {
-                (axis.effort == f64::INFINITY
-                    || matches!(
-                        kind,
-                        sdformat::JointKind::Screw
-                            | sdformat::JointKind::Universal
-                            | sdformat::JointKind::Revolute2
-                    ) && axis.effort >= 0.)
+                (axis.effort == f64::INFINITY || robot && axis.effort >= 0.)
                     && (axis.velocity == f64::INFINITY || robot && axis.velocity >= 0.)
             })
             && axis.stiffness == 1e8
@@ -587,6 +582,13 @@ pub(super) fn build(
             let friction = joint.axis.as_ref().map_or(0., |a| a.dynamics.friction);
             if friction != 0. {
                 local.set_robot_joint_friction(id, friction)?;
+            }
+            // The other kinds take their limits with the joint.
+            if let RobotJoint::Revolute { .. } | RobotJoint::Prismatic { .. } = motion
+                && let Some(effort) = joint.axis.as_ref().map(|a| a.effort)
+                && effort.is_finite()
+            {
+                local.set_robot_joint_effort_limit(id, effort)?;
             }
             let limits = [joint.axis.as_ref(), joint.axis2.as_ref()]
                 .map(|axis| axis.map(|a| a.velocity).filter(|v| v.is_finite()));
