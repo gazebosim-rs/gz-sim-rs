@@ -47,7 +47,7 @@ fn sample() -> LidarSample {
             translation: [1.0, 2.0, 3.0],
             rotation: [0.0, 0.0, s, s],
         },
-        ranges: vec![0.1, 4.25, f64::INFINITY],
+        ranges: vec![f64::NEG_INFINITY, 4.25, f64::INFINITY],
         intensities: vec![45.0, 205.0, 0.0],
     }
 }
@@ -151,7 +151,6 @@ fn invalid_metadata_samples_and_timestamps_cannot_become_wire_packets() {
         vec![0.01, 1.0, 1.0],
         vec![1.0, 11.0, 1.0],
         vec![1.0, f64::NAN, 1.0],
-        vec![1.0, f64::NEG_INFINITY, 1.0],
     ] {
         assert!(packet(&base, &LidarSample { ranges, ..sample() }, 0).is_none());
     }
