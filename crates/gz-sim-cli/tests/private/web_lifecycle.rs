@@ -1319,3 +1319,49 @@ fn reconnect_after_unacknowledged_spawn_observes_one_model_and_reset_retires_it(
     assert_eq!(fresh["epoch"], 1);
     assert_eq!(fixture.server.simulation().elapsed(), Duration::ZERO);
 }
+
+#[test]
+fn a_model_with_sensors_can_be_neither_read_set_nor_removed() {
+    let (before, after) = XML.split_once("<model name=\"box\">").unwrap();
+    let after = after.replacen(
+        "</link>",
+        "<sensor name='imu' type='imu'><always_on>true</always_on>\
+         <update_rate>100</update_rate></sensor></link>",
+        1,
+    );
+    let mut fixture = Fixture::load(
+        true,
+        &format!("{before}<model name=\"box\">{after}"),
+        "m10_world_lifecycle.sdf",
+        gz_sim_scene::PhysicsEngine::Rapier,
+    );
+    let mut socket = fixture.connect("/?lifecycle=1");
+    let (initial, catalog) = fixture.bootstrap(&mut socket);
+    let world = initial["world_id"].as_u64().unwrap();
+    let model = |name| {
+        let models = catalog["models"].as_array().unwrap();
+        let model = models.iter().find(|model| model["name"] == name).unwrap();
+        model["model_id"].as_u64().unwrap()
+    };
+    let instrumented = model("default::box");
+    let mut set = target(2, world, 0, "set_state", instrumented);
+    set["translation"] = json!([1, 2, 3]);
+    set["rotation"] = json!([0, 0, 0, 1]);
+    set["linear_velocity"] = json!([0, 0, 0]);
+    set["angular_velocity"] = json!([0, 0, 0]);
+    let native_before = native(fixture.server.simulation());
+    for request in [
+        target(1, world, 0, "get_state", instrumented),
+        set,
+        target(3, world, 0, "remove", instrumented),
+    ] {
+        let (_, _, ack) = fixture.command(&mut socket, request);
+        assert_eq!(ack["ok"], false, "{ack}");
+        assert_eq!(native(fixture.server.simulation()), native_before);
+    }
+    let (_, _, ack) = fixture.command(
+        &mut socket,
+        target(4, world, 0, "get_state", model("default::sphere")),
+    );
+    assert_eq!(ack["state"]["translation"], json!([2.0, 0.0, 3.0]));
+}

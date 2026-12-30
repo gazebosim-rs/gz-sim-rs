@@ -51,7 +51,15 @@ struct Binding {
 // link, and its collisions and visuals, at least one of each. Sensors, nested models and joint endpoints
 // are excluded even when an actuator is currently inactive. No callbacks are run.
 fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
-    let target = one_link(world, id)?;
+    with_editable_visual(world, one_link(world, id, false)?)
+}
+
+/// As [`binding`], of a link that may have sensors, which move with it.
+fn movable(world: &World, id: u64) -> Result<Binding, WorldEditError> {
+    with_editable_visual(world, one_link(world, id, true)?)
+}
+
+fn with_editable_visual(world: &World, target: Binding) -> Result<Binding, WorldEditError> {
     let local = world.get::<LocalPose>(target.link).expect("one link").0;
     let visuals = target
         .attached
@@ -79,8 +87,9 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     Ok(target)
 }
 
-/// As [`binding`], of a link that may be off the model's origin, with any visuals or none.
-fn one_link(world: &World, id: u64) -> Result<Binding, WorldEditError> {
+/// As [`binding`], of a link that may be off the model's origin, with any visuals or none,
+/// and with `sensors` if they are allowed.
+fn one_link(world: &World, id: u64, sensors: bool) -> Result<Binding, WorldEditError> {
     let unsupported = || WorldEditError::UnsupportedModel;
     let model = entity_by_id(world, id).ok_or_else(unsupported)?;
     let parent = world
@@ -116,6 +125,7 @@ fn one_link(world: &World, id: u64) -> Result<Binding, WorldEditError> {
         match world.get::<EntityKind>(entity) {
             Some(EntityKind::Collision) => collision = true,
             Some(EntityKind::Visual) if world.entity(entity).contains::<VisualGeometry>() => {}
+            Some(EntityKind::Sensor) if sensors => {}
             _ => return Err(unsupported()),
         }
         if world.get::<ChildOf>(entity).map(ChildOf::parent) != Some(link)
@@ -217,7 +227,7 @@ fn simple_binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     Ok(target)
 }
 
-/// The link of a model `set_model_state` admits.
+/// The link of a model `set_model_state` admits, without sensors.
 pub(super) fn edited_link(world: &World, id: u64) -> Result<Entity, WorldEditError> {
     Ok(binding(world, id)?.link)
 }
@@ -234,7 +244,7 @@ pub(super) fn admitted_entities(world: &World, id: u64) -> Result<[Entity; 4], W
 
 /// The model with public id `id`, its link, and what is on that.
 pub(super) fn one_link_entities(world: &World, id: u64) -> Result<Vec<Entity>, WorldEditError> {
-    let target = one_link(world, id)?;
+    let target = one_link(world, id, false)?;
     let attached = target.attached.into_iter().map(|(entity, _)| entity);
     Ok([target.model, target.link]
         .into_iter()
@@ -268,9 +278,16 @@ pub fn model_visual_pose(
     ))
 }
 
+/// Whether an editor may remove a model: one that [`set_model_state`] admits, without
+/// sensors, whose topics a server would have to retire. [`crate::remove_model`] itself
+/// does not ask this.
+pub fn admit_model_removal(sim: &Simulation, model_id: u64) -> Result<(), WorldEditError> {
+    binding(sim.world(), model_id).map(drop)
+}
+
 /// Reads fresh native state without stepping or refreshing collider caches.
 pub fn model_state(sim: &Simulation, model_id: u64) -> Result<ModelState, WorldEditError> {
-    let target = binding(sim.world(), model_id)?;
+    let target = movable(sim.world(), model_id)?;
     let backend = sim.world().resource::<PhysicsBackend>();
     let state = backend
         .state(target.body)
@@ -309,8 +326,10 @@ pub(super) fn representable(pose: WorldPose) -> bool {
 }
 
 /// Replaces one admitted model's state outside schedule execution. Every ordinary
-/// refusal precedes native/ECS mutation. Unrelated bodies, clock, IDs and initial
-/// reset records are retained. This explicit world edit is not an actuator.
+/// refusal precedes native/ECS mutation. Sensors on the link move with it, and an
+/// IMU does not read the change of velocity as an acceleration. Unrelated bodies,
+/// clock, IDs and initial reset records are retained. This explicit world edit is not
+/// an actuator.
 pub fn set_model_state(
     sim: &mut Simulation,
     model_id: u64,
@@ -324,7 +343,7 @@ pub(super) fn set_model_state_in(
     model_id: u64,
     state: ModelState,
 ) -> Result<ModelState, WorldEditError> {
-    let target = binding(world, model_id)?;
+    let target = movable(world, model_id)?;
     let pose = WorldPose {
         translation: state.translation,
         rotation: state.rotation,
@@ -394,6 +413,7 @@ pub(super) fn set_model_state_in(
         linear: state.linear_velocity,
         angular: state.angular_velocity,
     };
+    super::inputs::replace_imu_velocity(world, target.link, state.linear_velocity);
     for (entity, pose) in attached {
         *world
             .get_mut::<WorldPose>(entity)
