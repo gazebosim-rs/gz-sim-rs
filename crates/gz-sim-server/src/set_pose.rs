@@ -9,7 +9,7 @@ use gz_sim_proto::{
     msgs::{Pose, PoseV},
     prost::Message,
 };
-use gz_sim_scene::{EntityKind, LocalName, ModelState};
+use gz_sim_scene::{EntityKind, LocalName, ModelState, WorldPose};
 use std::collections::BTreeMap;
 
 impl Server {
@@ -48,18 +48,8 @@ impl Server {
 
     /// Put a model at `pose`, in a world that admits edits.
     fn set_pose(&mut self, model: u64, pose: &Pose) -> bool {
-        let position = pose.position.as_ref().map_or([0.0; 3], |p| [p.x, p.y, p.z]);
-        let rotation = pose
-            .orientation
-            .as_ref()
-            .map_or(Some([0.0, 0.0, 0.0, 1.0]), |q| {
-                let norm = (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).sqrt();
-                (norm.is_finite() && norm > 0.0).then(|| [q.x, q.y, q.z, q.w].map(|v| v / norm))
-            });
-        let Some(rotation) = rotation else {
-            return false;
-        };
-        self.place_model(model, position, rotation)
+        world_pose(pose)
+            .is_some_and(|pose| self.place_model(model, pose.translation, pose.rotation))
     }
 
     /// Put a model at a pose, moving as it moves now, in a world that admits edits.
@@ -93,6 +83,24 @@ impl Server {
         crate::inputs::record(&mut self.simulation, input);
         true
     }
+}
+
+/// A pose of a message, unless its orientation has no direction.
+pub(super) fn world_pose(pose: &Pose) -> Option<WorldPose> {
+    let rotation = match &pose.orientation {
+        Some(q) => {
+            let norm = (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).sqrt();
+            if !norm.is_finite() || norm == 0.0 {
+                return None;
+            }
+            [q.x, q.y, q.z, q.w].map(|value| value / norm)
+        }
+        None => [0.0, 0.0, 0.0, 1.0],
+    };
+    Some(WorldPose {
+        translation: pose.position.as_ref().map_or([0.0; 3], |p| [p.x, p.y, p.z]),
+        rotation,
+    })
 }
 
 /// The models `poses` name: by id if they have one, or else by name in the world.

@@ -3,9 +3,9 @@
 //! A `gpu_lidar` reads what a renderer draws: the front faces of visuals.
 use gz_sim_core::{EntityId, Simulation};
 use gz_sim_scene::{
-    LidarPublication, LidarSample, LoadError, Name, PhysicsEngine, WorldPose,
-    load_world_with_sdf_step, prepare_model_template, queue_link_world_velocity,
-    reset_loaded_world, spawn_model_template,
+    CreateError, LidarPublication, LidarSample, LoadError, ModelSource, Name, PhysicsEngine,
+    WorldPose, create_model, load_world_with_sdf_step, prepare_model_template,
+    queue_link_world_velocity, reset_loaded_world, spawn_model_template,
 };
 use sdformat::NoResources;
 use std::f64::consts::FRAC_PI_2;
@@ -251,6 +251,48 @@ fn visuals_are_seen_where_they_move_spawn_and_reset_to() {
 
         reset_loaded_world(&mut sim, |_| ()).unwrap();
         assert_eq!(scan(&mut sim), first);
+    }
+}
+
+#[test]
+fn a_created_model_is_seen_by_its_visuals() {
+    let model = |geometry: &str| {
+        let near = "<laser_retro>7</laser_retro>";
+        let visuals = visual("far", "2 0 0 0 0 0", "", "<box><size>1 9 1</size></box>")
+            + &visual("near", "0 0 0 0 0 0", near, geometry);
+        format!(
+            "<sdf version='1.12'>{}</sdf>",
+            target("5 0 0 0 0 0", &visuals)
+        )
+    };
+    for engine in ENGINES {
+        let mut sim = load(&world("gpu_lidar", "", "", ""), engine);
+        let mut create = |xml: &str| {
+            create_model(
+                &mut sim,
+                ModelSource::Sdf(xml),
+                None,
+                false,
+                None,
+                &NoResources,
+            )
+        };
+        let flat = "<polyline><point>0 0</point><point>1 0</point><point>0 1</point>
+            <height>1</height></polyline>";
+        let error = create(&model(flat)).unwrap_err();
+        assert!(
+            matches!(&error, CreateError::Load(load) if matches!(&**load,
+                LoadError::Unsupported { entity, .. } if entity.ends_with("near"))),
+            "{error}"
+        );
+        create(&model("<box><size>1 0.1 1</size></box>")).unwrap();
+        // Before it reads the visuals.
+        let error = create(&model(flat)).unwrap_err();
+        assert!(matches!(&error, CreateError::Taken(_)), "{error}");
+        let (ranges, intensities) = scan(&mut sim);
+        let side = 6.5 / ANGLE.cos();
+        assert_ranges(&ranges, [side, 4.5, side], "created");
+        assert_eq!(intensities, [0.0, 7.0, 0.0]);
     }
 }
 

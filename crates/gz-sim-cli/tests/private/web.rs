@@ -548,3 +548,112 @@ fn invalid_live_http_origin_port_precedes_socket_and_runtime_startup() {
         io::ErrorKind::WouldBlock
     );
 }
+
+#[test]
+fn a_model_that_the_viewer_cannot_show_is_not_created() {
+    let model = |visuals: &str| {
+        format!(
+            "<sdf version='1.12'><model name='a'><link name='l'><collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>{visuals}</link></model></sdf>"
+        )
+    };
+    let visual = |name: &str, shape: &str, more: &str| {
+        format!("<visual name='{name}'><geometry>{shape}</geometry>{more}</visual>")
+    };
+    let cube = "<box><size>1 1 1</size></box>";
+    let many = |count: usize, name: &str| {
+        let visuals = (0..count).map(|i| visual(&format!("{name}{i}"), cube, ""));
+        model(&visuals.collect::<String>())
+    };
+    let sim = simulation();
+    let loaded = frame(&sim, 0)["visuals"].as_array().unwrap().len();
+    let mut server = Server::new(
+        sim,
+        "default",
+        gz_sim_server::ServerOptions {
+            partition: "viewer-create".into(),
+            ..Default::default()
+        },
+        std::num::NonZeroUsize::new(4).unwrap(),
+    )
+    .unwrap();
+    let mut bridge = Bridge::new(server.simulation(), "default", 0).unwrap();
+    server.add_create_check(bridge.check("default"));
+    let mut create = |sdf: &str| {
+        let source = gz_sim_scene::ModelSource::Sdf(sdf);
+        server
+            .create_model(source, None, false, None)
+            .map_err(|error| error.to_string())
+    };
+    let cylinder = "<cylinder><radius>1</radius><length>1</length></cylinder>";
+    for (sdf, why) in [
+        (model(&visual("v", cylinder, "")), "cylinder visuals"),
+        (
+            model(&visual("v", cube, "<transparency>0.5</transparency>")),
+            "opaque",
+        ),
+        (many(129 - loaded, "v"), "128 visuals"),
+        (many(100, &"v".repeat(200)), "64 KiB"),
+    ] {
+        let error = create(&sdf).unwrap_err();
+        assert!(error.contains(why), "{error}");
+    }
+    create(&many(128 - loaded, "v")).unwrap();
+    // The refused ones are gone.
+    let sequence = bridge.sequence;
+    bridge.connected.store(1, Ordering::Release);
+    bridge
+        .publish(server.simulation(), "default", vec![])
+        .unwrap();
+    assert!(bridge.sequence > sequence);
+    let shown = frame(server.simulation(), 0);
+    assert_eq!(shown["visuals"].as_array().unwrap().len(), 128);
+}
+
+#[test]
+fn assets_that_a_panic_left_locked_are_an_error() {
+    let assets = SharedAssets::default();
+    let held = assets.clone();
+    let panicked = thread::spawn(move || {
+        let _held = held.lock();
+        panic!("while holding the assets");
+    });
+    assert!(panicked.join().is_err());
+    let error = lock(&assets).err().unwrap();
+    assert_eq!(error.to_string(), "gzweb assets lock poisoned");
+}
+
+#[test]
+fn scenes_refuse_what_they_cannot_name_or_hold() {
+    let sim = simulation();
+    let scene = snapshot::extract(&sim, "default", 1).unwrap();
+    let source = scene.visual(scene.visual_ids().next().unwrap()).unwrap();
+    let pose = WorldPose {
+        translation: [0.0; 3],
+        rotation: [0.0, 0.0, 0.0, 1.0],
+    };
+    let refused = |result: io::Result<()>| result.unwrap_err().to_string();
+    assert_eq!(
+        refused(scene.clone().project_spawn(&source, u64::MAX - 2, pose)),
+        "spawn visual identity exhausted"
+    );
+    assert_eq!(
+        refused(scene.clone().project_state(u64::MAX, pose)),
+        "state visual is not in the current scene"
+    );
+
+    let encoded = snapshot::encode(&scene).unwrap();
+    let padded = |length: usize| encoded.clone() + &" ".repeat(length - encoded.len());
+    assert!(snapshot::Scene::decode(&padded(snapshot::MAX_BYTES), |_| true).is_ok());
+    let error = snapshot::Scene::decode(&padded(snapshot::MAX_BYTES + 1), |_| true).err();
+    assert_eq!(error.unwrap().to_string(), "recorded scene exceeds 64 KiB");
+}
+
+#[test]
+fn invalid_replay_http_port_precedes_reading_the_recording() {
+    let missing = std::path::Path::new("no-such-recording");
+    let error = replay_with_http_port(missing, 0, &AtomicBool::new(false), 1023).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "viewer HTTP port must be in 1024..=65535"
+    );
+}

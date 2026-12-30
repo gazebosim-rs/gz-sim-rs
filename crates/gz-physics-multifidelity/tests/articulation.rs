@@ -357,3 +357,31 @@ fn mounted_screw_speed_stop_survives_reverse_load_and_reset() {
         }
     }
 }
+
+#[test]
+fn an_articulation_changes_fidelity_with_a_link_that_nothing_can_touch() {
+    let mut world = MultiFidelityBackend::new([0.; 3]).unwrap();
+    let inertia = Inertia {
+        center: [0.; 3],
+        orientation: [0., 0., 0., 1.],
+        tensor: [0.03, 0.03, 0.03, 0., 0., 0.],
+    };
+    let root = world
+        .spawn_articulation_link(link(0., 1.), RotationSpec::default(), Some(inertia))
+        .unwrap();
+    let child = world
+        .spawn_untouchable_link(link(0.6, 1.), RotationSpec::default(), inertia, true)
+        .unwrap();
+    world
+        .add_reduced_revolute(Some(root), child, [0.3, 0., 0.], [0., 0., 1.])
+        .unwrap();
+    for tier in [Prescribed, Dynamic] {
+        world.step(DT).unwrap();
+        world.switch_articulation(root, tier, DT).unwrap();
+    }
+    world.step(DT).unwrap();
+    for (id, start) in [(root, 0.), (child, 0.6)] {
+        let x = world.state(id).unwrap().position[0];
+        assert!((x - start - 0.003).abs() < 1e-9, "{x}");
+    }
+}
