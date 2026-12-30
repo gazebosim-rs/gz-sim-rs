@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+use std::collections::BTreeSet;
 
 /// A passive spring and viscous damper on a physical joint coordinate.
 /// Translational gains use N/m and N·s/m. Angular gains use N·m/rad and N·m·s/rad.
@@ -92,14 +93,70 @@ impl Construction {
 }
 
 impl RapierBackend {
-    /// The solver passes that chains of damped joints need to agree within a step, more
-    /// for a longer step and for lighter links. Fitted to arms of three and six
-    /// hinges at steps up to 4 ms, whose angles stay within a few milliradians.
-    pub(crate) fn pace_damped_joints(&mut self, dt: f64) {
+    /// The solver passes that chains of damped or driven joints need to agree within a
+    /// step.
+    pub(crate) fn pace_joints(&mut self, dt: f64) {
         if self.joints.paced.replace(dt) == Some(dt) {
             return;
         }
+        self.pace_damped_joints(dt);
+        self.pace_driven_joints(dt);
+    }
+
+    fn set_passes(&mut self, joint: JointId, passes: f64) {
+        let child = self.joints.records[&joint].initial.child;
+        let child = &mut self.world.bodies[self.bodies[&child].0];
+        let passes = passes.min(128.) as usize;
+        if passes > child.additional_pgs_iterations() {
+            child.set_additional_pgs_iterations(passes);
+        }
+    }
+
+    /// More passes for a longer chain of links and for a longer step. Fitted to horizontal
+    /// arms of 3, 6 and 12 equal links at 1, 4 and 10 ms, all or two of whose joints are
+    /// driven: with too few, an arm sinks away from its targets, whatever its motors'
+    /// strength.
+    fn pace_driven_joints(&mut self, dt: f64) {
+        if self.joints.driven.is_empty() {
+            return;
+        }
+        let mut parents = BTreeMap::new();
+        let mut children = BTreeMap::<BodyId, Vec<BodyId>>::new();
         for joint in self.joints.records.values() {
+            if let Some(parent) = joint.initial.parent {
+                parents.insert(joint.initial.child, parent);
+                children
+                    .entry(parent)
+                    .or_default()
+                    .push(joint.initial.child);
+            }
+        }
+        for id in self.joints.driven.clone() {
+            let joint = self.joints.records[&id].initial;
+            // A loop of joints has no end.
+            let above = std::iter::successors(joint.parent, |body| parents.get(body).copied())
+                .take(parents.len() + 1)
+                .count();
+            let mut below = 0;
+            let mut level = BTreeSet::from([joint.child]);
+            let mut seen = level.clone();
+            while !level.is_empty() {
+                below += 1;
+                level = level
+                    .iter()
+                    .flat_map(|body| children.get(body).into_iter().flatten().copied())
+                    .filter(|body| seen.insert(*body))
+                    .collect();
+            }
+            let links = (above + below) as f64;
+            self.set_passes(id, 9. * links * links * dt.sqrt());
+        }
+    }
+
+    /// More passes for a longer step and for lighter links. Fitted to arms of three and
+    /// six hinges at steps up to 4 ms, whose angles stay within a few milliradians.
+    fn pace_damped_joints(&mut self, dt: f64) {
+        for (id, joint) in self.joints.records.clone() {
             let initial = joint.initial;
             let Some(spring) = initial.spring else {
                 continue;
@@ -117,11 +174,7 @@ impl RapierBackend {
             };
             let inverse = inverse(initial.child, initial.frame2)
                 + initial.parent.map_or(0., |id| inverse(id, initial.frame1));
-            let passes = (8. * (spring.damping * inverse * dt).sqrt()).min(128.) as usize;
-            let child = &mut self.world.bodies[self.bodies[&initial.child].0];
-            if passes > child.additional_pgs_iterations() {
-                child.set_additional_pgs_iterations(passes);
-            }
+            self.set_passes(id, 8. * (spring.damping * inverse * dt).sqrt());
         }
     }
 
