@@ -139,7 +139,7 @@ pub(super) fn encode(sim: &Simulation) -> io::Result<String> {
                 .ranges
                 .iter()
                 .map(|&value| {
-                    if value == f64::INFINITY {
+                    if value.is_infinite() {
                         Ok(None)
                     } else if value.is_finite()
                         && value >= metadata.range_min

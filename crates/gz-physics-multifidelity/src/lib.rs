@@ -1882,6 +1882,22 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Create a link whose collision parts each have their own friction.
+    /// A part without one gets the engine's default.
+    pub fn spawn_mixed_friction_link(
+        &mut self,
+        parts: &[gz_physics::CollisionPart],
+        body: BodySpec,
+        rotation: RotationSpec,
+        inertia: Inertia,
+        motion: MaterialLinkMotion,
+        friction: &[Option<IsotropicFriction>],
+    ) -> Result<BodyId, PhysicsError> {
+        self.solver
+            .spawn_mixed_friction_link(parts, body, rotation, inertia, motion, friction)
+            .map_err(engine_error)
+    }
+
     /// Use the local solver's 120 Hz fixed-body contact response.
     pub fn use_stiff_static_contacts(&mut self) {
         self.solver.use_stiff_static_contacts();
@@ -2011,6 +2027,18 @@ impl MultiFidelityBackend {
     ) -> Result<JointId, PhysicsError> {
         self.solver
             .add_universal_joint_with_springs(parent, child, anchor, joint, springs)
+            .map_err(engine_error)
+    }
+
+    /// Limit what the efforts of a step apply together to a revolute (N·m) or prismatic
+    /// (N) robot joint, before the first step.
+    pub fn set_robot_joint_effort_limit(
+        &mut self,
+        id: JointId,
+        limit: f64,
+    ) -> Result<(), PhysicsError> {
+        self.solver
+            .set_robot_joint_effort_limit(id, limit)
             .map_err(engine_error)
     }
 
