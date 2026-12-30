@@ -65,6 +65,8 @@ pub(super) struct PrimitiveSurface {
     /// Of each part of a compound.
     pub(super) part_friction: Option<std::sync::Arc<[f64]>>,
     pub(super) restitution: Option<Restitution>,
+    /// The body gets no collider.
+    pub(super) absent: bool,
 }
 
 impl PrimitiveSurface {
@@ -76,6 +78,7 @@ impl PrimitiveSurface {
         if let Some(restitution) = self.restitution {
             restitution.apply(shape);
         }
+        shape.set_enabled(!self.absent);
     }
 }
 

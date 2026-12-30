@@ -1585,14 +1585,24 @@ impl WorldIo {
         request: ControlRequest,
         accepted: bool,
     ) -> std::result::Result<(), crate::Error> {
+        self.reply(
+            request,
+            &Boolean {
+                data: accepted,
+                ..Default::default()
+            },
+        )
+    }
+
+    pub(super) fn reply(
+        &self,
+        request: ControlRequest,
+        answer: &Boolean,
+    ) -> std::result::Result<(), crate::Error> {
         if self.session.is_closed() {
             return Err(crate::Error::WorldClosed);
         }
-        let bytes = Boolean {
-            data: accepted,
-            ..Default::default()
-        }
-        .encode_to_vec();
+        let bytes = answer.encode_to_vec();
         if bytes.len() > self.max_message_bytes {
             return Err(crate::Error::WorldNetwork(
                 "Boolean exceeds message limit".into(),
