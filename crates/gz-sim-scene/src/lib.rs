@@ -146,7 +146,9 @@ pub use weld::{WeldError, links_welded, release_weld, touching_links, weld_links
 pub use world_edit::{ModelState, WorldEditError, model_state, model_visual_pose, set_model_state};
 mod state_log;
 pub use state_log::{StateDifference, first_state_difference, state_hash, write_state};
+mod world_create;
 mod world_spawn;
+pub use world_create::{CreateError, ModelSource, create_model};
 pub use world_spawn::{ModelTemplate, prepare_model_template, spawn_model_template};
 mod imu_lifecycle;
 mod imu_reference;
@@ -232,7 +234,8 @@ fn centered(translation: [f64; 3]) -> bool {
     translation.into_iter().all(|v| v.abs() <= POSE_TOLERANCE)
 }
 
-fn identity(pose: Transform) -> bool {
+fn identity(pose: impl Into<WorldPose>) -> bool {
+    let pose = pose.into();
     centered(pose.translation)
         && centered([pose.rotation[0], pose.rotation[1], pose.rotation[2]])
         && (pose.rotation[3].abs() - 1.0).abs() <= POSE_TOLERANCE
@@ -876,6 +879,20 @@ fn load_world_with_automatic_owner(
         world_name,
         "per-point Coulomb friction requires local Rapier or local multi-fidelity",
     )?;
+    let sdf = sdformat::load_str(xml, source, resolver)?;
+    let (sim, _) = load_parsed_world(sdf, world_name, options, runtime, clock, named_imu_streams)?;
+    Ok(sim)
+}
+
+/// Returns the document too. The options must be ones that the callers admit.
+fn load_parsed_world(
+    mut sdf: Sdf,
+    world_name: &str,
+    options: WorldLoadOptions<'_>,
+    runtime: WorldRuntimeOptions<'_>,
+    clock: Option<(UpdateInfo, bool)>,
+    named_imu_streams: bool,
+) -> Result<(Simulation, Sdf), LoadError> {
     let gpu_adapter = runtime.gpu_adapter;
     let WorldLoadOptions {
         step: step_override,
@@ -899,7 +916,6 @@ fn load_world_with_automatic_owner(
         world_name,
         "gpu-batch engine requires the gpu-batch Cargo feature",
     )?;
-    let mut sdf = sdformat::load_str(xml, source, resolver)?;
     sdf.validate_non_frame_poses()?;
     let world_index = sdf
         .worlds
@@ -1269,7 +1285,7 @@ fn load_world_with_automatic_owner(
     joint_posture::install(&mut sim, joint_postures, &sdf, &sdf.worlds[world_index])?;
     scheduled_link_force::install(&mut sim, force_schedule)?;
     apply_link_wrench::install(&mut sim);
-    Ok(sim)
+    Ok((sim, sdf))
 }
 
 fn retain_camera_sensors(
@@ -1413,6 +1429,16 @@ fn spawn_surface_link(
     } else {
         backend.spawn_link(spec, rotation, Some(inertia))
     }
+}
+
+/// As `<allow_auto_disable>false` asks.
+fn keep_body_awake(backend: &mut PhysicsBackend, body: BodyId) -> Result<(), PhysicsError> {
+    if let Some(native) = backend.downcast_mut::<MultiFidelityBackend>() {
+        native.keep_body_awake(body)?;
+    } else if let Some(native) = backend.downcast_mut::<RapierBackend>() {
+        native.keep_body_awake(body)?;
+    }
+    Ok(())
 }
 
 fn build_model(
@@ -1641,9 +1667,25 @@ fn build_model(
         let collisions: Vec<_> = link.collisions.iter().filter(|c| solid(c)).collect();
         // Scenery such as a floor marking: it shows, and nothing can touch it.
         let scenery = is_static && local_engine && collisions.is_empty() && link.sensors.is_empty();
+        // A jointed link moves with its robot, whether or not anything can touch it.
+        // The tiers and the reduced solver of an articulation look at its colliders.
+        let untouchable = context.engine == PhysicsEngine::MultiFidelity
+            && !is_static
+            && prescribed.is_none()
+            && collisions.is_empty()
+            && model.joints.iter().any(|joint| {
+                [&joint.parent, &joint.child].into_iter().any(|end| {
+                    sdf.resolve_name(&model.scoped_name, end)
+                        .is_ok_and(|end| end == *name)
+                })
+            })
+            && !reduced_plan
+                .as_ref()
+                .is_some_and(joints::ReducedPlan::needs_uniform_links);
         require(
             observer
                 || scenery
+                || untouchable
                 || (gpu_arm && collisions.is_empty())
                 || collisions.len() == 1
                 || (context.contact_compounds && (1..=2).contains(&collisions.len()))
@@ -1899,10 +1941,11 @@ fn build_model(
             }
             None => {
                 let spec = BodySpec {
-                    shape: match solids[0].geometry {
-                        PartGeometry::Primitive(shape) => shape,
-                        // The parts give a link with a hull its shape.
-                        PartGeometry::ConvexHull(_) => Shape::Sphere { radius: 1. },
+                    shape: match solids.first().map(|part| &part.geometry) {
+                        Some(&PartGeometry::Primitive(shape)) => shape,
+                        // The parts give a link with a hull its shape, and none has any
+                        // where nothing touches the link.
+                        Some(PartGeometry::ConvexHull(_)) | None => Shape::Sphere { radius: 1. },
                     },
                     position: pose.translation,
                     velocity: velocity.linear_at_com,
@@ -1933,7 +1976,17 @@ fn build_model(
                                     rotation: part.orientation,
                                 })
                         });
-                    let id = if compound && context.contact_compounds {
+                    let id = if untouchable {
+                        backend
+                            .downcast_mut::<MultiFidelityBackend>()
+                            .expect("robot joints need the multi-fidelity engine")
+                            .spawn_untouchable_link(
+                                spec,
+                                rotation,
+                                inertia,
+                                reduced_plan.is_some(),
+                            )?
+                    } else if compound && context.contact_compounds {
                         backend
                             .downcast_mut::<gz_physics_rapier::RapierBackend>()
                             .expect("validated Rapier contact plan")
@@ -2013,11 +2066,7 @@ fn build_model(
                         && model.joints.is_empty()
                         && backend.is_dynamic(id) == Some(true)
                     {
-                        if let Some(native) = backend.downcast_mut::<MultiFidelityBackend>() {
-                            native.keep_body_awake(id)?;
-                        } else if let Some(native) = backend.downcast_mut::<RapierBackend>() {
-                            native.keep_body_awake(id)?;
-                        }
+                        keep_body_awake(backend, id)?;
                     }
                     if !model.joints.is_empty() || (top_level && model.links.len() > 1) {
                         let group = sim

@@ -90,15 +90,13 @@ projection matrix sent to Bevy; it does not ray-cast or synthesize a trajectory.
 Authoritative camera/box transforms remain f64 before render conversion.
 
 Native gz-sensors `8ddf4c17` integration `depth_camera.cc` requires centre-face
-depth within `DEPTH_TOL=1e-4` and background/far positive infinity. Its near-range
-negative-infinity behavior is outside this slice: a single raster depth texture
-cannot distinguish near-clipped geometry from empty background. Every oriented
-box must have all eight f64 camera-local corners strictly beyond the near plane.
-Touching/intersecting/behind boxes are refused before snapshot mutation or
-readback cancellation, even if outside the horizontal/vertical field of view.
-Rotated cameras, world-origin rebasing and asymmetric pinhole intrinsics reuse
-the existing frame/calibration API. No native original-case, native near-range,
-physical GPU or whole depth/RGBD sensor completion is claimed.
+depth within `DEPTH_TOL=1e-4` and background/far positive infinity. As in
+gz-rendering's Ogre 2 depth camera, the image is rendered from 0.9 of the near
+distance, and a surface nearer than the near plane reads negative infinity. One
+nearer still is not seen, nor is anything behind the camera. Rotated cameras,
+world-origin rebasing and asymmetric pinhole intrinsics reuse the existing
+frame/calibration API. No native original-case, physical GPU or whole depth/RGBD
+sensor completion is claimed.
 
 Only explicit depth mode sets the camera to one sample and enables COPY_SRC on
 its depth attachment. Bevy 0.20 `core_3d` uses Depth32Float, and the main opaque
@@ -123,7 +121,7 @@ depth-mode work when none was installed. `Snapshot`, RGBA `Frame`, all old test
 assertions and protocol/client/worker contracts remain unchanged.
 
 Source regression controls cover inverse-projection axial depth and invalid raw
-samples, oriented f64 near-plane admission, actual GPU box-face/background/far
+samples, surfaces before the near plane, actual GPU box-face/background/far
 and empty output, asymmetric intrinsics/camera rotation/origin rebasing,
 occlusion, invalid-admission atomicity during real readback, shared-slot
 cancellation/retirement/successor stamps and full-frame calibrated RGBA restoration.
@@ -214,15 +212,11 @@ calibrated metric-depth path. The cache remains one unit box, one fixed
 Box depth API and RGB APIs retain their behavior. This is Source preparation;
 verification and M68 qualification remain pending.
 
-Admission first checks the existing conservative oriented-box near policy,
-using local dimensions `(2r,2r,length)`, `(2r,2r,2r)` or twice the ellipsoid radii.
-Every corner must be forward of the near plane. This restriction can refuse a
-curved surface that would otherwise have a safe visible patch; it does not add
-native near-range −INF semantics. The complete dimension/f32/ID/color/pose/
-calibration/count/busy preflight precedes scene mutation or capture cancellation.
-The successful primitive install then restores single-sample depth COPY_SRC
-mode. RGB transitions restore the old RGB camera mode, and both kinds share the
-same bounded capture slot until actual pending callbacks retire.
+The complete dimension/f32/ID/color/pose/calibration/count/busy preflight
+precedes scene mutation or capture cancellation. The successful primitive
+install then restores single-sample depth COPY_SRC mode. RGB transitions restore
+the old RGB camera mode, and both kinds share the same bounded capture slot
+until actual pending callbacks retire.
 
 Depth is optical-forward axial metres from the actual stored finite-mesh depth
 attachment, with clear and far clipping represented by positive infinity.

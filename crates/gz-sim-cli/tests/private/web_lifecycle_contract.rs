@@ -776,3 +776,29 @@ fn detached_models_cannot_publish_visuals_without_a_catalog_owner() {
     assert_eq!(lifecycle.encode_catalog(&sim, &scene).unwrap(), expected);
     Catalog::decode(&expected, &scene).unwrap();
 }
+
+#[test]
+fn room_to_change_covers_the_longest_flags_and_epoch() {
+    // `free` bytes short of the limit.
+    let filled = |free: usize| {
+        let mut value = catalog();
+        value.templates[0].label.clear();
+        let used = value.encode().unwrap().len();
+        value.templates[0].label = "x".repeat(snapshot::MAX_BYTES - used - free);
+        value
+    };
+    // Twenty digits of an epoch, and `false` for each `true` of one model.
+    assert!(filled(22).check_room_to_change().is_ok());
+    let tight = filled(21);
+    assert!(tight.encode().is_ok());
+    for refused in [tight, {
+        let mut oversized = filled(0);
+        oversized.templates[0].label.push('x');
+        oversized
+    }] {
+        assert_eq!(
+            refused.check_room_to_change().unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+}

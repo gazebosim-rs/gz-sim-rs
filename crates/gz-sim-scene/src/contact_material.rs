@@ -55,8 +55,9 @@ pub(super) fn parse(
             return Err(invalid());
         }
         let link = node.attribute("link").ok_or_else(invalid)?;
+        let touches = |c: &sdformat::Collision| !crate::touches_nothing(&c.surface);
         let mut links = model.links.iter();
-        let link_model = links.find(|l| l.name == link && !l.collisions.is_empty());
+        let link_model = links.find(|l| l.name == link && l.collisions.iter().any(touches));
         let collisions = &link_model.ok_or_else(invalid)?.collisions;
         let value = node
             .text()

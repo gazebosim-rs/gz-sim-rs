@@ -404,6 +404,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                     mixed_pair: args.camera_mixed_pair,
                 },
                 live::InputOptions {
+                    resources: Some(resolver),
                     record: args.record_inputs,
                     replay: args.replay_inputs,
                 },
