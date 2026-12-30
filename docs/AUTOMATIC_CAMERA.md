@@ -4,8 +4,14 @@
 
 `CameraServer` in `gz-camera-output` composes the existing headless `Server` and
 single-camera output pump. A recognized, bare
-`gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and exactly one
-supported loaded camera are required. The camera has one of the supported
+`gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and one to 16
+supported loaded cameras are required: `CameraServer::new_with_server_session` takes
+any mix of RGB, depth and RGBD cameras, `CameraServer::new` one. Each camera that has an
+image subscriber runs its own renderer process, and one that fails ends the run.
+The simulation loop publishes the images: on a workstation with 16 cameras, 30 images
+of 640×480 a second from each halved its speed, and it paused 0.7 s for the renderers
+to exit on a reset. Two cameras whose topics lack `<camera_info_topic>` may derive the
+same one, which is refused. A camera has one of the supported
 [image sizes](CAMERA_CALIBRATION.md#image-sizes) and the existing calibration,
 visual and capture limits. Camera metadata
 without that world intent retains the manual API; it does not activate output.
@@ -18,9 +24,21 @@ application slice. These are scope limits, not native-invalid input.
 The ordinary Server refuses configured camera execution with
 `CameraOutputRequired` before creating world IO. A configured empty world stays
 headless. `with_external_camera_output` is an explicit ownership contract for the
-one validated camera ID, not a renderer inside Server. Only the camera crate
+validated camera ID, and `with_external_cameras` for all those of a world, not a
+renderer inside Server. Only the camera crate
 depends on Server; neither default Server nor CLI gains a rendering dependency.
 CLI ownership and full native Sensors/Manager behavior remain pending.
+
+## RGBD cameras
+
+An `rgbd_camera` renders color and depth at once. Its `<topic>`, or by default its
+scoped name, is the parent of its topics, as in Gazebo: `image`, `depth_image` and
+`camera_info`. Both images have the same stamp, frame and calibration, and an image
+without a subscriber is not sent. Its `points` topic is not served; a node such as
+`depth_image_proc` can derive the cloud. Skewed intrinsics without a `<projection>` are
+refused. The color image is not antialiased, since its pixels are those of the depth
+image, and every visual must be beyond the camera's near plane, as for a `depth_camera`:
+one behind the camera ends the run.
 
 ## Preparation and ownership
 
@@ -52,7 +70,7 @@ identity/epoch retirement checks as pumping. It belongs outside the critical
 step and can retire invalid native state. Matching remains advisory; actual
 native receipts establish delivery.
 
-One acquisition remains the bound. A full update may advance physics before a
+One acquisition per camera remains the bound. A full update may advance physics before a
 camera error such as Busy. The error is returned; no capture or frame is silently
 retried. Phase consumption follows the existing scheduler, including no-demand,
 partial-info, failure and pause semantics. Explicit steps while configured paused

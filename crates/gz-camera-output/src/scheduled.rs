@@ -185,6 +185,10 @@ impl ScheduledCameraOutput {
         self.output.pump(sim)
     }
 
+    pub(crate) fn begin_retire(&mut self) {
+        self.output.begin_retire();
+    }
+
     /// Join the existing client outside stepping. Invalidated owners still must
     /// be dropped and prepared again; retirement does not rebind scene identity.
     pub fn retire(&mut self) {

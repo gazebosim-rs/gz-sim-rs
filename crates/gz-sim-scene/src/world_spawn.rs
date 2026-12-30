@@ -16,6 +16,7 @@ struct TemplateVisual {
     geometry: Arc<Geometry>,
     properties: sdformat::VisualProperties,
     material: Option<Box<sdformat::Material>>,
+    surface: Option<super::visual_rays::Surface>,
 }
 
 /// An immutable copy of one admitted loaded model's construction parameters.
@@ -258,6 +259,7 @@ pub(super) fn prepare_one_link(
                 geometry: geometry.0.clone(),
                 properties: visual.properties.clone(),
                 material: visual.material.clone(),
+                surface: source.get().cloned(),
             })
         })
         .collect::<Result<_, WorldEditError>>()?;
@@ -590,6 +592,9 @@ fn spawn_bound_model(
             VisualGeometry(visual.geometry.clone()),
             VisualProperties(visual.properties.clone()),
         ));
+        if let Some(surface) = &visual.surface {
+            world.entity_mut(entity).insert(surface.clone());
+        }
         if let Some(material) = &visual.material {
             world
                 .entity_mut(entity)

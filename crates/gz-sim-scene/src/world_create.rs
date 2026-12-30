@@ -3,7 +3,8 @@
 //! Models that a running world gets from SDF.
 use super::{
     EntityKind, LoadError, LocalName, PhysicsBackend, PhysicsEngine, SdfDefaultFriction,
-    WorldEditError, WorldLoadOptions, WorldPose, WorldRuntimeOptions, load_parsed_world,
+    WorldEditError, WorldLoadOptions, WorldPose, WorldRuntimeOptions, lidar, load_parsed_world,
+    visual_rays,
     world_spawn::{prepare_one_link, spawn_named_model},
 };
 use bevy_ecs::hierarchy::ChildOf;
@@ -97,7 +98,10 @@ pub fn create_model(
     let resolver = Requested { model, resolver };
     let sdf = sdformat::load_str(WORLD, "create", &resolver).map_err(LoadError::from)?;
     // This admits what any world does, before the running one changes.
-    let (alone, sdf) = load_parsed_world(sdf, "create", options, runtime, None, false)?;
+    let (mut alone, sdf) = load_parsed_world(sdf, "create", options, runtime, None, false)?;
+    if lidar::sees_visuals(sim.world()) {
+        visual_rays::prepare(&mut alone)?;
+    }
     let [model] = &sdf.worlds[0].models[..] else {
         return Err(CreateError::Parts);
     };
