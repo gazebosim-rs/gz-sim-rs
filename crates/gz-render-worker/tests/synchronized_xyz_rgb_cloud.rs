@@ -41,10 +41,10 @@ fn config(endpoint: Option<&str>) -> zenoh::Config {
             "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
             "transport":{
                 "shared_memory":{"enabled":false},
-                // One existing TCP priority pipeline, with unchanged default
-                // batch/queue capacities: the combined cohort spans batches.
+                // One TCP priority pipeline. A cohort spans more batches than the default
+                // queue of two holds, which drops the rest while its sender is stalled.
                 "unicast":{"qos":{"enabled":false}},
-                "link":{"tx":{"batch_size":65535,"queue":{"size":{"data":2}}}}
+                "link":{"tx":{"batch_size":65535,"queue":{"size":{"data":8}}}}
             }
         })
         .to_string(),
