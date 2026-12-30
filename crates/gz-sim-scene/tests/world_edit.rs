@@ -4,8 +4,9 @@
 use gz_physics::PhysicsBackend;
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    BodyHandle, ModelState, Name, PhysicsEngine, Velocity, WorldPose, load_world_with_sdf_step,
-    model_state, model_visual_pose, remove_model, reset_loaded_world, set_model_state,
+    BodyHandle, ImuSample, LidarSample, ModelState, Name, PhysicsEngine, Velocity, WorldPose,
+    admit_model_removal, load_world_with_sdf_step, model_state, model_visual_pose, remove_model,
+    reset_loaded_world, set_model_state,
 };
 use sdformat::NoResources;
 
@@ -119,14 +120,55 @@ fn invalid_requests_leave_native_and_ecs_state_exactly_unchanged() {
 }
 
 #[test]
-fn sensor_models_and_other_engines_are_not_silently_admitted() {
-    let mut sim = scene(
-        "<sensor name='imu' type='imu'><always_on>true</always_on><update_rate>100</update_rate></sensor>",
-        PhysicsEngine::Rapier,
-    );
+fn sensors_move_with_their_model_and_do_not_feel_the_edit() {
+    let imu = "<sensor name='imu' type='imu'><always_on>true</always_on><update_rate>1000</update_rate></sensor>";
+    let lidar = "<sensor name='scan' type='lidar'><pose>1 0 0 0 0 0</pose><always_on>true</always_on><update_rate>1000</update_rate><lidar><scan><horizontal><samples>3</samples><resolution>1</resolution><min_angle>-0.1</min_angle><max_angle>0.1</max_angle></horizontal></scan><range><min>0.1</min><max>50</max><resolution>0.001</resolution></range></lidar></sensor>";
+    let mut sim = scene(&[imu, lidar].concat(), PhysicsEngine::Rapier);
+    sim.step_exact(2).unwrap();
     let a = id(&sim, "w::a");
-    assert!(model_state(&sim, a).is_err());
-    assert!(set_model_state(&mut sim, a, replacement()).is_err());
+    let b = id(&sim, "w::b");
+    // Far from where both stood, a facing b, whose near face is 3 m from the scanner.
+    let level = |x| ModelState {
+        translation: [x, 5.0, 6.0],
+        rotation: [0.0, 0.0, 0.0, 1.0],
+        linear_velocity: [0.0; 3],
+        angular_velocity: [0.0; 3],
+    };
+    let moving = ModelState {
+        rotation: [0.0, 0.0, 1.0, 0.0],
+        linear_velocity: [0.0, 2.0, 0.0],
+        ..level(4.0)
+    };
+    set_model_state(&mut sim, a, moving).unwrap();
+    set_model_state(&mut sim, b, level(-0.5)).unwrap();
+    let sensor = |sim: &Simulation, name: &str| entity_by_id(sim.world(), id(sim, name)).unwrap();
+    let scan = sensor(&sim, "w::a::body::scan");
+    assert_eq!(
+        sim.world().get::<WorldPose>(scan).unwrap().translation,
+        [3.0, 5.0, 6.0]
+    );
+    sim.step_exact(1).unwrap();
+    let imu = sensor(&sim, "w::a::body::imu");
+    let felt = sim
+        .world()
+        .get::<ImuSample>(imu)
+        .unwrap()
+        .reading
+        .as_ref()
+        .unwrap();
+    assert!(
+        felt.specific_force.iter().all(|a| a.abs() < 1e-6),
+        "{felt:?}"
+    );
+    let sample = sim.world().get::<LidarSample>(scan).unwrap();
+    assert!((sample.ranges[1] - 3.0).abs() < 1e-6, "{:?}", sample.ranges);
+    // An editor would leave its topics behind.
+    assert!(admit_model_removal(&sim, a).is_err());
+    assert!(admit_model_removal(&sim, b).is_ok());
+}
+
+#[test]
+fn other_engines_are_not_silently_admitted() {
     let mut tpe = scene("", PhysicsEngine::Tpe);
     let a = id(&tpe, "w::a");
     assert!(model_state(&tpe, a).is_err());
