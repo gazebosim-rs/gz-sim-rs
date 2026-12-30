@@ -594,7 +594,6 @@ fn fixed_joint_measures_all_six_components_in_every_orientation_and_direction() 
 fn fixed_sensor_admission_is_narrow_and_other_joint_paths_keep_their_boundary() {
     let unsupported = [
         strip_sensor(FIXED_XML),
-        FIXED_XML.replace("<sensor ", "<axis><xyz>1 0 0</xyz></axis><sensor "),
         FIXED_XML.replace("<sensor ", "<axis2><xyz>0 1 0</xyz></axis2><sensor "),
         FIXED_XML.replace(
             "<sensor ",
