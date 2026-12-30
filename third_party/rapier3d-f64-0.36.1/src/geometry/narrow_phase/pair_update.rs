@@ -395,12 +395,14 @@ pub(super) fn process_pair(
         };
 
         outcome = OUTCOME_FULL;
-        let friction = CoefficientCombineRule::combine(
-            co1.material.friction,
-            co2.material.friction,
-            co1.material.friction_combine_rule,
-            co2.material.friction_combine_rule,
-        );
+        let friction = |manifold: &crate::geometry::ContactManifold| {
+            CoefficientCombineRule::combine(
+                co1.friction_of_part(manifold.subshape1),
+                co2.friction_of_part(manifold.subshape2),
+                co1.material.friction_combine_rule,
+                co2.material.friction_combine_rule,
+            )
+        };
         let support_stiffness = co1.support_stiffness * co2.support_stiffness;
         let restitution = CoefficientCombineRule::combine(
             co1.material.restitution,
@@ -517,7 +519,11 @@ pub(super) fn process_pair(
         // Soft-surface pairs keep one manifold per triangle: the soft-body solver needs each
         // point's triangle (the manifold's subshape id), which a cluster loses.
         #[cfg(feature = "dim3")]
-        let use_clusters = contact_clustering && rigid.manifolds.len() > 1 && !soft_surface_pair;
+        let use_clusters = contact_clustering
+            && rigid.manifolds.len() > 1
+            && !soft_surface_pair
+            && !co1.has_part_friction()
+            && !co2.has_part_friction();
         #[cfg(not(feature = "dim3"))]
         let use_clusters = {
             // Contact clustering isn’t implemented in 2D (manifolds hold at
@@ -546,7 +552,7 @@ pub(super) fn process_pair(
                 manifold.data.rigid_body1 = rb_handle1;
                 manifold.data.rigid_body2 = rb_handle2;
                 manifold.data.solver_flags = solver_flags;
-                manifold.data.friction = friction;
+                manifold.data.friction = friction(manifold);
                 manifold.data.restitution = restitution;
                 manifold.data.support_stiffness = support_stiffness;
                 manifold.data.relative_dominance =
@@ -578,7 +584,7 @@ pub(super) fn process_pair(
             manifold.data.rigid_body1 = rb_handle1;
             manifold.data.rigid_body2 = rb_handle2;
             manifold.data.solver_flags = solver_flags;
-            manifold.data.friction = friction;
+            manifold.data.friction = friction(manifold);
             manifold.data.restitution = restitution;
             manifold.data.support_stiffness = support_stiffness;
             manifold.data.relative_dominance =

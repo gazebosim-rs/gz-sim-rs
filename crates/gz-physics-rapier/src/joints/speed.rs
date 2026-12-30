@@ -220,12 +220,13 @@ impl RapierBackend {
     /// the actual acceleration.
     pub fn screw_stop_resolution_rate(&self, id: JointId) -> Option<f64> {
         let c = self.joints.records.get(&id)?.initial;
-        let JointMotion::Screw { effort_limit, .. } = c.motion else {
+        let JointMotion::Screw { .. } = c.motion else {
             return None;
         };
         let Some(AxisCap::Bounded { limit, .. }) = &self.joints.speed_caps.get(&id)?[0] else {
             return None;
         };
+        let effort_limit = c.effort_limit;
         if !effort_limit.is_finite() || effort_limit <= 0. {
             return None;
         }

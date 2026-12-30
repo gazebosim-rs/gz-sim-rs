@@ -262,7 +262,6 @@ fn manual_auto_false_and_zero_retain_backend_mass_inertia_and_wrench_policy() {
 
 #[test]
 fn standalone_lidar_aliases_do_not_enable_scene_sensor_execution() {
-    let mut admitted_cpu_lidars = 0;
     let body = "<scan><horizontal><samples>2</samples><resolution>1</resolution><min_angle>0</min_angle><max_angle>1</max_angle></horizontal></scan><range><min>0.1</min><max>10</max><resolution>0.01</resolution></range>";
     for alias in ["lidar", "ray", "gpu_lidar", "gpu_ray"] {
         let element = format!("<{alias}>{body}</{alias}>");
@@ -308,7 +307,7 @@ fn standalone_lidar_aliases_do_not_enable_scene_sensor_execution() {
             2
         );
         for engine in ENGINES {
-            if matches!(alias, "lidar" | "ray") && matches!(engine, PhysicsEngine::Rapier) {
+            if matches!(engine, PhysicsEngine::Rapier) {
                 let sim = load_world_with_sdf_step(
                     &xml,
                     "lidar-world.sdf",
@@ -325,7 +324,6 @@ fn standalone_lidar_aliases_do_not_enable_scene_sensor_execution() {
                     2,
                     [0.0; 3],
                 );
-                admitted_cpu_lidars += 1;
                 continue;
             }
             assert!(matches!(
@@ -337,5 +335,4 @@ fn standalone_lidar_aliases_do_not_enable_scene_sensor_execution() {
             ));
         }
     }
-    assert_eq!(admitted_cpu_lidars, 2);
 }

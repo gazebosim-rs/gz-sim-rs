@@ -634,6 +634,7 @@ fn full_control_ingress_rejects_query_without_mutating_cpu_or_losing_accepted_qu
         Err(mpsc::TryRecvError::Empty)
     ));
     let mut counters = Counters::default();
+    crate::inputs::start(&mut simulation);
     rates
         .poll(
             &mut simulation,
@@ -642,6 +643,15 @@ fn full_control_ingress_rejects_query_without_mutating_cpu_or_losing_accepted_qu
         )
         .unwrap();
     assert_eq!(counters.imu_rates_applied, 1);
+    let recorded = crate::inputs::take(&mut simulation);
+    let recorded: Vec<_> = recorded.iter().map(|timed| timed.input).collect();
+    assert_eq!(
+        recorded,
+        [Input::ImuRate {
+            sensor: id,
+            rate: 200.0
+        }]
+    );
     assert_eq!(counters.imu_rates_ignored, 0);
     assert_eq!(counters.imu_rates_rejected, 0);
     assert_eq!(
