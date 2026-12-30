@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `/world/<name>/set_pose` and `/world/<name>/set_pose_vector`, upstream's
 //! UserCommands services. Unlike upstream, a reply says whether the pose was set.
-use crate::{Error, Server, world_io::ControlRequest};
+use crate::{Error, Input, Server, world_io::ControlRequest};
 use bevy_ecs::hierarchy::ChildOf;
 use gz_sim_core::{EntityId, Simulation};
 use gz_sim_proto::{
@@ -46,15 +46,8 @@ impl Server {
                 .all(|(pose, model)| model.is_some_and(|model| self.set_pose(model, pose)))
     }
 
-    /// Put a model at `pose`, moving as it moves now, in a world that admits edits.
+    /// Put a model at `pose`, in a world that admits edits.
     fn set_pose(&mut self, model: u64, pose: &Pose) -> bool {
-        // Its carrier would take it back on the next step.
-        if gz_sim_scene::payload_carrier(&self.simulation, model).is_some() {
-            return false;
-        }
-        let Ok(now) = gz_sim_scene::model_state(&self.simulation, model) else {
-            return false;
-        };
         let position = pose.position.as_ref().map_or([0.0; 3], |p| [p.x, p.y, p.z]);
         let rotation = pose
             .orientation
@@ -66,14 +59,39 @@ impl Server {
         let Some(rotation) = rotation else {
             return false;
         };
+        self.place_model(model, position, rotation)
+    }
+
+    /// Put a model at a pose, moving as it moves now, in a world that admits edits.
+    pub(super) fn place_model(
+        &mut self,
+        model: u64,
+        position: [f64; 3],
+        orientation: [f64; 4],
+    ) -> bool {
+        // Its carrier would take it back on the next step.
+        if gz_sim_scene::payload_carrier(&self.simulation, model).is_some() {
+            return false;
+        }
+        let Ok(now) = gz_sim_scene::model_state(&self.simulation, model) else {
+            return false;
+        };
         let state = ModelState {
             translation: position,
-            rotation,
+            rotation: orientation,
             ..now
         };
-        let set = gz_sim_scene::set_model_state(&mut self.simulation, model, state).is_ok();
-        self.counters.poses_set += u64::from(set);
-        set
+        if gz_sim_scene::set_model_state(&mut self.simulation, model, state).is_err() {
+            return false;
+        }
+        self.counters.poses_set += 1;
+        let input = Input::SetPose {
+            model,
+            position,
+            orientation,
+        };
+        crate::inputs::record(&mut self.simulation, input);
+        true
     }
 }
 

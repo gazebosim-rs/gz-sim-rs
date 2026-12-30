@@ -140,8 +140,24 @@ struct Args {
     /// Record admitted scene/poses and committed browser controls into a new local directory.
     #[arg(long, requires = "web_lifecycle", conflicts_with_all = ["replay", "camera_worker"])]
     record_scene: Option<PathBuf>,
+    /// Write each input that changes the world, with the step it takes effect on, to this new file.
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "server",
+        conflicts_with = "camera_worker"
+    )]
+    record_inputs: Option<PathBuf>,
+    /// Apply the inputs a run recorded, each on its step, to repeat that run.
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "server",
+        conflicts_with = "camera_worker"
+    )]
+    replay_inputs: Option<PathBuf>,
     /// Present a finalized local recording read-only; no native world is created.
-    #[arg(long, requires = "web_viewer", conflicts_with_all = ["web_lifecycle", "camera_worker", "run", "iterations", "step_ns", "resource_path", "fuel_cache_path", "fuel_download"])]
+    #[arg(long, requires = "web_viewer", conflicts_with_all = ["web_lifecycle", "camera_worker", "record_inputs", "replay_inputs", "run", "iterations", "step_ns", "resource_path", "fuel_cache_path", "fuel_download"])]
     replay: bool,
     /// Trusted absolute offscreen worker executable (requires the rgb-camera build feature).
     #[arg(long, requires = "server")]
@@ -378,7 +394,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 args.web_http_port,
             )
         } else {
-            live::run_with_camera_http_port(
+            live::run_with_inputs(
                 simulation,
                 &args.world,
                 args.run,
@@ -386,6 +402,10 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 live::CameraOptions {
                     worker: args.camera_worker,
                     mixed_pair: args.camera_mixed_pair,
+                },
+                live::InputOptions {
+                    record: args.record_inputs,
+                    replay: args.replay_inputs,
                 },
                 viewer,
                 args.web_http_port,

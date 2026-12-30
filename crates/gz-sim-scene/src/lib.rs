@@ -58,7 +58,8 @@ mod scheduled_link_force;
 pub use apply_link_wrench::{
     APPLY_LINK_WRENCH_CAPACITY, ApplyLinkWrenchConfiguration, ApplyLinkWrenchError,
     ApplyLinkWrenchMode, apply_link_wrench_active, clear_apply_link_wrench,
-    discard_apply_link_wrenches, queue_apply_link_wrench,
+    discard_apply_link_wrenches, drop_persistent_link_wrenches, pending_link_wrench_clears,
+    queue_apply_link_wrench,
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,

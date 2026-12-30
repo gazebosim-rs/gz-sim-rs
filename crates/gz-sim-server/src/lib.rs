@@ -21,6 +21,7 @@ mod forces;
 #[cfg(feature = "gpu-batch")]
 pub mod gpu_control;
 mod imu_io;
+mod inputs;
 mod joint_controller_io;
 mod joint_controllers;
 mod joint_state;
@@ -44,6 +45,7 @@ mod set_physics;
 mod set_pose;
 mod world_io;
 
+pub use inputs::{Input, InvalidInput, TimedInput};
 pub use options::{ServerOptions, SetupError, as_valid_topic};
 
 use bevy_ecs::entity::Entity;
@@ -254,6 +256,8 @@ pub struct Counters {
     pub invalid_pose_frames: u64,
     pub physics_set: u64,
     pub physics_requests_rejected: u64,
+    pub scheduled_inputs_applied: u64,
+    pub scheduled_inputs_rejected: u64,
     pub poses_set: u64,
     pub pose_requests_rejected: u64,
     pub removals_queued: u64,
@@ -1446,6 +1450,7 @@ pub struct Server {
     pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
     real_time_factor: f64,
+    scheduled_inputs: inputs::Scheduled,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
@@ -1965,6 +1970,7 @@ impl Server {
             pose_requests,
             physics_requests,
             real_time_factor,
+            scheduled_inputs: inputs::Scheduled::default(),
             rates,
             forces,
             diff_drive,
@@ -2466,8 +2472,12 @@ impl Server {
         if self.reset_failed {
             return Err(Error::ResetStreams);
         }
+        self.apply_scheduled_inputs();
         if self.pending_reset {
+            let (epoch, time) = (self.simulation.epoch(), self.simulation.elapsed());
             self.prepared_reset = Some(self.reset_scene()?);
+            let input = Input::Reset;
+            inputs::record_at(&mut self.simulation, TimedInput { epoch, time, input });
         }
         Ok(())
     }
@@ -2528,6 +2538,7 @@ impl Server {
         let info = if let Some(info) = self.prepared_reset.take() {
             info
         } else {
+            inputs::record_clears(&mut self.simulation);
             self.simulation.tick()?
         };
         let real = if resetting {
@@ -2724,6 +2735,8 @@ impl Server {
         }
         self.poll_diff_drive()?;
         self.poll_joint_controllers()?;
+        // Where those over the wire take effect.
+        self.apply_scheduled_inputs();
         Ok(info)
     }
 
