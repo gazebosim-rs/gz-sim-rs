@@ -831,6 +831,7 @@ fn shared_joint_admission_refuses_an_axis_removed_after_controller_configuration
         false,
         &["base_hinge", "tip_hinge"],
         false,
+        false,
     )
     .unwrap_err();
     assert!(

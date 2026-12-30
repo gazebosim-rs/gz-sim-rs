@@ -19,7 +19,7 @@ use std::{
     io,
     net::{Ipv4Addr, TcpListener},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
@@ -182,11 +182,19 @@ struct PausedView {
     catalog: Option<lifecycle::Catalog>,
 }
 
+/// Also of the check of created models, which the server owns.
+type SharedAssets = Arc<Mutex<Option<assets::Assets>>>;
+
+fn lock(assets: &SharedAssets) -> io::Result<MutexGuard<'_, Option<assets::Assets>>> {
+    let poisoned = |_| io::Error::other("gzweb assets lock poisoned");
+    assets.lock().map_err(poisoned)
+}
+
 pub(super) struct Bridge {
     paused_view: Option<PausedView>,
     last_network_publication: Instant,
     credit_connected: Arc<AtomicBool>,
-    assets: Option<assets::Assets>,
+    assets: SharedAssets,
     recording: Option<recording::Capture>,
     latest: Arc<Latest>,
     scan_connected: Arc<AtomicBool>,
@@ -198,6 +206,7 @@ pub(super) struct Bridge {
     sequence: u64,
     published: Instant,
     published_generation: u64,
+    published_epoch: u64,
 }
 
 fn next_scene_sequence(current: u64) -> io::Result<u64> {
@@ -385,7 +394,7 @@ impl Bridge {
             paused_view: None,
             last_network_publication: Instant::now(),
             credit_connected,
-            assets,
+            assets: Arc::new(Mutex::new(assets)),
             recording,
             latest,
             scan_connected,
@@ -397,6 +406,7 @@ impl Bridge {
             sequence: 0,
             published: Instant::now(),
             published_generation: 0,
+            published_epoch: sim.epoch(),
         })
     }
 
@@ -404,7 +414,8 @@ impl Bridge {
         if self.recording.is_some() {
             // Display updates are throttled; the final committed state may be newer.
             let sequence = next_scene_sequence(self.sequence)?;
-            let scene = snapshot::extract_with_assets(sim, world, sequence, self.assets.as_ref())?;
+            let assets = lock(&self.assets)?;
+            let scene = snapshot::extract_with_assets(sim, world, sequence, assets.as_ref())?;
             let catalog = self
                 .lifecycle
                 .as_ref()
@@ -417,6 +428,28 @@ impl Bridge {
                 .finish(&scene, &catalog);
         }
         Ok(())
+    }
+
+    /// Whether the viewer can show a world.
+    pub(super) fn check(
+        &self,
+        world: &str,
+    ) -> impl Fn(&Simulation, u64) -> Result<(), String> + use<> {
+        let (assets, world) = (self.assets.clone(), world.to_owned());
+        let catalogs = self.lifecycle.as_ref().map(|l| l.catalogs.clone());
+        move |sim, _| {
+            let shown = || {
+                let assets = lock(&assets)?;
+                // As long as any sequence is.
+                let scene = snapshot::extract_with_assets(sim, &world, u64::MAX, assets.as_ref())?;
+                scene.check_room_to_move()?;
+                match &catalogs {
+                    Some(catalogs) => catalogs.catalog(sim, &scene)?.check_room_to_change(),
+                    None => Ok(()),
+                }
+            };
+            shown().map_err(|error| error.to_string())
+        }
     }
 
     pub(super) fn scan_interested(&self) -> bool {
@@ -473,7 +506,7 @@ impl Bridge {
             && !lifecycle.pending.is_empty()
         {
             let sequence = next_scene_sequence(self.sequence)?;
-            lifecycle.apply(server, world, sequence, &mut self.assets)?;
+            lifecycle.apply(server, world, sequence, &mut *lock(&self.assets)?)?;
         }
         Ok(())
     }
@@ -486,7 +519,9 @@ impl Bridge {
         controls: Vec<(Pending, bool, u64)>,
     ) -> io::Result<()> {
         if self.worker.as_ref().is_some_and(JoinHandle::is_finished)
-            || self.assets.as_ref().is_some_and(|assets| !assets.healthy())
+            || lock(&self.assets)?
+                .as_ref()
+                .is_some_and(|assets| !assets.healthy())
         {
             return Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
@@ -494,22 +529,23 @@ impl Bridge {
             ));
         }
         let generation = self.connected.load(Ordering::Acquire);
+        // Before a model is created in the new epoch, which starts without any in a recording.
+        let reset = self.published_epoch != sim.epoch();
         if controls.is_empty()
             && !self
                 .lifecycle
                 .as_ref()
                 .is_some_and(lifecycle::Lifecycle::has_replies)
             && ((generation == 0 && self.recording.is_none())
-                || (generation == self.published_generation
+                || (!reset
+                    && generation == self.published_generation
                     && self.published.elapsed() < Duration::from_millis(34)))
         {
             return Ok(());
         }
         let sequence = next_scene_sequence(self.sequence)?;
-        let scene = match &self.assets {
-            Some(assets) => snapshot::extract_with_assets(sim, world, sequence, Some(assets))?,
-            None => snapshot::extract(sim, world, sequence)?,
-        };
+        let scene =
+            snapshot::extract_with_assets(sim, world, sequence, lock(&self.assets)?.as_ref())?;
         let encoded = Arc::new(snapshot::encode(&scene)?);
         let measured_scan = if self.scan_interested() {
             Some(Arc::new(scan::encode(sim)?))
@@ -610,7 +646,7 @@ impl Bridge {
             )?;
         }
         if self.lifecycle.is_some()
-            && let Some(assets) = &mut self.assets
+            && let Some(assets) = &mut *lock(&self.assets)?
         {
             assets.retain_aliases(&scene.visual_ids().collect());
         }
@@ -651,6 +687,7 @@ impl Bridge {
         self.paused_view = paused_view;
         self.published = Instant::now();
         self.published_generation = generation;
+        self.published_epoch = sim.epoch();
         if let Some(lifecycle) = &mut self.lifecycle {
             lifecycle.send_replies(
                 encoded,

@@ -92,6 +92,39 @@ impl Construction {
 }
 
 impl RapierBackend {
+    /// The solver passes that chains of damped joints need to agree within a step, more
+    /// for a longer step and for lighter links. Fitted to arms of three and six
+    /// hinges at steps up to 4 ms, whose angles stay within a few milliradians.
+    pub(crate) fn pace_damped_joints(&mut self, dt: f64) {
+        if self.joints.paced.replace(dt) == Some(dt) {
+            return;
+        }
+        for joint in self.joints.records.values() {
+            let initial = joint.initial;
+            let Some(spring) = initial.spring else {
+                continue;
+            };
+            let inverse = |id: BodyId, frame: Pose| {
+                let mass = &self.world.bodies[self.bodies[&id].0]
+                    .mass_properties()
+                    .local_mprops;
+                if matches!(initial.motion, JointMotion::Prismatic) {
+                    return mass.inv_mass;
+                }
+                let axis =
+                    mass.principal_inertia_local_frame.inverse() * (frame.rotation * Vector::X);
+                (axis * axis).dot(mass.inv_principal_inertia)
+            };
+            let inverse = inverse(initial.child, initial.frame2)
+                + initial.parent.map_or(0., |id| inverse(id, initial.frame1));
+            let passes = (8. * (spring.damping * inverse * dt).sqrt()).min(128.) as usize;
+            let child = &mut self.world.bodies[self.bodies[&initial.child].0];
+            if passes > child.additional_pgs_iterations() {
+                child.set_additional_pgs_iterations(passes);
+            }
+        }
+    }
+
     pub(super) fn joint_bodies(&self, joint: Construction) -> (RigidBodyHandle, RigidBodyHandle) {
         let parent = joint.parent.map_or_else(
             || self.joints.anchor.expect("world joint anchor"),
