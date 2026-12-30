@@ -16,7 +16,7 @@ uuid = { version = "1.23.1", features = ["v4"] }
 zenoh = { version = "1.8.0", default-features = false, features = ["transport_tcp"] }
 gz-sim-proto = { path = "crates/gz-sim-proto" }
 petgraph = "0.8.3"
-gz-collada = { git = "https://github.com/gazebosim-rs/gzweb-rs", rev = "702a7b4f59006a4012236d56c1addb4c55578dc4" }
+gz-collada = { git = "https://github.com/gazebosim-rs/gzweb-rs", rev = "b8420b395bc3928391530678746e5c4c70d1f436" }
 gz-fuel-tools = { git = "https://github.com/gazebosim-rs/gz-fuel-tools-rs", rev = "3747086ed13b59d2f7701eedc11329ebd7c9df3a" }
 bevy_ecs = { version = "0.20.0", default-features = false, features = ["std", "multi_threaded"] }
 thiserror = "2.0.18"
