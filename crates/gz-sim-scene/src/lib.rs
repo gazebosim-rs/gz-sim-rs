@@ -902,6 +902,7 @@ fn load_world_with_automatic_owner(
         .iter()
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
+    joints::forget_inert_metadata(&mut sdf.worlds[world_index].models);
     if let Some(resources) = runtime.mesh_resources {
         resources.locate_meshes(&mut sdf.worlds[world_index].models);
     }
