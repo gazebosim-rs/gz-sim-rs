@@ -8,21 +8,26 @@ use gz_sim_scene::model_state;
 use std::{num::NonZeroUsize, time::Duration};
 use zenoh::Wait;
 
-/// Two boxes that slide in a world without gravity.
+/// Two boxes that slide in a world without gravity, the first with an IMU.
 fn server(partition: &str) -> Server {
-    let model = |name: &str, y: u8| {
+    let model = |name: &str, y: u8, sensor: &str| {
         format!(
             "<model name='{name}'><pose>0 {y} 0 0 0 0</pose><link name='body'>\
              <inertial><mass>1</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>\
              <collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>\
              <visual name='v'><geometry><box><size>1 1 1</size></box></geometry></visual>\
-             </link></model>"
+             {sensor}</link></model>"
         )
     };
     let xml = format!(
         "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity>{}{}</world></sdf>",
-        model("a", 0),
-        model("b", 5)
+        model(
+            "a",
+            0,
+            "<sensor name='imu' type='imu'><always_on>true</always_on>\
+             <update_rate>100</update_rate></sensor>"
+        ),
+        model("b", 5, "")
     );
     let step = Duration::from_millis(1);
     let resolver = &sdformat::NoResources;
