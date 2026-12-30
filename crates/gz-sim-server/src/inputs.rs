@@ -182,6 +182,10 @@ pub(super) fn start(sim: &mut Simulation) {
     sim.world_mut().init_resource::<Recorded>();
 }
 
+pub(super) fn recording(sim: &Simulation) -> bool {
+    sim.world().contains_resource::<Recorded>()
+}
+
 pub(super) fn take(sim: &mut Simulation) -> Vec<TimedInput> {
     let recorded = sim.world_mut().get_resource_mut::<Recorded>();
     recorded.map_or_else(Vec::new, |mut recorded| std::mem::take(&mut recorded.0))

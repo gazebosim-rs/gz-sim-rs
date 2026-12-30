@@ -9,6 +9,16 @@ enum Collider {
     Mesh(gz_assets::mesh::TriangleMesh),
 }
 
+struct TemplateVisual {
+    source_id: u64,
+    name: String,
+    pose: WorldPose,
+    geometry: Arc<Geometry>,
+    properties: sdformat::VisualProperties,
+    material: Option<Box<sdformat::Material>>,
+    surface: Option<super::visual_rays::Surface>,
+}
+
 /// An immutable copy of one admitted loaded model's construction parameters.
 /// Prepare at startup from the same resolved SDF used to construct the scene.
 /// The source visual ID binds the CLI's immutable resource alias; browser requests
@@ -16,37 +26,53 @@ enum Collider {
 pub struct ModelTemplate {
     owner: bevy_ecs::world::WorldId,
     world_id: u64,
-    source_visual_id: u64,
+    /// Of the link and the collision.
+    names: [String; 2],
+    link_pose: WorldPose,
     collider: Collider,
     friction: Option<f64>,
+    stays_awake: bool,
     restitution: Option<gz_physics_multifidelity::Restitution>,
     collision_pose: WorldPose,
     collision_geometry: Arc<Geometry>,
-    visual_pose: WorldPose,
-    geometry: Arc<Geometry>,
-    properties: sdformat::VisualProperties,
-    material: Option<Box<sdformat::Material>>,
+    visuals: Vec<TemplateVisual>,
     link_properties: sdformat::LinkProperties,
     laser_retros: Option<super::lidar::LaserRetros>,
-    surface: Option<super::visual_rays::Surface>,
     density: Option<f64>,
     mass: Option<f64>,
     inertia: Inertia,
 }
 
 impl ModelTemplate {
+    /// A template from a world that held only `model`, for the one of `sim`.
+    pub(super) fn moved_to(self, sim: &Simulation) -> Result<Self, WorldEditError> {
+        let mut worlds = sim
+            .world()
+            .iter_entities()
+            .filter(|entity| entity.get::<EntityKind>() == Some(&EntityKind::World));
+        let id = worlds.next().and_then(|world| world.get::<EntityId>());
+        Ok(Self {
+            owner: sim.world().id(),
+            world_id: id.ok_or(WorldEditError::InvalidScene)?.get(),
+            ..self
+        })
+    }
+    /// Of a template of [`prepare_model_template`].
+    fn visual(&self) -> &TemplateVisual {
+        &self.visuals[0]
+    }
     pub fn source_visual_id(&self) -> u64 {
-        self.source_visual_id
+        self.visual().source_id
     }
     pub fn visual_mesh(&self) -> Option<&sdformat::Mesh> {
-        match self.geometry.as_ref() {
+        match self.visual().geometry.as_ref() {
             Geometry::Mesh(mesh) => Some(mesh),
             _ => None,
         }
     }
     /// Project the immutable template's visual before a runtime spawn commits.
     pub fn visual_world_pose(&self, model_pose: WorldPose) -> WorldPose {
-        model_pose.compose(self.visual_pose)
+        model_pose.compose(self.visual().pose)
     }
 }
 
@@ -80,7 +106,7 @@ pub(super) fn reset_nodes(
             .get::<EntityId>(parent)
             .ok_or(WorldEditError::InvalidScene)?
             .get();
-        let nodes = super::world_edit::admitted_entities(world, id)?;
+        let nodes = super::world_edit::one_link_entities(world, id)?;
         if nodes[1] != entity.id() || nodes.into_iter().any(|node| !result.insert(node)) {
             return Err(WorldEditError::InvalidScene);
         }
@@ -96,21 +122,42 @@ pub fn prepare_model_template(
     sdf: &Sdf,
     model: &Model,
 ) -> Result<ModelTemplate, WorldEditError> {
+    let (_, id) = loaded_model(sim.world(), model)?;
+    super::world_edit::admitted_entities(sim.world(), id)?;
+    let mut template = prepare_one_link(sim, sdf, model)?;
+    template.names = ["body", "collision"].map(String::from);
+    template.visuals[0].name = "visual".into();
+    Ok(template)
+}
+
+fn loaded_model<'w>(
+    world: &'w World,
+    model: &Model,
+) -> Result<(EntityRef<'w>, u64), WorldEditError> {
+    let root = world.iter_entities().find(|entity| {
+        entity
+            .get::<Name>()
+            .is_some_and(|name| name.0 == model.scoped_name)
+    });
+    let root = root.ok_or(WorldEditError::UnsupportedModel)?;
+    let id = root.get::<EntityId>();
+    Ok((root, id.ok_or(WorldEditError::UnsupportedModel)?.get()))
+}
+
+/// As [`prepare_model_template`], of a link that may be off the model's origin, with any
+/// visuals or none. Such a template is only for [`spawn_named_model`].
+pub(super) fn prepare_one_link(
+    sim: &Simulation,
+    sdf: &Sdf,
+    model: &Model,
+) -> Result<ModelTemplate, WorldEditError> {
     let unsupported = || WorldEditError::UnsupportedModel;
     let world = sim.world();
-    let root = world
-        .iter_entities()
-        .find(|entity| {
-            entity
-                .get::<Name>()
-                .is_some_and(|name| name.0 == model.scoped_name)
-        })
-        .ok_or_else(unsupported)?;
-    let model_id = root.get::<EntityId>().ok_or_else(unsupported)?.get();
+    let (root, model_id) = loaded_model(world, model)?;
     // A startup template describes construction, even when its source is fixed
     // or currently supports a loaded contact. Validate the original hierarchy
     // and motion kind without requesting a same-tick native pose replacement.
-    let [_, source_link, _, _] = super::world_edit::admitted_entities(world, model_id)?;
+    let source_link = super::world_edit::one_link_entities(world, model_id)?[1];
     let body = world
         .get::<BodyHandle>(source_link)
         .ok_or(WorldEditError::InvalidScene)?
@@ -129,11 +176,7 @@ pub fn prepare_model_template(
         return Err(unsupported());
     }
     let link = &model.links[0];
-    if link.collisions.len() != 1
-        || link.visuals.len() != 1
-        || !link.sensors.is_empty()
-        || !link.plugins.is_empty()
-    {
+    if link.collisions.len() != 1 || !link.sensors.is_empty() || !link.plugins.is_empty() {
         return Err(unsupported());
     }
     let local_native = backend.downcast_ref::<MultiFidelityBackend>().is_some();
@@ -157,24 +200,19 @@ pub fn prepare_model_template(
     {
         return Err(unsupported());
     }
-    let visual = &link.visuals[0];
     let collider = match &collision.geometry {
         Geometry::Box { size } => Collider::Primitive(Shape::Box {
             half_extents: size.map(|value| value * 0.5),
         }),
         Geometry::Sphere { radius } => Collider::Primitive(Shape::Sphere { radius: *radius }),
-        Geometry::Cylinder { radius, length } if local_native => {
-            Collider::Primitive(Shape::Cylinder {
-                radius: *radius,
-                half_height: length * 0.5,
-            })
-        }
-        Geometry::Capsule { radius, length } if local_native => {
-            Collider::Primitive(Shape::Capsule {
-                radius: *radius,
-                half_length: length * 0.5,
-            })
-        }
+        Geometry::Cylinder { radius, length } => Collider::Primitive(Shape::Cylinder {
+            radius: *radius,
+            half_height: length * 0.5,
+        }),
+        Geometry::Capsule { radius, length } => Collider::Primitive(Shape::Capsule {
+            radius: *radius,
+            half_length: length * 0.5,
+        }),
         Geometry::Mesh(_) if world.resource::<PhysicsBackend>().engine() == "multifidelity" => {
             return Err(unsupported());
         }
@@ -200,47 +238,53 @@ pub fn prepare_model_template(
     {
         return Err(unsupported());
     }
-    let visual_pose = resolve(&visual.pose)?;
     let inertial_pose = resolve(&link.inertial.pose)?;
-    let visual_name = format!("{}::{}", link.scoped_name, visual.name);
-    let source_visual = world
+    let shown = world
         .iter_entities()
-        .find(|entity| {
-            entity.get::<EntityKind>() == Some(&EntityKind::Visual)
-                && entity
-                    .get::<Name>()
-                    .is_some_and(|name| name.0 == visual_name)
+        .filter(|entity| entity.get::<EntityKind>() == Some(&EntityKind::Visual));
+    let shown: std::collections::BTreeMap<_, _> = shown
+        .filter_map(|entity| Some((entity.get::<Name>()?.0.as_str(), entity)))
+        .collect();
+    let visuals = link
+        .visuals
+        .iter()
+        .map(|visual| {
+            let name = format!("{}::{}", link.scoped_name, visual.name);
+            let source = shown.get(name.as_str()).ok_or_else(unsupported)?;
+            let geometry = source.get::<VisualGeometry>().ok_or_else(unsupported)?;
+            Ok(TemplateVisual {
+                source_id: source.get::<EntityId>().ok_or_else(unsupported)?.get(),
+                name: visual.name.clone(),
+                pose: resolve(&visual.pose)?,
+                geometry: geometry.0.clone(),
+                properties: visual.properties.clone(),
+                material: visual.material.clone(),
+                surface: source.get().cloned(),
+            })
         })
-        .ok_or_else(unsupported)?;
-    let geometry = source_visual
-        .get::<VisualGeometry>()
-        .ok_or_else(unsupported)?
-        .0
-        .clone();
+        .collect::<Result<_, WorldEditError>>()?;
     let parent = root.get::<ChildOf>().ok_or_else(unsupported)?.parent();
     let world_id = world.get::<EntityId>(parent).ok_or_else(unsupported)?.get();
     Ok(ModelTemplate {
         owner: world.id(),
         world_id,
-        source_visual_id: source_visual
-            .get::<EntityId>()
+        names: [link.name.clone(), collision.name.clone()],
+        link_pose: world
+            .get::<LocalPose>(source_link)
             .ok_or_else(unsupported)?
-            .get(),
+            .0,
         collider,
         restitution,
+        stays_awake: !model.allow_auto_disable && !model.is_static,
         friction: super::surface_coefficient(
             &collision.surface,
             world.contains_resource::<super::SdfDefaultFriction>(),
         ),
         collision_pose,
         collision_geometry: Arc::new(collision.geometry.clone()),
-        visual_pose,
-        geometry,
-        properties: visual.properties.clone(),
-        material: visual.material.clone(),
+        visuals,
         link_properties: link.properties,
         laser_retros: super::lidar::LaserRetros::of(&link.collisions),
-        surface: source_visual.get().cloned(),
         density: collision.density,
         mass: (!model.is_static).then_some(link.inertial.mass),
         inertia: Inertia {
@@ -317,10 +361,21 @@ pub fn spawn_model_template(
     template: &ModelTemplate,
     pose: WorldPose,
 ) -> Result<u64, WorldEditError> {
+    spawn_named_model(sim, template, None, pose)
+}
+
+/// [`spawn_model_template`], with a name of its own unless `name` has one, which no other model
+/// of the world may have.
+pub(super) fn spawn_named_model(
+    sim: &mut Simulation,
+    template: &ModelTemplate,
+    name: Option<&str>,
+    pose: WorldPose,
+) -> Result<u64, WorldEditError> {
     if super::damped_sole::installed(sim.world()) {
         return Err(WorldEditError::UnsupportedModel);
     }
-    spawn_bound_model(sim, template, pose, spawn_template_body)
+    spawn_bound_model(sim, template, name, pose, spawn_template_body)
 }
 
 fn spawn_template_body(
@@ -376,12 +431,17 @@ fn spawn_template_body(
             Some(template.inertia),
         ),
     };
-    Ok(result?)
+    let body = result?;
+    if template.stays_awake {
+        super::keep_body_awake(backend, body)?;
+    }
+    Ok(body)
 }
 
 fn spawn_bound_model(
     sim: &mut Simulation,
     template: &ModelTemplate,
+    name: Option<&str>,
     pose: WorldPose,
     bind: impl FnOnce(&mut PhysicsBackend, &ModelTemplate, WorldPose) -> Result<BodyId, WorldEditError>,
 ) -> Result<u64, WorldEditError> {
@@ -400,7 +460,9 @@ fn spawn_bound_model(
         return Err(WorldEditError::UnsupportedModel);
     }
     let first = next_entity_id(world)?;
-    let last = first.checked_add(3).ok_or(IdentityError::Exhausted)?;
+    let last = first
+        .checked_add(2 + template.visuals.len() as u64)
+        .ok_or(IdentityError::Exhausted)?;
     if last > u32::MAX as u64 {
         return Err(WorldEditError::UnsupportedModel);
     }
@@ -408,8 +470,14 @@ fn spawn_bound_model(
         .get::<Name>(parent)
         .ok_or(WorldEditError::InvalidScene)?
         .0;
-    let name = format!("{world_name}::runtime_{first}");
-    if name.len() + "::body::visual".len() > 256
+    let name = match name {
+        Some(name) => format!("{world_name}::{name}"),
+        None => format!("{world_name}::runtime_{first}"),
+    };
+    let [link_name, collision_name] = &template.names;
+    let visual_names = template.visuals.iter().map(|visual| visual.name.len());
+    let longest = visual_names.fold(collision_name.len(), usize::max);
+    if name.len() + link_name.len() + longest + 4 > 256
         || world
             .iter_entities()
             .any(|entity| entity.get::<Name>().is_some_and(|other| other.0 == name))
@@ -422,10 +490,15 @@ fn spawn_bound_model(
         .ok_or(WorldEditError::InvalidScene)?
         .inverse()
         .compose(pose);
-    let collision_world = pose.compose(template.collision_pose);
-    let visual_world = pose.compose(template.visual_pose);
-    if [pose, local, collision_world, visual_world]
+    let link_world = pose.compose(template.link_pose);
+    let collision_world = link_world.compose(template.collision_pose);
+    let visual_worlds = template.visuals.iter();
+    let visual_worlds: Vec<_> = visual_worlds
+        .map(|visual| link_world.compose(visual.pose))
+        .collect();
+    if [pose, local, link_world, collision_world]
         .into_iter()
+        .chain(visual_worlds.iter().copied())
         .any(|pose| !super::world_edit::representable(pose))
     {
         return Err(WorldEditError::InvalidState);
@@ -433,13 +506,9 @@ fn spawn_bound_model(
     let body = bind(
         &mut sim.world_mut().resource_mut::<PhysicsBackend>(),
         template,
-        pose,
+        link_world,
     )?;
     let world = sim.world_mut();
-    let identity = WorldPose {
-        translation: [0.0; 3],
-        rotation: [0.0, 0.0, 0.0, 1.0],
-    };
     let mut node = |parent: Entity, suffix: &str, kind, local, pose| {
         let name = format!("{name}{suffix}");
         let local_name = name.rsplit("::").next().expect("nonempty name").to_owned();
@@ -457,29 +526,36 @@ fn spawn_bound_model(
         (entity, id)
     };
     let (model, model_id) = node(parent, "", EntityKind::Model, local, pose);
-    let (link, link_id) = node(model, "::body", EntityKind::Link, identity, pose);
+    let (link, link_id) = node(
+        model,
+        &format!("::{link_name}"),
+        EntityKind::Link,
+        template.link_pose,
+        link_world,
+    );
     let (collision, collision_id) = node(
         link,
-        "::body::collision",
+        &format!("::{link_name}::{collision_name}"),
         EntityKind::Collision,
         template.collision_pose,
         collision_world,
     );
-    let (visual, visual_id) = node(
-        link,
-        "::body::visual",
-        EntityKind::Visual,
-        template.visual_pose,
-        visual_world,
-    );
-    assert_eq!(
-        [model_id, link_id, collision_id, visual_id],
-        [first, first + 1, first + 2, last],
+    let visuals: Vec<_> = (template.visuals.iter().zip(visual_worlds))
+        .map(|(visual, pose)| {
+            let name = format!("::{link_name}::{}", visual.name);
+            node(link, &name, EntityKind::Visual, visual.pose, pose)
+        })
+        .collect();
+    assert!(
+        [model_id, link_id, collision_id]
+            .into_iter()
+            .chain(visuals.iter().map(|(_, id)| *id))
+            .eq(first..=last),
         "external observer changed preflighted identity allocation"
     );
     world.entity_mut(model).insert(ModelAnchor {
         link: link_id,
-        link_to_model: identity,
+        link_to_model: template.link_pose.inverse(),
     });
     world.entity_mut(link).insert((
         BodyHandle(body),
@@ -510,18 +586,20 @@ fn spawn_bound_model(
             .entity_mut(collision)
             .insert(CollisionDensity(density));
     }
-    world.entity_mut(visual).insert((
-        AttachedPose,
-        VisualGeometry(template.geometry.clone()),
-        VisualProperties(template.properties.clone()),
-    ));
-    if let Some(surface) = &template.surface {
-        world.entity_mut(visual).insert(surface.clone());
-    }
-    if let Some(material) = &template.material {
-        world
-            .entity_mut(visual)
-            .insert(VisualMaterial(material.clone()));
+    for (visual, (entity, _)) in template.visuals.iter().zip(visuals) {
+        world.entity_mut(entity).insert((
+            AttachedPose,
+            VisualGeometry(visual.geometry.clone()),
+            VisualProperties(visual.properties.clone()),
+        ));
+        if let Some(surface) = &visual.surface {
+            world.entity_mut(entity).insert(surface.clone());
+        }
+        if let Some(material) = &visual.material {
+            world
+                .entity_mut(entity)
+                .insert(VisualMaterial(material.clone()));
+        }
     }
     crate::apply_link_wrench::install(sim);
     Ok(model_id)
