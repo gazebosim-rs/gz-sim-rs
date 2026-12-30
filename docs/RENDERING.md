@@ -3,7 +3,7 @@
 The existing 64 by 64 RGB/depth paths select visuals by nonzero visibility-flags
 and camera-mask intersection. Low 28 bits plus the existing u32::MAX default are
 supported; other reserved-bit values are refused. All world visuals and the
-128-visual limit are validated before filtering. The generic snapshot path keeps
+4,096-visual limit are validated before filtering. The generic snapshot path keeps
 its strict default-visibility and box-only contract. Empty selected images are
 real existing-background RGB [43, 44, 47]/+INF depth acquisitions under demand,
 not no-demand shortcuts. The background is pinned Bevy default Source, with actual
@@ -75,7 +75,7 @@ retains its original versions and evidence scope. M72 is not yet qualified.
 # Experimental offscreen renderer
 
 The optional `gz-renderer/gpu` feature builds a bounded Bevy 0.20.0 Vulkan
-renderer. A caller can supply a complete snapshot of up to 128 world-space
+renderer. A caller can supply a complete snapshot of up to 4,096 world-space
 boxes, a rebasing origin, an epoch and committed simulation time. It derives
 render transforms using `gz-render-frame`, updates or removes its private Bevy
 entities, and renders an unlit scene to an offscreen image. Legacy
@@ -88,7 +88,7 @@ or a scheduled SDF camera sensor.
 
 `gz-render-scene::extract` reads live visual geometry and world poses from the
 canonical ECS, validates owned public IDs, sorts them, and stamps the request
-with committed integer epoch and simulation time. It accepts at most 128 boxes
+with committed integer epoch and simulation time. It accepts at most 4,096 boxes
 with explicit opaque diffuse colors and default remaining material and visual
 properties. Missing materials or unsupported geometry, material and visibility
 settings return errors. Diffuse RGB is mapped to the renderer's unlit color;

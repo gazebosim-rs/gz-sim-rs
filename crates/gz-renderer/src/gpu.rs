@@ -53,11 +53,10 @@ mod rgbd;
 pub use rgbd::RgbdFrame;
 #[path = "surface.rs"]
 mod surface;
-pub use gz_render_protocol::{Light, LightKind, Lighting, MAX_LIGHTS, Reach, Surface};
+pub use gz_render_protocol::{Light, LightKind, Lighting, MAX_LIGHTS, MAX_VISUALS, Reach, Surface};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
-const MAX_OBJECTS: usize = 128;
 // Concurrent wgpu Vulkan instance creation crashes with an installed NVIDIA ICD
 // even when that ICD has no usable device. Keep our own creation serialized.
 static VULKAN_INIT: Mutex<()> = Mutex::new(());
@@ -619,7 +618,7 @@ impl Renderer {
             visuals: snapshot
                 .visuals
                 .iter()
-                .take(MAX_OBJECTS + 1)
+                .take(MAX_VISUALS + 1)
                 .cloned()
                 .map(PrimitiveVisual::Box)
                 .collect(),
@@ -643,7 +642,7 @@ impl Renderer {
         if !self.has_shadows && lighting.as_ref().is_some_and(|(_, l)| l.casts_shadows()) {
             return Err(RenderError::NoShadows);
         }
-        if snapshot.visuals.len() > MAX_OBJECTS {
+        if snapshot.visuals.len() > MAX_VISUALS {
             return Err(RenderError::InvalidIds);
         }
         let mut ids = BTreeSet::new();

@@ -10,16 +10,14 @@ use glam::{DQuat, DVec3};
 use gz_render_frame::camera::{Calibration, CameraConfig};
 use gz_render_frame::{WorldPose as RenderWorldPose, to_render_pose};
 use gz_render_protocol::{
-    Geometry, Light, LightKind, Lighting, MAX_LIGHTS, MAX_SHADOW_LIGHTS, Reach, Request,
-    ShapeVisual, Stamp, Surface, Visual,
+    Geometry, Light, LightKind, Lighting, MAX_LIGHTS, MAX_SHADOW_LIGHTS, MAX_VISUALS, Reach,
+    Request, ShapeVisual, Stamp, Surface, Visual,
 };
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     CameraSensor, EntityKind, VisualGeometry, VisualMaterial, VisualProperties, WorldLight,
     WorldPose, WorldScene, supports_camera_sensor, supports_camera_visibility_bits,
 };
-
-const MAX_VISUALS: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotError {
@@ -39,7 +37,7 @@ pub enum SnapshotError {
     UnsupportedMaterial(u64),
     #[error("visual {0} has an invalid or unrepresentable pose or size")]
     InvalidVisual(u64),
-    #[error("snapshot exceeds the renderer visual limit")]
+    #[error("the world has more than the {MAX_VISUALS} visuals that a camera can render")]
     TooManyVisuals,
     #[error("camera sensor {0} is missing or has invalid identity or pose")]
     MissingCamera(u64),

@@ -4,10 +4,11 @@ use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
 pub const PROTOCOL_VERSION: u16 = 10;
-const MAX_MESSAGE: usize = 1 << 20;
+const MAX_MESSAGE: usize = 1 << 25;
 /// Linux allows no longer path.
 const MAX_PATH: usize = 4096;
-const MAX_VISUALS: usize = 128;
+/// The most visuals in a snapshot.
+pub const MAX_VISUALS: usize = 4096;
 /// The most lights in a snapshot, and of those the most that cast shadows.
 pub const MAX_LIGHTS: usize = 16;
 pub const MAX_SHADOW_LIGHTS: usize = 10;

@@ -404,14 +404,14 @@ fn snapshot_rejects_excess_visuals_and_nonfinite_components() {
         }
     }
     assert!(!snapshot(0, vec![]).wire_valid());
-    assert!(!snapshot(1, (1..=129).map(visual).collect()).wire_valid());
+    assert!(!snapshot(1, (1..=MAX_VISUALS as u64 + 1).map(visual).collect()).wire_valid());
     let mut invalid_position = visual(1);
     invalid_position.translation[1] = f64::INFINITY;
     assert!(!snapshot(1, vec![invalid_position]).wire_valid());
     let mut invalid_color = visual(1);
     invalid_color.color[0] = f32::NAN;
     assert!(!snapshot(1, vec![invalid_color]).wire_valid());
-    assert!(snapshot(1, (1..=128).map(visual).collect()).wire_valid());
+    assert!(snapshot(1, (1..=MAX_VISUALS as u64).map(visual).collect()).wire_valid());
 }
 
 #[test]
@@ -933,7 +933,7 @@ fn mixed_shape_wire_keeps_visual_count_and_all_finite_value_guards() {
         unreachable!()
     };
     let template = visuals[1].clone();
-    *visuals = (1..=128)
+    *visuals = (1..=MAX_VISUALS as u64)
         .map(|id| ShapeVisual {
             id,
             ..template.clone()
@@ -944,7 +944,7 @@ fn mixed_shape_wire_keeps_visual_count_and_all_finite_value_guards() {
         unreachable!()
     };
     visuals.push(ShapeVisual {
-        id: 129,
+        id: MAX_VISUALS as u64 + 1,
         ..template
     });
     assert!(!request.wire_valid());
@@ -1058,7 +1058,7 @@ fn sphere_wire_shares_total_visual_cap_and_preserves_semantic_preflight_boundary
     let mut request = sphere_shape_snapshot();
     if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut request {
         let kinds = visuals.clone();
-        *visuals = (1..=128)
+        *visuals = (1..=MAX_VISUALS as u64)
             .map(|id| ShapeVisual {
                 id,
                 ..kinds[(id as usize - 1) % 3].clone()
@@ -1073,7 +1073,10 @@ fn sphere_wire_shares_total_visual_cap_and_preserves_semantic_preflight_boundary
     );
     if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut request {
         let extra = visuals[2].clone();
-        visuals.push(ShapeVisual { id: 129, ..extra });
+        visuals.push(ShapeVisual {
+            id: MAX_VISUALS as u64 + 1,
+            ..extra
+        });
     }
     wire.clear();
     assert!(write_request(&mut wire, &request).is_err());
@@ -1147,6 +1150,11 @@ fn planes_travel_with_a_finite_size() {
 }
 
 #[test]
+fn a_snapshot_holds_4096_visuals() {
+    assert_eq!(MAX_VISUALS, 4096);
+}
+
+#[test]
 fn lighting_travels_with_finite_values_and_a_bounded_number_of_lights() {
     let with = |lighting: Lighting| {
         let mut request = ellipsoid_shape_snapshot();
@@ -1211,7 +1219,7 @@ fn lighting_travels_with_finite_values_and_a_bounded_number_of_lights() {
     refuses(&|to| to.lights[0].diffuse[0] = f32::NAN);
     refuses(&|to| to.lights[1].specular[0] = f32::NAN);
     refuses(&|to| to.surfaces[0].emissive[0] = f32::NAN);
-    refuses(&|to| to.surfaces = vec![to.surfaces[0].clone(); 129]);
+    refuses(&|to| to.surfaces = vec![to.surfaces[0].clone(); MAX_VISUALS + 1]);
     for (index, light) in lighting.lights.iter().enumerate() {
         let value = serde_json::to_value(light).unwrap();
         let fields = value["kind"].as_object().unwrap().values().next().unwrap();
@@ -1268,7 +1276,7 @@ fn meshes_travel_as_a_bounded_path_and_a_finite_scale() {
     let mut full = with("m".repeat(4096), [0.1; 3]);
     if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut full {
         let mesh = visuals[3].clone();
-        *visuals = (1..=128)
+        *visuals = (1..=MAX_VISUALS as u64)
             .map(|id| ShapeVisual { id, ..mesh.clone() })
             .collect();
     }
@@ -1324,7 +1332,7 @@ fn ellipsoid_wire_keeps_shared_total_cap_and_finite_only_admission_boundary() {
     let mut request = ellipsoid_shape_snapshot();
     if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut request {
         let kinds = visuals.clone();
-        *visuals = (1..=128)
+        *visuals = (1..=MAX_VISUALS as u64)
             .map(|id| ShapeVisual {
                 id,
                 ..kinds[(id as usize - 1) % 4].clone()
@@ -1339,7 +1347,10 @@ fn ellipsoid_wire_keeps_shared_total_cap_and_finite_only_admission_boundary() {
     );
     if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut request {
         let extra = visuals[3].clone();
-        visuals.push(ShapeVisual { id: 129, ..extra });
+        visuals.push(ShapeVisual {
+            id: MAX_VISUALS as u64 + 1,
+            ..extra
+        });
     }
     wire.clear();
     assert!(write_request(&mut wire, &request).is_err());
@@ -1489,7 +1500,7 @@ fn depth_shapes_share_visual_cap_and_keep_finite_only_wire_admission() {
     let mut request = depth_shape_snapshot();
     if let Request::CalibratedDepthShapeSnapshot { visuals, .. } = &mut request {
         let kinds = visuals.clone();
-        *visuals = (1..=128)
+        *visuals = (1..=MAX_VISUALS as u64)
             .map(|id| ShapeVisual {
                 id,
                 ..kinds[(id as usize - 1) % 4].clone()
@@ -1504,7 +1515,10 @@ fn depth_shapes_share_visual_cap_and_keep_finite_only_wire_admission() {
     );
     if let Request::CalibratedDepthShapeSnapshot { visuals, .. } = &mut request {
         let extra = visuals[3].clone();
-        visuals.push(ShapeVisual { id: 129, ..extra });
+        visuals.push(ShapeVisual {
+            id: MAX_VISUALS as u64 + 1,
+            ..extra
+        });
     }
     wire.clear();
     assert!(write_request(&mut wire, &request).is_err());
@@ -1816,7 +1830,7 @@ fn rgbd_v9_preserves_one_cut_and_both_complete_planes_within_existing_caps() {
     let mut request = rgbd_snapshot();
     if let Request::CalibratedRgbdShapeSnapshot { visuals, .. } = &mut request {
         let original = visuals.clone();
-        *visuals = (1..=128)
+        *visuals = (1..=MAX_VISUALS as u64)
             .map(|id| ShapeVisual {
                 id,
                 ..original[(id as usize - 1) % original.len()].clone()
@@ -1868,7 +1882,7 @@ fn rgbd_wire_rejects_skewed_offset_nonfinite_or_overfull_snapshots() {
                 4 => camera.tx = 0.25,
                 5 => camera.ty = -0.25,
                 6 => camera.fx = f64::INFINITY,
-                7 => *visuals = vec![visuals[0].clone(); 129],
+                7 => *visuals = vec![visuals[0].clone(); MAX_VISUALS + 1],
                 _ => unreachable!(),
             }
         }

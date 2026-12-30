@@ -918,7 +918,7 @@ fn depth_admission_and_missing_resources_preserve_single_slot_ownership() {
         .pixels
         .clone();
     let mut excessive = snapshot.clone();
-    excessive.visuals = (0..=MAX_OBJECTS)
+    excessive.visuals = (0..=MAX_VISUALS)
         .map(|index| BoxVisual {
             id: index as u64 + 1,
             pose: WorldPose {
@@ -1214,7 +1214,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
         assert_unchanged(&renderer);
     }
     let mut full = valid.clone();
-    full.visuals = (1_u64..=129)
+    full.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| {
             if id.is_multiple_of(2) {
                 PrimitiveVisual::Box(BoxVisual {
@@ -1240,7 +1240,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
     renderer
         .set_calibrated_primitive_snapshot(&full, calibration, camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
         before_meshes + 1
@@ -1556,7 +1556,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
     ));
     unchanged(&renderer);
     let mut full = valid.clone();
-    full.visuals = (1_u64..=129)
+    full.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| match id % 3 {
             0 => PrimitiveVisual::Box(BoxVisual {
                 id,
@@ -1583,7 +1583,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
     renderer
         .set_calibrated_primitive_snapshot(&full, primitive_calibration(), camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
         meshes + 2
@@ -2003,7 +2003,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
         unchanged(&renderer);
     }
     let mut mixed = valid.clone();
-    mixed.visuals = (1..=129)
+    mixed.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| match id % 4 {
             0 => PrimitiveVisual::Box(BoxVisual {
                 id,
@@ -2034,7 +2034,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
     renderer
         .set_calibrated_primitive_snapshot(&mixed, primitive_calibration(), camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert!(!renderer.pending.as_ref().unwrap().valid);
     assert_eq!(
         renderer.app.world().resource::<Assets<Mesh>>().len(),
@@ -2376,7 +2376,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
         renderer.set_calibrated_primitive_depth_snapshot(&scene, calibration, camera),
         Err(RenderError::InvalidIds)
     ));
-    scene.visuals = (1..=129)
+    scene.visuals = (1..=MAX_VISUALS as u64 + 1)
         .map(|id| {
             let mut v = primitive_sphere();
             v.id = id;
@@ -2405,7 +2405,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
     ));
     assert!(renderer.pending.as_ref().unwrap().valid);
     renderer.snapshot_dirty = false;
-    scene.visuals = (1..=128)
+    scene.visuals = (1..=MAX_VISUALS as u64)
         .map(|id| {
             let mut v = primitive_sphere();
             v.id = id;
@@ -2415,7 +2415,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
     renderer
         .set_calibrated_primitive_depth_snapshot(&scene, calibration, camera)
         .unwrap();
-    assert_eq!(renderer.visuals.len(), 128);
+    assert_eq!(renderer.visuals.len(), MAX_VISUALS);
     assert!(!renderer.pending.as_ref().unwrap().valid);
     assert!(renderer.take_frame().unwrap().is_none());
     assert!(!renderer.readback_in_flight());
