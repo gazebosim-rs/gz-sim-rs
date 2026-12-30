@@ -323,7 +323,8 @@ fn force_pids_of_one_model_refuse_what_they_would_not_honour() {
         (SLIDER, one.repeat(2), "overlapping joint controllers"),
         (SLIDER, pid("mount", ""), "joint controller mode"),
         (SLIDER, many, "joint controller count"),
-        (SLIDER, one.clone() + &velocity, "joint controller chain"),
+        // A velocity motor is as strong as the joint, which states no effort.
+        (SLIDER, one.clone() + &velocity, "joint controller limits"),
     ] {
         let error = load(local, slider, &plugins);
         assert!(error.contains(feature), "{feature}: {error}");

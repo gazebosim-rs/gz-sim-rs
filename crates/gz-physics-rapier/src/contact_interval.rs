@@ -2530,7 +2530,7 @@ impl RapierBackend {
                 self.pending_wrenches.insert(id);
             }
             self.world.integration_parameters.dt = dt.as_secs_f64();
-            self.pace_damped_joints(dt.as_secs_f64());
+            self.pace_joints(dt.as_secs_f64());
             self.cover_fleet_step(dt);
             self.apply_deck_resumes();
             self.transport_velocities(Some(dt.as_secs_f64()));
