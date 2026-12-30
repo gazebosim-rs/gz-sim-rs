@@ -15,7 +15,7 @@ impl RapierBackend {
             let axis = self.joints.records[&id].initial.motor_axis();
             let data = match self.joints.records[&id].handle {
                 Handle::Impulse(handle) => {
-                    if self.joints.driven.insert(id) {
+                    if self.fleet_clock != FleetClock::Disabled && self.joints.driven.insert(id) {
                         self.joints.paced = None;
                     }
                     &mut self

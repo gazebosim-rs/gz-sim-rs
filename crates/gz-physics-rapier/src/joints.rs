@@ -262,7 +262,7 @@ pub(super) struct Joints {
     next: u64,
     open: bool,
     pub(super) authored_welds: bool,
-    /// The constraints that a velocity servo has driven.
+    /// The constraints that a velocity servo has driven on the multifidelity engine.
     driven: std::collections::BTreeSet<JointId>,
     /// The step length that the passes of damped and driven joints suit.
     paced: Option<f64>,

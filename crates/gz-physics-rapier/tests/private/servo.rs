@@ -255,9 +255,16 @@ fn opt_in_servo_step_overflow_preserves_native_mode_construction_ids_and_pending
 }
 
 #[test]
-fn removing_a_driven_joint_leaves_nothing_to_pace() {
-    let (mut backend, _, _, joint) = setup(false, true);
-    backend.replace_joint_servo(joint, motor(1.0, 5.0)).unwrap();
-    assert!(backend.delete_world_joint(joint));
-    backend.step(Duration::from_millis(1)).unwrap();
+fn only_the_multifidelity_engine_paces_a_driven_joint() {
+    for (clock, passes) in [(FleetClock::Disabled, 0), (FleetClock::Coupled, 1)] {
+        let (mut backend, _, child, joint) = setup(false, true);
+        backend.fleet_clock = clock;
+        backend.replace_joint_servo(joint, motor(1.0, 5.0)).unwrap();
+        backend.step(Duration::from_millis(1)).unwrap();
+        let body = &backend.world.bodies[backend.bodies[&child].0];
+        assert_eq!(body.additional_pgs_iterations(), passes);
+        backend.replace_joint_servo(joint, motor(2.0, 5.0)).unwrap();
+        assert!(backend.delete_world_joint(joint));
+        backend.step(Duration::from_millis(1)).unwrap();
+    }
 }
