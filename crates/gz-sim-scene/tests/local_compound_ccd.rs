@@ -220,18 +220,37 @@ fn oblique_contact_normal_and_location_follow_the_authored_surface() {
 }
 
 #[test]
-fn invalid_sweeps_and_incompatible_compound_materials_are_rejected() {
+fn invalid_sweeps_are_rejected() {
     for xml in [
-        COURSE.replace("default::clear::carriage</link>", "default::hit::carriage</link>"),
-        COURSE.replace("default::clear::carriage</link>", "default::unknown::rail</link>"),
-        COURSE.replace("0.0001</linear_slop>", "NaN</linear_slop>"),
         COURSE.replace(
-            "<collision name=\"tip\">",
-            "<collision name=\"tip\"><surface><friction><ode><mu>0.2</mu><mu2>0.2</mu2></ode></friction></surface>",
+            "default::clear::carriage</link>",
+            "default::hit::carriage</link>",
         ),
+        COURSE.replace(
+            "default::clear::carriage</link>",
+            "default::unknown::rail</link>",
+        ),
+        COURSE.replace("0.0001</linear_slop>", "NaN</linear_slop>"),
     ] {
-        assert!(load_world_with_sdf_step(&xml, "invalid.sdf", "default", &NoResources, PhysicsEngine::MultiFidelity).is_err());
+        assert!(
+            load_world_with_sdf_step(
+                &xml,
+                "invalid.sdf",
+                "default",
+                &NoResources,
+                PhysicsEngine::MultiFidelity
+            )
+            .is_err()
+        );
     }
+}
+
+#[test]
+fn parts_of_a_swept_link_may_differ_in_friction() {
+    load(&COURSE.replace(
+        "<collision name=\"tip\">",
+        "<collision name=\"tip\"><surface><friction><ode><mu>0.2</mu><mu2>0.2</mu2></ode></friction></surface>",
+    ));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use crate::{
-    Counters, Error,
+    Counters, Error, Input,
     force_io::{ForceEndpoint, ForceSetup},
 };
 use crate::{ServerOptions, SetupError};
@@ -210,6 +210,8 @@ impl Forces {
             let mut rejected = false;
             for id in &self.streams[index].ids {
                 if set_joint_force(sim, *id, value).is_ok() {
+                    let (joint, force) = (*id, value);
+                    crate::inputs::record(sim, Input::JointForce { joint, force });
                     counters.joint_forces_applied += 1;
                 } else {
                     rejected = true;

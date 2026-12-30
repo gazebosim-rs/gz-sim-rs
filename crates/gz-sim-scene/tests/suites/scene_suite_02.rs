@@ -15,6 +15,8 @@ mod compliant_weld;
 mod contact_promotion;
 #[path = "../faults.rs"]
 mod faults;
+#[path = "../gpu_lidar.rs"]
+mod gpu_lidar;
 #[path = "../local_plane_readout.rs"]
 mod local_plane_readout;
 #[path = "../local_robot_contact_peers.rs"]
