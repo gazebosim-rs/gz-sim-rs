@@ -119,6 +119,24 @@ pub(super) fn mixed_robot(model: &Model) -> bool {
     })
 }
 
+/// Whether hinges need what only a robot has: a rigid mount between their links,
+/// dynamics, or a limit that no motor of their own keeps.
+fn hinged_robot(model: &Model, actuated: &[&str], force_driven: bool) -> bool {
+    let has = |kind| model.joints.iter().any(|joint| joint.kind == kind);
+    has(sdformat::JointKind::Revolute)
+        && (has(sdformat::JointKind::Fixed)
+            || model.joints.iter().any(|joint| {
+                let driven = actuated.contains(&joint.name.as_str());
+                joint.axis.as_ref().is_some_and(|axis| {
+                    axis.dynamics.damping != 0.
+                        || axis.dynamics.friction != 0.
+                        || axis.dynamics.spring_stiffness != 0.
+                        || axis.velocity.is_finite() && (force_driven || !driven)
+                        || axis.effort.is_finite() && !driven
+                })
+            }))
+}
+
 pub(super) fn is_scalar_tree_plugin(plugin: &sdformat::Plugin) -> bool {
     plugin.name == "gz::sim::systems::ReducedScalarJoints"
         && plugin.filename == "gz-sim-reduced-scalar-joints-system"
@@ -176,6 +194,7 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
 #[derive(Debug)]
 pub(super) struct ReducedPlan {
     pub switchable_root: Option<usize>,
+    pub robot: bool,
     pub scalar_robot: bool,
     pub exact_revolute_locks: bool,
     pub additional_pgs_iterations: Option<u8>,
@@ -205,6 +224,7 @@ pub(super) fn validate_model(
     engine: Option<&str>,
     is_static: bool,
     actuated: &[&str],
+    force_driven: bool,
     coated_tree: bool,
 ) -> Result<Option<ReducedPlan>, LoadError> {
     let scalar_robot = scalar_tree(model, engine)?;
@@ -241,7 +261,8 @@ pub(super) fn validate_model(
             .joints
             .iter()
             .all(|j| j.kind == sdformat::JointKind::Fixed);
-    let robot = engine == Some("multifidelity") && mixed_robot(model);
+    let robot = engine == Some("multifidelity")
+        && (mixed_robot(model) || hinged_robot(model, actuated, force_driven));
     require(
         robot || options.is_none_or(|o| o.additional_pgs_iterations.is_none()),
         &model.scoped_name,
@@ -399,6 +420,7 @@ pub(super) fn validate_model(
         })
         .collect();
     Ok(Some(ReducedPlan {
+        robot,
         scalar_robot,
         switchable_root: switchable.then(|| if robot { ordered[1] } else { ordered[0] }),
         exact_revolute_locks: options.is_some_and(|o| o.exact_revolute_locks),
@@ -487,7 +509,7 @@ pub(super) fn build(
     construction: JointConstruction<'_>,
     drive_wheels: &[&str],
 ) -> Result<(), LoadError> {
-    let robot = mixed_robot(model);
+    let robot = matches!(construction, JointConstruction::Reduced(plan) if plan.robot);
     let mut order: Vec<_> = (0..model.joints.len()).collect();
     let scalar_robot =
         matches!(construction, JointConstruction::Reduced(plan) if plan.scalar_robot);
@@ -604,13 +626,26 @@ pub(super) fn build(
                     springs,
                 )?
             } else if let Some(spring) = springs[0] {
-                local.add_robot_joint_with_spring(
-                    parent_body,
-                    body,
-                    pose.translation,
-                    motion,
-                    spring,
-                )?
+                local
+                    .add_robot_joint_with_spring(
+                        parent_body,
+                        body,
+                        pose.translation,
+                        motion,
+                        spring,
+                    )
+                    .map_err(|error| match error {
+                        gz_physics::PhysicsError::InvalidValue
+                            if joint.kind == sdformat::JointKind::Revolute
+                                && spring.stiffness != 0. =>
+                        {
+                            LoadError::Unsupported {
+                                entity: name.clone(),
+                                feature: "a hinge's spring needs stops within half a turn of its reference",
+                            }
+                        }
+                        error => error.into(),
+                    })?
             } else {
                 local.add_robot_joint(parent_body, body, pose.translation, motion)?
             };

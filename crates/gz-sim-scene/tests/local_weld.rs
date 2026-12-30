@@ -178,16 +178,20 @@ fn welded_and_free_hinges_do_not_get_reclassified_into_a_rigid_assembly() {
         .is_err()
     );
     let mixed=plain.replace(WELD,&format!("{guest}{WELD}<joint name=\"hinge\" type=\"revolute\"><parent>second</parent><child>free</child><axis><xyz>1 0 0</xyz></axis></joint>"));
-    assert!(
-        load_world_with_sdf_step(
-            &mixed,
-            "w.sdf",
-            "w",
-            &NoResources,
-            PhysicsEngine::MultiFidelity
-        )
-        .is_err()
-    );
+    let mut sim = load(&mixed);
+    let link = |name: &str| {
+        let id = id(&sim, &format!("w::body::{name}"));
+        let entity = entity_by_id(sim.world(), id).unwrap();
+        sim.world().get::<BodyHandle>(entity).unwrap().id()
+    };
+    let [first, free] = [link("first"), link("free")];
+    let backend = sim.world().resource::<PhysicsBackend>();
+    let engine = backend
+        .downcast_ref::<gz_physics_multifidelity::MultiFidelityBackend>()
+        .unwrap();
+    assert!(engine.welded_assembly_state(first).is_err());
+    assert!(engine.welded_assembly_state(free).is_err());
+    sim.step_exact(1).unwrap();
 }
 
 #[test]
