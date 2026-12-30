@@ -65,7 +65,7 @@ fn packet(metadata: &LidarPublication, sample: &LidarSample, sequence: u64) -> O
     if !valid_metadata(metadata)
         || sample.ranges.len() != config.samples
         || !sample.ranges.iter().all(|&range| {
-            range == f64::INFINITY
+            range.is_infinite()
                 || range.is_finite() && (config.range_min..=config.range_max).contains(&range)
         })
         || sample.intensities.len() != config.samples

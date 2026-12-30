@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Up to eight original model owners; canonical command and encoder packet arithmetic is unchanged.
 use super::*;
+use crate::Input;
 use crate::diff_drive_io::{Endpoint, Installed, Output, Setup};
 use bevy_ecs::prelude::ChildOf;
 use gz_sim_proto::msgs::{Header, Odometry, Pose, Twist, header::Map};
@@ -717,18 +718,21 @@ impl Server {
             };
             let (stream, message) = message;
             self.counters.diff_drive_messages_received += 1;
-            let accepted = message.0 == self.simulation.epoch()
-                && stream.live(&self.simulation)
-                && message.1.is_some_and(|[linear, angular]| {
-                    gz_sim_scene::set_diff_drive_command(
-                        &mut self.simulation,
-                        stream.identity,
-                        linear,
-                        angular,
-                    )
+            let model = stream.identity;
+            let command = message
+                .1
+                .filter(|_| message.0 == self.simulation.epoch() && stream.live(&self.simulation));
+            let accepted = command.filter(|&[linear, angular]| {
+                gz_sim_scene::set_diff_drive_command(&mut self.simulation, model, linear, angular)
                     .is_ok()
-                });
-            if accepted {
+            });
+            if let Some([linear, angular]) = accepted {
+                let input = Input::DiffDrive {
+                    model,
+                    linear,
+                    angular,
+                };
+                crate::inputs::record(&mut self.simulation, input);
                 self.counters.diff_drive_commands_applied += 1;
             } else {
                 self.counters.diff_drive_messages_rejected += 1;
