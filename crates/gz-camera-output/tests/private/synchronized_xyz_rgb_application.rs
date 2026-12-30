@@ -260,7 +260,7 @@ fn xyz_rgb_constructor_checks_six_field_max_envelope_and_aliases_before_io() {
             &format!("[\"tcp/{}\"]", occupied.local_addr().unwrap()),
         )
         .unwrap();
-    let prepared = prepare_mixed_pair(&simulation(), &options(), &camera).unwrap();
+    let prepared = prepare_pair_kind(&simulation(), &options(), &camera, PairKind::Mixed).unwrap();
     let maximum = maximum_cloud_envelope(&prepared[0].config.frame_id);
     assert!(maximum > 61440);
     for shared in [false, true] {

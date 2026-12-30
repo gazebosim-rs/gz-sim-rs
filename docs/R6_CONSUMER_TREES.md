@@ -13,8 +13,9 @@ Simulator qualification remains pending; the producer's results do not qualify
 this consumer. Frozen 1.0 and earlier qualification evidence remain unchanged.
 
 The existing explicit `load_urdf_world` / `load_urdf_world_with_runtime` and CLI
-`--urdf` routes remain the only URDF entry points. The producer admits 1..32 links
-and N-1 continuous joints in one rooted connected acyclic tree. Scene still
+`--urdf` routes remain the only URDF entry points. The producer pinned
+here admitted 1..32 links and N-1 continuous joints in one rooted connected acyclic
+tree; [the URDF guide](R3_URDF_LOADING.md) says what is admitted now. Scene still
 applies its normal backend, inertia, primitive geometry, pose, joint-limit and
 joint-dynamics guards. Rapier and local multi-fidelity can load the selected
 centered primitive trees. TPE still refuses joints; GPU URDF remains refused.

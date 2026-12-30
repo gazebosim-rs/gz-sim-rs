@@ -4,8 +4,11 @@
 use gz_ros_bridge::{Bridge, Relay, Route, ros_session_config};
 use gz_sim_proto::{
     msgs::{
-        Axis, Boolean, Clock, Double, FloatV, Header, Imu, Joint, LaserScan, Model, Odometry, Pose,
-        PoseV, Quaternion, StringMsg, Time, Twist, Vector3d, header::Map,
+        Axis, Boolean, CameraInfo, Clock, Double, FloatV, Header, Image, Imu, Joint, LaserScan,
+        Model, Odometry, PixelFormatType, Pose, PoseV, Quaternion, StringMsg, Time, Twist,
+        Vector3d,
+        camera_info::{Distortion, Intrinsics, Projection, distortion::DistortionModelType},
+        header::Map,
     },
     prost::{Message, Name},
 };
@@ -203,6 +206,37 @@ fn imu() -> Imu {
     }
 }
 
+/// Two rows of three pixels.
+fn image() -> Image {
+    Image {
+        header: header(&[("frame_id", "camera")]),
+        width: 3,
+        height: 2,
+        step: 9,
+        data: (1..=18).collect(),
+        pixel_format_type: PixelFormatType::RgbInt8 as i32,
+    }
+}
+
+fn camera_info() -> CameraInfo {
+    CameraInfo {
+        header: header(&[("frame_id", "camera")]),
+        width: 3,
+        height: 2,
+        distortion: Some(Distortion {
+            model: DistortionModelType::PlumbBob as i32,
+            k: vec![0.5, 0.25, 0.0, 0.0, -0.125],
+        }),
+        intrinsics: Some(Intrinsics {
+            k: vec![2.0, 0.0, 1.5, 0.0, 2.5, 1.0, 0.0, 0.0, 1.0],
+        }),
+        projection: Some(Projection {
+            p: vec![2.0, 0.0, 1.5, -0.75, 0.0, 2.5, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        }),
+        rectification_matrix: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    }
+}
+
 /// What a ROS node on domain 7 gets when Gazebo publishes `message`; None when
 /// the bridge rejects it.
 fn relayed<M: Message + Name>(relay: Relay, name: &str, message: &M) -> Option<Sample> {
@@ -255,6 +289,8 @@ fn gazebo_messages_reach_ros_as_ros_serializes_them() {
     };
     assert_matches_ros(Relay::Tf, "TFMessage", &poses);
     assert_matches_ros(Relay::Imu, "Imu", &imu());
+    assert_matches_ros(Relay::Image, "Image", &image());
+    assert_matches_ros(Relay::CameraInfo, "CameraInfo", &camera_info());
     assert_matches_ros(Relay::JointState, "JointState", &joints());
     let text = StringMsg {
         data: "crate_1".into(),
@@ -316,6 +352,135 @@ fn an_odometry_pose_is_the_transform_a_pose_message_would_give() {
     let from_odometry = relayed(Relay::OdometryTf, "TFMessage", &moved).unwrap();
     let from_poses = relayed(Relay::Tf, "TFMessage", &poses).unwrap();
     assert_eq!(from_odometry.payload(), from_poses.payload());
+}
+
+#[test]
+fn pixel_formats_become_the_encodings_ros_names() {
+    for (format, encoding) in [
+        (PixelFormatType::LInt8, Some("mono8")),
+        (PixelFormatType::LInt16, Some("mono16")),
+        (PixelFormatType::RgbaInt8, Some("rgba8")),
+        (PixelFormatType::BgraInt8, Some("bgra8")),
+        (PixelFormatType::RgbInt16, Some("rgb16")),
+        (PixelFormatType::BgrInt8, Some("bgr8")),
+        (PixelFormatType::BgrInt16, Some("bgr16")),
+        (PixelFormatType::RFloat32, Some("32FC1")),
+        (PixelFormatType::RgbFloat32, Some("32FC3")),
+        (PixelFormatType::BayerRggb8, Some("bayer_rggb8")),
+        (PixelFormatType::BayerBggr8, Some("bayer_bggr8")),
+        (PixelFormatType::BayerGbrg8, Some("bayer_gbrg8")),
+        (PixelFormatType::BayerGrbg8, Some("bayer_grbg8")),
+        (PixelFormatType::UnknownPixelFormat, None),
+        (PixelFormatType::RgbInt32, None),
+        (PixelFormatType::RFloat16, None),
+    ] {
+        // Rows long enough for the largest pixel.
+        let image = Image {
+            pixel_format_type: format as i32,
+            step: 36,
+            data: vec![0; 72],
+            ..image()
+        };
+        let sample = relayed(Relay::Image, "Image", &image);
+        let named = sample.as_ref().map(|sample| {
+            // Header, stamp, "camera" and two sizes precede its length.
+            let bytes = &sample.payload().to_bytes()[32..];
+            let length = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+            String::from_utf8(bytes[4..4 + length - 1].to_vec()).unwrap()
+        });
+        assert_eq!(named.as_deref(), encoding, "{format:?}");
+    }
+}
+
+#[test]
+fn distortion_models_keep_their_ros_names() {
+    let distorted = |model: DistortionModelType| Distortion {
+        model: model as i32,
+        k: Vec::new(),
+    };
+    for (distortion, name) in [
+        (None, "plumb_bob"),
+        (
+            Some(distorted(DistortionModelType::RationalPolynomial)),
+            "rational_polynomial",
+        ),
+        (
+            Some(distorted(DistortionModelType::Equidistant)),
+            "equidistant",
+        ),
+    ] {
+        let info = CameraInfo {
+            distortion,
+            ..camera_info()
+        };
+        let sample = relayed(Relay::CameraInfo, "CameraInfo", &info).unwrap();
+        let bytes = &sample.payload().to_bytes()[36..];
+        assert_eq!(&bytes[..name.len() + 1], format!("{name}\0").as_bytes());
+    }
+}
+
+#[test]
+fn images_and_camera_infos_with_parts_missing_are_rejected() {
+    let images = [
+        Image {
+            data: vec![0; 17],
+            ..image()
+        },
+        Image {
+            data: vec![0; 19],
+            ..image()
+        },
+        Image {
+            step: 8,
+            data: vec![0; 16],
+            ..image()
+        },
+        // The product wraps to nothing in 32 bits.
+        Image {
+            step: 1 << 31,
+            data: Vec::new(),
+            ..image()
+        },
+        Image {
+            header: None,
+            ..image()
+        },
+    ];
+    for image in images {
+        assert!(relayed(Relay::Image, "Image", &image).is_none());
+    }
+    let infos = [
+        CameraInfo {
+            header: None,
+            ..camera_info()
+        },
+        CameraInfo {
+            intrinsics: None,
+            ..camera_info()
+        },
+        CameraInfo {
+            intrinsics: Some(Intrinsics { k: vec![1.0; 8] }),
+            ..camera_info()
+        },
+        CameraInfo {
+            distortion: Some(Distortion {
+                model: 99,
+                k: Vec::new(),
+            }),
+            ..camera_info()
+        },
+        CameraInfo {
+            projection: Some(Projection { p: vec![1.0; 9] }),
+            ..camera_info()
+        },
+        CameraInfo {
+            rectification_matrix: Vec::new(),
+            ..camera_info()
+        },
+    ];
+    for info in infos {
+        assert!(relayed(Relay::CameraInfo, "CameraInfo", &info).is_none());
+    }
 }
 
 #[test]
@@ -381,6 +546,8 @@ fn messages_that_do_not_decode_are_rejected() {
         (Relay::OdometryTf, "TFMessage", Odometry::full_name()),
         (Relay::Tf, "TFMessage", PoseV::full_name()),
         (Relay::Imu, "Imu", Imu::full_name()),
+        (Relay::Image, "Image", Image::full_name()),
+        (Relay::CameraInfo, "CameraInfo", CameraInfo::full_name()),
         (Relay::JointState, "JointState", Model::full_name()),
         (Relay::String, "String", StringMsg::full_name()),
     ] {

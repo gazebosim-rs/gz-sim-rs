@@ -56,6 +56,31 @@ pub(super) fn isolated_server(
     Server::with_zenoh_config(simulation, name, config, isolated_zenoh_config(), budget)
 }
 
+/// Ask a service of world `default`, and `poll` the server until it replies.
+pub(super) fn ask(
+    server: &mut Server,
+    service: &str,
+    payload: Vec<u8>,
+    poll: fn(&mut Server) -> Result<(), Error>,
+) -> bool {
+    let key = server
+        .options()
+        .topic_key(&format!("/world/default/{service}"))
+        .unwrap();
+    let session = server.zenoh_session();
+    let replies = session.get(key).payload(payload).wait().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        assert!(Instant::now() < deadline, "no reply from {service}");
+        poll(server).unwrap();
+        if let Ok(Some(reply)) = replies.recv_timeout(Duration::from_millis(2)) {
+            let sample = reply.into_result().unwrap();
+            let bytes = sample.payload().to_bytes();
+            return Boolean::decode(bytes.as_ref()).unwrap().data;
+        }
+    }
+}
+
 pub(super) struct SampleReceiver {
     _subscriber: Subscriber<()>,
     incoming: mpsc::Receiver<Sample>,
@@ -411,6 +436,58 @@ fn native_pause_and_step_precedence_preserve_pending_counts() {
 }
 
 #[test]
+fn a_run_to_a_time_pauses_there_unless_another_control_follows() {
+    let mut server = server(config(), Duration::from_millis(2));
+    let run_to = |millis: i32| WorldControl {
+        run_to_sim_time: Some(Time {
+            sec: 0,
+            nsec: millis * 1_000_000,
+        }),
+        ..Default::default()
+    };
+    // The first step at or past 5 ms.
+    assert!(server.apply_control(run_to(5)));
+    for expected in [2, 4, 6, 6] {
+        let info = server.update().unwrap();
+        assert_eq!(info.sim_time, Duration::from_millis(expected));
+    }
+    assert!(server.simulation().is_paused());
+
+    // A time that has passed is no target, and a plain control drops one.
+    for (controls, end) in [
+        (&[run_to(6)][..], 16),
+        (&[run_to(20), WorldControl::default()], 26),
+    ] {
+        for control in controls {
+            assert!(server.apply_control(control.clone()));
+        }
+        for _ in 0..5 {
+            server.update().unwrap();
+        }
+        assert_eq!(server.simulation().elapsed(), Duration::from_millis(end));
+        assert!(!server.simulation().is_paused());
+        assert!(server.apply_control(WorldControl {
+            pause: true,
+            ..Default::default()
+        }));
+    }
+
+    // Steps asked for with a time stop there, and the rest still wait.
+    assert!(server.apply_control(WorldControl {
+        pause: true,
+        multi_step: 5,
+        ..run_to(30)
+    }));
+    for _ in 0..4 {
+        server.update().unwrap();
+    }
+    assert_eq!(server.simulation().elapsed(), Duration::from_millis(30));
+    assert!(server.simulation().is_paused());
+    assert_eq!(server.pending_steps(), 3);
+    server.shutdown();
+}
+
+#[test]
 fn unsupported_and_overflowing_controls_leave_state_unchanged() {
     let mut server = server(config(), Duration::from_millis(1));
     for request in [
@@ -419,7 +496,14 @@ fn unsupported_and_overflowing_controls_leave_state_unchanged() {
             ..Default::default()
         },
         WorldControl {
-            run_to_sim_time: Some(Time::default()),
+            run_to_sim_time: Some(Time { sec: -1, nsec: 0 }),
+            ..Default::default()
+        },
+        WorldControl {
+            run_to_sim_time: Some(Time {
+                sec: 0,
+                nsec: 1_000_000_000,
+            }),
             ..Default::default()
         },
         WorldControl {

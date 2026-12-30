@@ -21,6 +21,7 @@ mod forces;
 #[cfg(feature = "gpu-batch")]
 pub mod gpu_control;
 mod imu_io;
+mod inputs;
 mod joint_controller_io;
 mod joint_controllers;
 mod joint_state;
@@ -40,9 +41,11 @@ mod poses;
 mod rates;
 mod removals;
 mod reset;
+mod set_physics;
 mod set_pose;
 mod world_io;
 
+pub use inputs::{Input, InvalidInput, TimedInput};
 pub use options::{ServerOptions, SetupError, as_valid_topic};
 
 use bevy_ecs::entity::Entity;
@@ -251,6 +254,10 @@ pub struct Counters {
     pub interest_failures: u64,
     pub pose_failures: u64,
     pub invalid_pose_frames: u64,
+    pub physics_set: u64,
+    pub physics_requests_rejected: u64,
+    pub scheduled_inputs_applied: u64,
+    pub scheduled_inputs_rejected: u64,
     pub poses_set: u64,
     pub pose_requests_rejected: u64,
     pub removals_queued: u64,
@@ -1405,6 +1412,15 @@ fn time(nanos: i128) -> Result<Time, Error> {
     })
 }
 
+/// The inverse of [`time`], for a time that is not negative.
+fn duration(time: Time) -> Result<Duration, Error> {
+    let nanos = u32::try_from(time.nsec).ok().filter(|&n| n < 1_000_000_000);
+    match (u64::try_from(time.sec), nanos) {
+        (Ok(sec), Some(nanos)) => Ok(Duration::new(sec, nanos)),
+        _ => Err(Error::TimeRange),
+    }
+}
+
 fn clock(sim: Duration, real: Duration, system: SystemTime) -> Result<Clock, Error> {
     let system = match system.duration_since(UNIX_EPOCH) {
         Ok(duration) => duration.as_nanos() as i128,
@@ -1432,12 +1448,17 @@ pub struct Server {
     interest_policy: InterestPolicy,
     removals: removals::Removals,
     pose_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    physics_requests: std::sync::mpsc::Receiver<world_io::ControlRequest>,
+    real_time_factor: f64,
+    scheduled_inputs: inputs::Scheduled,
     rates: Option<rates::Rates>,
     forces: Option<forces::Forces>,
     diff_drive: Option<diff_drive::Drives>,
     joint_controllers: Option<joint_controllers::Controllers>,
     command_budget: NonZeroUsize,
     pending_steps: u64,
+    /// The simulation time to pause at.
+    run_until: Option<Duration>,
     pending_reset: bool,
     prepared_reset: Option<UpdateInfo>,
     reset_failed: bool,
@@ -1463,11 +1484,46 @@ pub struct Server {
 }
 
 // An external application owns all renderer resources; Server validates IDs only.
-enum ExternalCamera {
-    Single(u64),
-    Pair([u64; 2]),
-    DepthPair([u64; 2]),
-    MixedPair([u64; 2]),
+struct ExternalCameras<'a> {
+    ids: &'a [u64],
+    /// How many RGB and depth cameras there must be; any mix without it.
+    kinds: Option<[usize; 2]>,
+}
+
+impl ExternalCameras<'_> {
+    /// The IDs are exactly the loaded cameras, each one supported.
+    fn match_loaded(&self, world: &bevy_ecs::world::World) -> bool {
+        let mut actual = BTreeSet::new();
+        let mut kinds = [0; 3];
+        for camera in world.iter_entities() {
+            let Some(sensor) = camera.get::<gz_sim_scene::CameraSensor>() else {
+                continue;
+            };
+            let Some(id) = camera.get::<EntityId>().map(EntityId::get) else {
+                return false;
+            };
+            match sensor.0.effective_type().map(|kind| kind.as_str()) {
+                Some("camera") => kinds[0] += 1,
+                Some("depth_camera") => kinds[1] += 1,
+                Some("rgbd_camera") => kinds[2] += 1,
+                _ => return false,
+            }
+            if !self.ids.contains(&id)
+                || !actual.insert(id)
+                || camera.get::<gz_sim_scene::EntityKind>()
+                    != Some(&gz_sim_scene::EntityKind::Sensor)
+                || entity_by_id(world, id) != Some(camera.id())
+                || !gz_sim_scene::supports_camera_sensor(&sensor.0)
+            {
+                return false;
+            }
+        }
+        !actual.is_empty()
+            && actual.len() == self.ids.len()
+            && self
+                .kinds
+                .is_none_or(|[rgb, depth]| kinds == [rgb, depth, 0])
+    }
 }
 
 impl Server {
@@ -1515,7 +1571,10 @@ impl Server {
             config,
             Some(zenoh_config),
             command_budget,
-            Some(ExternalCamera::Single(camera_id)),
+            Some(ExternalCameras {
+                ids: &[camera_id],
+                kinds: None,
+            }),
         )
     }
 
@@ -1536,7 +1595,10 @@ impl Server {
             config,
             Some(zenoh_config),
             command_budget,
-            Some(ExternalCamera::Pair(camera_ids)),
+            Some(ExternalCameras {
+                ids: &camera_ids,
+                kinds: Some([2, 0]),
+            }),
         )
     }
 
@@ -1557,7 +1619,10 @@ impl Server {
             config,
             Some(zenoh_config),
             command_budget,
-            Some(ExternalCamera::DepthPair(camera_ids)),
+            Some(ExternalCameras {
+                ids: &camera_ids,
+                kinds: Some([0, 2]),
+            }),
         )
     }
 
@@ -1578,7 +1643,34 @@ impl Server {
             config,
             Some(zenoh_config),
             command_budget,
-            Some(ExternalCamera::MixedPair(camera_ids)),
+            Some(ExternalCameras {
+                ids: &camera_ids,
+                kinds: Some([1, 1]),
+            }),
+        )
+    }
+
+    /// Construct after an external application has prepared the output of every
+    /// loaded camera, RGB, depth or RGBD. IDs form a set; the caller owns the outputs
+    /// and must preserve their lifetime outside tick.
+    pub fn with_external_cameras(
+        simulation: Simulation,
+        world_name: &str,
+        config: ServerOptions,
+        zenoh_config: zenoh::Config,
+        command_budget: NonZeroUsize,
+        camera_ids: &[u64],
+    ) -> Result<Self, Error> {
+        Self::build(
+            simulation,
+            world_name,
+            config,
+            Some(zenoh_config),
+            command_budget,
+            Some(ExternalCameras {
+                ids: camera_ids,
+                kinds: None,
+            }),
         )
     }
 
@@ -1588,7 +1680,7 @@ impl Server {
         config: ServerOptions,
         zenoh_config: Option<zenoh::Config>,
         command_budget: NonZeroUsize,
-        external_camera: Option<ExternalCamera>,
+        external_cameras: Option<ExternalCameras>,
     ) -> Result<Self, Error> {
         time(simulation.elapsed().as_nanos() as i128)?;
         poses::packet(simulation.world(), simulation.elapsed())?;
@@ -1604,124 +1696,21 @@ impl Server {
             entity.get::<gz_sim_scene::EntityKind>() == Some(&gz_sim_scene::EntityKind::World)
                 && entity.contains::<gz_sim_scene::RenderingSensorsConfiguration>()
         });
-        let mut cameras = simulation
-            .world()
-            .iter_entities()
-            .filter(|entity| entity.contains::<gz_sim_scene::CameraSensor>());
-        let has_cameras = external_camera.is_some();
-        match (configured, cameras.next(), external_camera) {
-            (true, Some(_), None) => return Err(Error::CameraOutputRequired),
-            (true, Some(camera), Some(ExternalCamera::Single(id)))
-                if cameras.next().is_none()
-                    && camera.get::<gz_sim_scene::EntityKind>()
-                        == Some(&gz_sim_scene::EntityKind::Sensor)
-                    && camera.get::<EntityId>().map(EntityId::get) == Some(id)
-                    && entity_by_id(simulation.world(), id) == Some(camera.id())
-                    && camera
-                        .get::<gz_sim_scene::CameraSensor>()
-                        .is_some_and(|sensor| gz_sim_scene::supports_camera_sensor(&sensor.0)) => {}
-            (true, Some(first), Some(ExternalCamera::Pair(ids))) => {
-                let Some(second) = cameras.next() else {
-                    return Err(Error::CameraIdentity);
-                };
-                if cameras.next().is_some() || ids[0] == ids[1] || ids.contains(&0) {
-                    return Err(Error::CameraIdentity);
-                }
-                let mut actual = BTreeSet::new();
-                for camera in [first, second] {
-                    let Some(id) = camera.get::<EntityId>().map(EntityId::get) else {
-                        return Err(Error::CameraIdentity);
-                    };
-                    if !ids.contains(&id)
-                        || !actual.insert(id)
-                        || camera.get::<gz_sim_scene::EntityKind>()
-                            != Some(&gz_sim_scene::EntityKind::Sensor)
-                        || entity_by_id(simulation.world(), id) != Some(camera.id())
-                        || !camera
-                            .get::<gz_sim_scene::CameraSensor>()
-                            .is_some_and(|sensor| {
-                                gz_sim_scene::supports_camera_sensor(&sensor.0)
-                                    && sensor
-                                        .0
-                                        .effective_type()
-                                        .is_some_and(|kind| kind.as_str() == "camera")
-                            })
-                    {
-                        return Err(Error::CameraIdentity);
-                    }
-                }
+        let has_cameras = external_cameras.is_some();
+        match external_cameras {
+            Some(cameras) if !configured || !cameras.match_loaded(simulation.world()) => {
+                return Err(Error::CameraIdentity);
             }
-            (true, Some(first), Some(ExternalCamera::DepthPair(ids))) => {
-                let Some(second) = cameras.next() else {
-                    return Err(Error::CameraIdentity);
-                };
-                if cameras.next().is_some() || ids[0] == ids[1] || ids.contains(&0) {
-                    return Err(Error::CameraIdentity);
-                }
-                let mut actual = BTreeSet::new();
-                for camera in [first, second] {
-                    let Some(id) = camera.get::<EntityId>().map(EntityId::get) else {
-                        return Err(Error::CameraIdentity);
-                    };
-                    if !ids.contains(&id)
-                        || !actual.insert(id)
-                        || camera.get::<gz_sim_scene::EntityKind>()
-                            != Some(&gz_sim_scene::EntityKind::Sensor)
-                        || entity_by_id(simulation.world(), id) != Some(camera.id())
-                        || !camera
-                            .get::<gz_sim_scene::CameraSensor>()
-                            .is_some_and(|sensor| {
-                                gz_sim_scene::supports_camera_sensor(&sensor.0)
-                                    && sensor
-                                        .0
-                                        .effective_type()
-                                        .is_some_and(|kind| kind.as_str() == "depth_camera")
-                            })
-                    {
-                        return Err(Error::CameraIdentity);
-                    }
-                }
+            None if configured
+                && simulation
+                    .world()
+                    .iter_entities()
+                    .any(|entity| entity.contains::<gz_sim_scene::CameraSensor>()) =>
+            {
+                return Err(Error::CameraOutputRequired);
             }
-            (true, Some(first), Some(ExternalCamera::MixedPair(ids))) => {
-                let Some(second) = cameras.next() else {
-                    return Err(Error::CameraIdentity);
-                };
-                if cameras.next().is_some() || ids[0] == ids[1] || ids.contains(&0) {
-                    return Err(Error::CameraIdentity);
-                }
-                let mut actual = BTreeSet::new();
-                let mut rgb = 0;
-                let mut depth = 0;
-                for camera in [first, second] {
-                    let Some(id) = camera.get::<EntityId>().map(EntityId::get) else {
-                        return Err(Error::CameraIdentity);
-                    };
-                    let sensor = camera
-                        .get::<gz_sim_scene::CameraSensor>()
-                        .expect("selected camera");
-                    match sensor.0.effective_type().map(|kind| kind.as_str()) {
-                        Some("camera") => rgb += 1,
-                        Some("depth_camera") => depth += 1,
-                        _ => return Err(Error::CameraIdentity),
-                    }
-                    if !ids.contains(&id)
-                        || !actual.insert(id)
-                        || camera.get::<gz_sim_scene::EntityKind>()
-                            != Some(&gz_sim_scene::EntityKind::Sensor)
-                        || entity_by_id(simulation.world(), id) != Some(camera.id())
-                        || !gz_sim_scene::supports_camera_sensor(&sensor.0)
-                    {
-                        return Err(Error::CameraIdentity);
-                    }
-                }
-                if rgb != 1 || depth != 1 {
-                    return Err(Error::CameraIdentity);
-                }
-            }
-            (_, _, Some(_)) => return Err(Error::CameraIdentity),
             _ => {}
         }
-        drop(cameras);
         let world_key = |topic: &str| {
             crate::options::qualified_name(
                 &partition,
@@ -1750,15 +1739,18 @@ impl Server {
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
         let service = |name: &str| world_key(&format!("/world/{world_name}/{name}"));
-        let [remove, remove_blocking, pose_requests] = world_io.service_inputs([
-            vec![(service("remove")?, "gz.msgs.Entity")],
-            vec![(service("remove/blocking")?, "gz.msgs.Entity")],
-            vec![
-                (service("set_pose")?, "gz.msgs.Pose"),
-                (service("set_pose_vector")?, "gz.msgs.Pose_V"),
-            ],
-        ])?;
+        let [remove, remove_blocking, pose_requests, physics_requests] =
+            world_io.service_inputs([
+                vec![(service("remove")?, "gz.msgs.Entity")],
+                vec![(service("remove/blocking")?, "gz.msgs.Entity")],
+                vec![
+                    (service("set_pose")?, "gz.msgs.Pose"),
+                    (service("set_pose_vector")?, "gz.msgs.Pose_V"),
+                ],
+                vec![(service("set_physics")?, "gz.msgs.Physics")],
+            ])?;
         let removals = removals::Removals::new([remove, remove_blocking]);
+        let real_time_factor = gz_sim_scene::declared_real_time_factor(&simulation);
         #[cfg(feature = "gpu-batch")]
         let gpu_control = if simulation
             .world()
@@ -1979,12 +1971,16 @@ impl Server {
             interest_policy: InterestPolicy::default(),
             removals,
             pose_requests,
+            physics_requests,
+            real_time_factor,
+            scheduled_inputs: inputs::Scheduled::default(),
             rates,
             forces,
             diff_drive,
             joint_controllers,
             command_budget,
             pending_steps: 0,
+            run_until: None,
             pending_reset: false,
             prepared_reset: None,
             reset_failed: false,
@@ -2479,8 +2475,12 @@ impl Server {
         if self.reset_failed {
             return Err(Error::ResetStreams);
         }
+        self.apply_scheduled_inputs();
         if self.pending_reset {
+            let (epoch, time) = (self.simulation.epoch(), self.simulation.elapsed());
             self.prepared_reset = Some(self.reset_scene()?);
+            let input = Input::Reset;
+            inputs::record_at(&mut self.simulation, TimedInput { epoch, time, input });
         }
         Ok(())
     }
@@ -2541,6 +2541,7 @@ impl Server {
         let info = if let Some(info) = self.prepared_reset.take() {
             info
         } else {
+            inputs::record_clears(&mut self.simulation);
             self.simulation.tick()?
         };
         let real = if resetting {
@@ -2679,6 +2680,10 @@ impl Server {
                 self.set_paused(true);
             }
         }
+        if !info.paused && self.run_until.is_some_and(|end| info.sim_time >= end) {
+            self.run_until = None;
+            self.set_paused(true);
+        }
         self.counters.controls_rejected = self.counters.controls_rejected.saturating_add(
             self.world_io
                 .rejected
@@ -2716,6 +2721,7 @@ impl Server {
         self.removals
             .poll(&self.world_io, self.command_budget, &mut self.counters)?;
         self.poll_set_pose()?;
+        self.poll_set_physics()?;
         if let Some(forces) = &mut self.forces {
             forces.poll(
                 &mut self.simulation,
@@ -2732,6 +2738,8 @@ impl Server {
         }
         self.poll_diff_drive()?;
         self.poll_joint_controllers()?;
+        // Where those over the wire take effect.
+        self.apply_scheduled_inputs();
         Ok(info)
     }
 
@@ -2878,9 +2886,12 @@ impl Server {
         if self.simulation.validate_steps(0).is_err() {
             return false;
         }
-        if control.seed != 0 || control.run_to_sim_time.is_some() {
+        if control.seed != 0 {
             return false;
         }
+        let Ok(run_until) = control.run_to_sim_time.map(duration).transpose() else {
+            return false;
+        };
         let rewind = control
             .reset
             .is_some_and(|reset| reset.all || reset.time_only);
@@ -2913,6 +2924,13 @@ impl Server {
         };
         self.pending_steps = pending;
         self.pending_reset = rewind;
+        // A time already reached asks for nothing, as upstream.
+        let from = if rewind {
+            Duration::ZERO
+        } else {
+            self.simulation.elapsed()
+        };
+        self.run_until = run_until.filter(|&end| end > from);
         self.set_paused(control.pause && count == 0);
         true
     }

@@ -758,3 +758,41 @@ fn images_of_every_size_pass_through_the_session_shared_with_cameras() {
     }
     server.shutdown();
 }
+
+#[test]
+fn external_cameras_of_any_mix_are_claimed_whole_or_not_at_all() {
+    type Claim<'a> = &'a dyn Fn(&mut Vec<u64>);
+    let serve = |claim: Claim| {
+        let sim = mixed_pair_simulation(3, true);
+        let mut ids: Vec<_> = sim
+            .world()
+            .iter_entities()
+            .filter(|node| node.contains::<gz_sim_scene::CameraSensor>())
+            .map(|node| node.get::<EntityId>().unwrap().get())
+            .collect();
+        assert_eq!(ids.len(), 3);
+        claim(&mut ids);
+        Server::with_external_cameras(
+            sim,
+            "default",
+            options(),
+            config("tcp/127.0.0.1:0"),
+            NonZeroUsize::new(1).unwrap(),
+            &ids,
+        )
+    };
+    serve(&|ids| ids.reverse()).unwrap().shutdown();
+    let wrong: [Claim; 5] = [
+        &|ids| ids.clear(),
+        &|ids| ids.truncate(2),
+        &|ids| ids[2] = ids[0],
+        &|ids| ids[2] = u64::MAX,
+        &|ids| ids.push(ids[0]),
+    ];
+    for (index, claim) in wrong.into_iter().enumerate() {
+        assert!(
+            matches!(serve(claim), Err(Error::CameraIdentity)),
+            "claim {index}"
+        );
+    }
+}

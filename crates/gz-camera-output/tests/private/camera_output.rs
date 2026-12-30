@@ -69,6 +69,7 @@ fn no_demand_and_info_only_never_start_a_worker() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/nonexistent/worker".into(),
             max_message_bytes: limit,
@@ -105,6 +106,7 @@ fn invalid_camera_or_worker_configuration_precedes_advertisement() {
                 origin: [0.0; 3],
                 frame_id: "frame".into(),
                 image_key: "@/camera@/image".into(),
+                depth_key: None,
                 info_key: "@/camera@/info".into(),
                 worker_path: "/nonexistent/worker".into(),
                 max_message_bytes: limit
@@ -122,6 +124,7 @@ fn invalid_camera_or_worker_configuration_precedes_advertisement() {
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "".into(),
                 image_key: "@/camera@/image".into(),
+                depth_key: None,
                 info_key: "@/camera@/info".into(),
                 worker_path: "/nonexistent/worker".into(),
                 max_message_bytes: limit
@@ -139,6 +142,7 @@ fn invalid_camera_or_worker_configuration_precedes_advertisement() {
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "frame".into(),
                 image_key: "@/camera@/image".into(),
+                depth_key: None,
                 info_key: "@/camera@/info".into(),
                 worker_path: "relative-worker".into(),
                 max_message_bytes: limit
@@ -156,6 +160,7 @@ fn invalid_camera_or_worker_configuration_precedes_advertisement() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/nonexistent/worker".into(),
             max_message_bytes: limit,
@@ -181,6 +186,7 @@ fn same_entity_metadata_replacement_invalidates_inflight_acquisition() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/false".into(),
             max_message_bytes: limit,
@@ -216,6 +222,7 @@ fn actual_worker_exit_is_reported_and_requires_retirement() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/false".into(),
             max_message_bytes: limit,
@@ -256,6 +263,7 @@ fn idle_replacement_requires_old_owner_drop_before_reconstruction() {
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "frame".into(),
                 image_key: "@/camera@/image".into(),
+                depth_key: None,
                 info_key: "@/camera@/info".into(),
                 worker_path: "/bin/false".into(),
                 max_message_bytes: limit,
@@ -305,6 +313,7 @@ fn same_name_and_restored_id_cannot_rebind_an_existing_idle_owner() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/false".into(),
             max_message_bytes: limit,
@@ -346,6 +355,7 @@ fn same_name_and_restored_id_cannot_rebind_an_existing_idle_owner() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/false".into(),
             max_message_bytes: limit,
@@ -371,6 +381,7 @@ fn explicit_retirement_joins_idle_worker_before_returning() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: no_ready_worker(),
             max_message_bytes: limit,
@@ -442,6 +453,7 @@ fn idle_pump_and_demand_loss_require_explicit_worker_retirement() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: no_ready_worker(),
             max_message_bytes: limit,
@@ -477,6 +489,7 @@ fn exhausted_request_ids_do_not_start_worker_or_publish_info() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/cat".into(),
             max_message_bytes: limit,
@@ -543,6 +556,7 @@ fn unrepresentable_acquisition_time_cannot_publish_or_start_worker() {
             origin: [0.0; 3],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/cat".into(),
             max_message_bytes: limit,
@@ -579,6 +593,7 @@ fn stopped_transport_is_reported_before_and_during_an_acquisition() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: no_ready_worker(),
             max_message_bytes: limit,
@@ -617,6 +632,7 @@ fn duplicate_topics_and_oversized_info_fail_without_starting_a_worker() {
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "frame".into(),
                 image_key: "@/camera@/same".into(),
+                depth_key: None,
                 info_key: "@/camera@/same".into(),
                 worker_path: "/bin/cat".into(),
                 max_message_bytes: limit
@@ -633,6 +649,7 @@ fn duplicate_topics_and_oversized_info_fail_without_starting_a_worker() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/same".into(),
+            depth_key: None,
             info_key: "@/camera@/different".into(),
             worker_path: "/bin/cat".into(),
             max_message_bytes: limit,
@@ -650,6 +667,7 @@ fn duplicate_topics_and_oversized_info_fail_without_starting_a_worker() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/cat".into(),
             max_message_bytes: limit,
@@ -682,6 +700,7 @@ fn scene_mutation_after_construction_fails_before_publication_or_worker_start() 
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/cat".into(),
             max_message_bytes: limit,
@@ -721,6 +740,7 @@ fn isolated_supervisor_thread_exhaustion_is_reported_before_acquisition() {
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "frame".into(),
                 image_key: "@/camera@/image".into(),
+                depth_key: None,
                 info_key: "@/camera@/info".into(),
                 worker_path: "/bin/cat".into(),
                 max_message_bytes: limit,
@@ -781,6 +801,7 @@ fn cached_local_interest_is_immediate_across_drop_and_rebind() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/cat".into(),
             max_message_bytes: limit,
@@ -823,6 +844,7 @@ fn camera_writer_admission_is_bounded_shared_and_released_on_failure_and_drop() 
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "frame".into(),
                 image_key: image.into(),
+                depth_key: None,
                 info_key: info.into(),
                 worker_path: "/bin/cat".into(),
                 max_message_bytes: limit,
@@ -887,6 +909,7 @@ fn native_liveliness_keys_and_wire_attachments_withdraw_with_output() {
             origin: [1_000_000_000.0, 0.0, 0.0],
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
+            depth_key: None,
             info_key: "@/camera@/info".into(),
             worker_path: "/bin/cat".into(),
             max_message_bytes: limit,
@@ -954,6 +977,7 @@ fn publication_budget_accepts_exact_bytes_and_rejects_one_byte_short_before_send
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "frame".into(),
                 image_key: "@/camera@/image".into(),
+                depth_key: None,
                 info_key: "@/camera@/info".into(),
                 worker_path: "/bin/cat".into(),
                 max_message_bytes,
@@ -1040,6 +1064,7 @@ fn native_invalid_names_cannot_reserve_or_advertise_camera_topics() {
                             origin: [1_000_000_000.0, 0.0, 0.0],
                             frame_id: "frame".into(),
                             image_key,
+                            depth_key: None,
                             info_key,
                             worker_path: "/bin/cat".into(),
                             max_message_bytes: limit,
@@ -1153,6 +1178,7 @@ fn noncanonical_camera_keys_fail_before_reservation_or_liveliness() {
                             origin: [1_000_000_000.0, 0.0, 0.0],
                             frame_id: "frame".into(),
                             image_key,
+                            depth_key: None,
                             info_key,
                             worker_path: "/bin/cat".into(),
                             max_message_bytes: limit,
@@ -1199,6 +1225,7 @@ fn cylinder_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind(
             origin: [0.0; 3],
             frame_id: "rig/body/camera".into(),
             image_key: "@/m64@/image".into(),
+            depth_key: None,
             info_key: "@/m64@/info".into(),
             worker_path: no_ready_worker(),
             max_message_bytes: limit,
@@ -1218,7 +1245,7 @@ fn cylinder_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind(
     assert_eq!(output.request(&sim).unwrap(), Progress::Pending);
     assert!(info.recv_timeout(Duration::from_secs(5)).unwrap().is_some());
     let acquisition = output.acquisition.as_ref().unwrap();
-    assert!(!acquisition.depth);
+    assert!(acquisition.planes == Planes::Rgb);
     assert_eq!(acquisition.stamp.epoch, 0);
     assert!(
         matches!(&acquisition.phase,Phase::Submit(Request::CalibratedShapeSnapshot { visuals,.. }) if visuals.len()==3)
@@ -1271,6 +1298,7 @@ fn cylinder_invalid_and_depth_geometry_fail_before_publication_admission() {
         origin: [0.0; 3],
         frame_id: "frame".into(),
         image_key: "@/m64@/image".into(),
+        depth_key: None,
         info_key: "@/m64@/info".into(),
         worker_path: "/nonexistent/worker".into(),
         max_message_bytes: limit,
@@ -1349,6 +1377,7 @@ fn shared_writer_scope_recovers_poison_without_releasing_peer_ownership() {
                 origin: [0.0; 3],
                 frame_id: format!("owner/{suffix}"),
                 image_key: format!("@/shared@/{suffix}/image"),
+                depth_key: None,
                 info_key: format!("@/shared@/{suffix}/info"),
                 worker_path: "/bin/cat".into(),
                 max_message_bytes: limit,
@@ -1496,6 +1525,7 @@ fn buffered_rgb_and_depth_failures_preserve_canonical_publication_state() {
                 origin: [1_000_000_000.0, 0.0, 0.0],
                 frame_id: "buffered/frame".into(),
                 image_key: "@/buffered@/image".into(),
+                depth_key: None,
                 info_key: "@/buffered@/info".into(),
                 worker_path: no_ready_worker(),
                 max_message_bytes: limit,
@@ -1515,14 +1545,11 @@ fn buffered_rgb_and_depth_failures_preserve_canonical_publication_state() {
         let buffered = |stamp: Stamp, data: Vec<u8>| Acquisition {
             stamp,
             capture_id: 2,
-            depth,
-            phase: if depth {
-                Phase::PublishDepthFrame {
-                    stamp,
-                    metres_le: data,
-                }
-            } else {
-                Phase::PublishFrame { stamp, rgba: data }
+            planes: if depth { Planes::Depth } else { Planes::Rgb },
+            phase: Phase::Publish {
+                stamp,
+                rgba: (!depth).then(|| data.clone()),
+                metres_le: depth.then_some(data),
             },
         };
         output.acquisition = Some(buffered(stamp, vec![0]));
@@ -1680,6 +1707,7 @@ fn sphere_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind() 
             origin: [0.0; 3],
             frame_id: "rig/body/camera".into(),
             image_key: "@/m66@/image".into(),
+            depth_key: None,
             info_key: "@/m66@/info".into(),
             worker_path: no_ready_worker(),
             max_message_bytes: limit,
@@ -1699,7 +1727,7 @@ fn sphere_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind() 
     assert_eq!(output.request(&sim).unwrap(), Progress::Pending);
     assert!(info.recv_timeout(Duration::from_secs(5)).unwrap().is_some());
     let acquisition = output.acquisition.as_ref().unwrap();
-    assert!(!acquisition.depth);
+    assert!(acquisition.planes == Planes::Rgb);
     assert_eq!(acquisition.stamp.epoch, 0);
     assert!(
         matches!(&acquisition.phase,Phase::Submit(Request::CalibratedShapeSnapshot { visuals,.. }) if visuals.len()==3)
@@ -1752,6 +1780,7 @@ fn sphere_invalid_and_depth_geometry_fail_before_publication_admission() {
         origin: [0.0; 3],
         frame_id: "frame".into(),
         image_key: "@/m66@/image".into(),
+        depth_key: None,
         info_key: "@/m66@/info".into(),
         worker_path: "/nonexistent/worker".into(),
         max_message_bytes: limit,
@@ -1806,6 +1835,7 @@ fn ellipsoid_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind
             origin: [0.0; 3],
             frame_id: "rig/body/camera".into(),
             image_key: "@/m67@/image".into(),
+            depth_key: None,
             info_key: "@/m67@/info".into(),
             worker_path: no_ready_worker(),
             max_message_bytes: limit,
@@ -1825,7 +1855,7 @@ fn ellipsoid_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind
     assert_eq!(output.request(&sim).unwrap(), Progress::Pending);
     assert!(info.recv_timeout(Duration::from_secs(5)).unwrap().is_some());
     let acquisition = output.acquisition.as_ref().unwrap();
-    assert!(!acquisition.depth);
+    assert!(acquisition.planes == Planes::Rgb);
     assert_eq!(acquisition.stamp.epoch, 0);
     assert!(
         matches!(&acquisition.phase,Phase::Submit(Request::CalibratedShapeSnapshot { visuals,.. }) if visuals.len()==3)
@@ -1878,6 +1908,7 @@ fn ellipsoid_invalid_and_depth_geometry_fail_before_publication_admission() {
         origin: [0.0; 3],
         frame_id: "frame".into(),
         image_key: "@/m67@/image".into(),
+        depth_key: None,
         info_key: "@/m67@/info".into(),
         worker_path: "/nonexistent/worker".into(),
         max_message_bytes: limit,
@@ -1939,6 +1970,7 @@ fn depth_shape_info_and_pending_capture_keep_depth_kind_lazy_worker_and_owned_sc
             origin: [0.0; 3],
             frame_id: "rig/body/camera".into(),
             image_key: "@/m68@/image".into(),
+            depth_key: None,
             info_key: "@/m68@/info".into(),
             worker_path: no_ready_worker(),
             max_message_bytes: limit,
@@ -1960,7 +1992,7 @@ fn depth_shape_info_and_pending_capture_keep_depth_kind_lazy_worker_and_owned_sc
     assert_eq!(output.request(&sim).unwrap(), Progress::Pending);
     assert!(info.recv_timeout(Duration::from_secs(5)).unwrap().is_some());
     let acquisition = output.acquisition.as_ref().unwrap();
-    assert!(acquisition.depth);
+    assert!(acquisition.planes == Planes::Depth);
     assert_eq!(acquisition.stamp.epoch, 0);
     assert!(
         matches!(&acquisition.phase, Phase::Submit(Request::CalibratedDepthShapeSnapshot { visuals, .. }) if visuals.len() == 5)
@@ -2025,6 +2057,7 @@ fn depth_shape_unsupported_geometry_fails_before_transport_and_owner_reservation
             origin: [0.0; 3],
             frame_id: "rig/body/camera".into(),
             image_key: "@/m68@/image".into(),
+            depth_key: None,
             info_key: "@/m68@/info".into(),
             worker_path: "/nonexistent/worker".into(),
             max_message_bytes: limit,

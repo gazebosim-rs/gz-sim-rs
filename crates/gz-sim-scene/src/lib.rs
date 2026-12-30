@@ -58,7 +58,8 @@ mod scheduled_link_force;
 pub use apply_link_wrench::{
     APPLY_LINK_WRENCH_CAPACITY, ApplyLinkWrenchConfiguration, ApplyLinkWrenchError,
     ApplyLinkWrenchMode, apply_link_wrench_active, clear_apply_link_wrench,
-    discard_apply_link_wrenches, queue_apply_link_wrench,
+    discard_apply_link_wrenches, drop_persistent_link_wrenches, pending_link_wrench_clears,
+    queue_apply_link_wrench,
 };
 pub use joint_controller::{
     JointControllerCommandError, JointControllerConfiguration, JointControllerMode,
@@ -100,6 +101,7 @@ mod joints;
 mod local_replay;
 mod noise;
 mod urdf;
+mod visual_rays;
 pub use joints::{
     BallJointSample, JointDefinition, JointHandle, JointSample, UniversalJointSample,
 };
@@ -269,6 +271,14 @@ impl WorldPhysics {
     }
 }
 
+/// The real-time factor a loaded world's physics profile declares, or 1 without one.
+pub fn declared_real_time_factor(sim: &Simulation) -> f64 {
+    sim.world()
+        .get_resource::<WorldPhysics>()
+        .and_then(WorldPhysics::selected)
+        .map_or(1.0, |physics| physics.real_time_factor)
+}
+
 /// Owned visual/lidar metadata. Rendering and lidar effects are separate systems.
 #[derive(Component, Debug, Clone)]
 pub struct VisualProperties(pub sdformat::VisualProperties);
@@ -314,7 +324,7 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
     value == u32::MAX || value & !0x0FFF_FFFF == 0
 }
 
-/// Whether an RGB or depth camera can be rendered.
+/// Whether an RGB, depth or RGBD camera can be rendered.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     let Some(camera) = sensor.camera() else {
@@ -322,7 +332,11 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     };
     matches!(
         sensor.effective_type(),
-        Some(sdformat::SensorType::Camera | sdformat::SensorType::DepthCamera)
+        Some(
+            sdformat::SensorType::Camera
+                | sdformat::SensorType::DepthCamera
+                | sdformat::SensorType::RgbdCamera
+        )
     ) && !sensor.visualize
         && !sensor.enable_metrics
         && sensor.plugins.is_empty()
@@ -506,9 +520,20 @@ pub struct ImuPublication {
     pub topic: String,
 }
 
-/// What a mesh's hull depends on: its document, URI, scale, submesh and whether that is
+/// What a mesh's hull or surface depends on: its document, URI, scale, submesh and whether that is
 /// centered, and whether it asks for a decomposition.
 type MeshKey = (String, String, [u64; 3], String, bool, bool);
+
+fn mesh_key(mesh: &sdformat::Mesh) -> MeshKey {
+    (
+        mesh.source.uri.clone(),
+        mesh.uri.clone(),
+        mesh.scale.map(f64::to_bits),
+        mesh.submesh.clone(),
+        mesh.center_submesh,
+        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
+    )
+}
 
 struct SceneContext<'a> {
     gpu_tool_scene: bool,
@@ -587,6 +612,12 @@ pub enum LoadError {
     },
     #[error("{entity}: mesh collision: {source}")]
     Mesh {
+        entity: String,
+        source: gz_assets::mesh::MeshError,
+    },
+    /// Only a world with a `gpu_lidar` reads the meshes of its visuals.
+    #[error("{entity}: mesh visual that a gpu_lidar sees: {source}")]
+    VisualMesh {
         entity: String,
         source: gz_assets::mesh::MeshError,
     },
@@ -875,6 +906,7 @@ fn load_world_with_automatic_owner(
         .iter()
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
+    joints::forget_inert_metadata(&mut sdf.worlds[world_index].models);
     if let Some(resources) = runtime.mesh_resources {
         resources.locate_meshes(&mut sdf.worlds[world_index].models);
     }
@@ -1141,6 +1173,9 @@ fn load_world_with_automatic_owner(
         sim.world_mut(),
     );
     debug_assert!(visuals.next().is_none());
+    if lidar::sees_visuals(sim.world()) {
+        visual_rays::prepare(&mut sim)?;
+    }
     let mut cameras = context.cameras.into_iter();
     retain_camera_sensors(
         &mut sdf.worlds[world_index].models,
@@ -1625,7 +1660,7 @@ fn build_model(
         let mut solids = Vec::with_capacity(collisions.len());
         let mut plane = None;
         let mut mesh_collision = None;
-        let mut local_friction = None;
+        let mut frictions = Vec::with_capacity(collisions.len());
         for &collision in &collisions {
             if context.engine == PhysicsEngine::MultiFidelity || context.gpu_tool_scene {
                 let material = if use_sdf_default && !explicit_surface(&collision.surface) {
@@ -1633,17 +1668,11 @@ fn build_model(
                 } else {
                     local_isotropic_friction(&collision.surface)
                 };
-                if !solids.is_empty() {
-                    require(
-                        local_friction == material,
-                        name,
-                        "mixed materials on one compound collider",
-                    )?;
-                }
-                local_friction = material;
+                frictions.push(material);
             }
             require(
-                !explicit_surface(&collision.surface) || local_friction.is_some(),
+                !explicit_surface(&collision.surface)
+                    || frictions.last().is_some_and(Option::is_some),
                 name,
                 "collision surface parameters",
             )?;
@@ -1679,15 +1708,7 @@ fn build_model(
                     || context.convex_hulls && !is_static;
                 if local_engine && hull {
                     // A fleet of one robot reads its files once.
-                    let key = (
-                        mesh.source.uri.clone(),
-                        mesh.uri.clone(),
-                        mesh.scale.map(f64::to_bits),
-                        mesh.submesh.clone(),
-                        mesh.center_submesh,
-                        mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition,
-                    );
-                    let points = match context.hull_points.entry(key) {
+                    let points = match context.hull_points.entry(mesh_key(mesh)) {
                         Entry::Occupied(points) => points.get().clone(),
                         Entry::Vacant(slot) => {
                             let points = gz_assets::mesh::load_hull_points(mesh);
@@ -1742,6 +1763,17 @@ fn build_model(
                 orientation: local.rotation,
             });
         }
+        let mixed_friction = frictions.iter().any(|friction| *friction != frictions[0]);
+        require(
+            !mixed_friction
+                || context.engine == PhysicsEngine::MultiFidelity
+                    && !reduced_plan
+                        .as_ref()
+                        .is_some_and(joints::ReducedPlan::needs_uniform_links),
+            name,
+            "mixed materials on one compound collider",
+        )?;
+        let local_friction = frictions.first().copied().flatten();
         let pose = sdf.pose_of(name, context.world)?;
         let inertial_pose =
             sdf.resolve_pose(&link.inertial.pose, &model.scoped_name, name, name)?;
@@ -1929,14 +1961,20 @@ fn build_model(
                         } else {
                             MaterialLinkMotion::Ordinary
                         };
-                        native.spawn_link_of_parts(
-                            &solids,
-                            spec,
-                            rotation,
-                            inertia,
-                            motion,
-                            local_friction,
-                        )?
+                        if mixed_friction {
+                            native.spawn_mixed_friction_link(
+                                &solids, spec, rotation, inertia, motion, &frictions,
+                            )?
+                        } else {
+                            native.spawn_link_of_parts(
+                                &solids,
+                                spec,
+                                rotation,
+                                inertia,
+                                motion,
+                                local_friction,
+                            )?
+                        }
                     } else if reduced_plan.is_some() && prescribed.is_none() {
                         let native = backend
                             .downcast_mut::<MultiFidelityBackend>()

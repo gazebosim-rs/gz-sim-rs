@@ -405,3 +405,100 @@ fn listen_line(process: &mut Process) -> String {
     process.0.as_mut().unwrap().stderr = Some(err);
     line.unwrap()
 }
+
+#[test]
+fn a_running_world_takes_a_new_real_time_factor() {
+    use gz_sim_proto::{
+        msgs::{Boolean, Physics},
+        prost::Message,
+    };
+    use zenoh::Wait;
+
+    // 200 steps take 20 s at the factor the world declares.
+    let directory = tempfile::tempdir().unwrap();
+    let world = directory.path().join("slow.sdf");
+    std::fs::write(
+        &world,
+        "<sdf version='1.12'><world name='default'><physics type='ode'>\
+         <max_step_size>0.001</max_step_size><real_time_factor>0.01</real_time_factor>\
+         </physics></world></sdf>",
+    )
+    .unwrap();
+    let mut network = Network::new();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+    command
+        .arg(&world)
+        .args(["--server", "--run", "--iterations", "200"]);
+    let mut server = Process(Some(network.spawn_server(&mut command)));
+    let session = network.session();
+    let faster = Physics {
+        real_time_factor: 10.0,
+        ..Default::default()
+    };
+    let key = network.key("/world/default/set_physics");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let set = loop {
+        assert!(Instant::now() < deadline, "no reply from set_physics");
+        let replies = session.get(&key).payload(faster.encode_to_vec());
+        let replies = replies.timeout(Duration::from_secs(2)).wait().unwrap();
+        if let Ok(sample) = replies.recv().map(|reply| reply.into_result().unwrap()) {
+            break Boolean::decode(sample.payload().to_bytes().as_ref()).unwrap();
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert!(set.data);
+    let output = server.wait(Duration::from_secs(5));
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"simulation_ns=200000000 iterations=200\n");
+}
+
+#[test]
+fn recorded_inputs_are_replayed_on_their_steps() {
+    let directory = tempfile::tempdir().unwrap();
+    let world = directory.path().join("world.sdf");
+    std::fs::write(
+        &world,
+        "<sdf version='1.12'><world name='default'><gravity>0 0 0</gravity><physics type='ode'>\
+         <max_step_size>0.001</max_step_size></physics></world></sdf>",
+    )
+    .unwrap();
+    let given = directory.path().join("given.log");
+    let run = |replay: &std::path::Path, record: &std::path::Path| {
+        let mut network = Network::new();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+        command
+            .arg(&world)
+            .args(["--server", "--run", "--iterations", "100"])
+            .arg("--replay-inputs")
+            .arg(replay)
+            .arg("--record-inputs")
+            .arg(record);
+        Process(Some(network.spawn_server(&mut command))).wait(Duration::from_secs(10))
+    };
+    // The second is of a model that is not there, and is not recorded.
+    let reset = "0 60000000 reset\n";
+    std::fs::write(
+        &given,
+        format!("{reset}0 10000000 remove_model 999\n9 0 reset\n"),
+    )
+    .unwrap();
+    let recorded = directory.path().join("recorded.log");
+    let output = run(&given, &recorded);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"simulation_ns=40000000 iterations=100\n");
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        message.contains("replayed inputs: 1 applied, 1 refused, 1 not reached"),
+        "{message}"
+    );
+    assert_eq!(std::fs::read_to_string(&recorded).unwrap(), reset);
+
+    // A recording is not written over, and a file must hold inputs.
+    assert!(!run(&given, &recorded).status.success());
+    assert_eq!(std::fs::read_to_string(&recorded).unwrap(), reset);
+    std::fs::write(&given, format!("{reset}soon reset\n")).unwrap();
+    let output = run(&given, &directory.path().join("other.log"));
+    assert!(!output.status.success());
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(message.contains("given.log line 2"), "{message}");
+}

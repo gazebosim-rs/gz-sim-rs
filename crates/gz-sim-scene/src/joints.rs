@@ -67,7 +67,46 @@ pub struct UniversalJointSample {
     pub epoch: u64,
 }
 
-fn mixed_robot(model: &Model) -> bool {
+/// Drop what converted URDF joints state without effect: `<physics>` with only SDF's
+/// defaults, and the axis of a fixed joint.
+pub(super) fn forget_inert_metadata(models: &mut [Model]) {
+    for joint in models.iter_mut().flat_map(|model| &mut model.joints) {
+        joint.physics_xml.take_if(|xml| states_only_defaults(xml));
+        if joint.kind == sdformat::JointKind::Fixed {
+            joint.axis.take_if(|axis| axis.mimic.is_none());
+        }
+    }
+}
+
+fn states_only_defaults(physics: &str) -> bool {
+    fn default(node: roxmltree::Node) -> bool {
+        let is = |default: f64| {
+            let value = node.text().unwrap_or_default().trim().parse();
+            node.children().count() == 1 && value == Ok(default)
+        };
+        let is_false =
+            || node.children().count() == 1 && matches!(node.text(), Some("false" | "0"));
+        let group = || world_systems::content(node).all(default);
+        let parent = node.parent_element().map(|parent| parent.tag_name().name());
+        node.attributes().len() == 0
+            && node.tag_name().namespace().is_none()
+            && match (parent.unwrap_or_default(), node.tag_name().name()) {
+                ("", "physics")
+                | ("physics", "simbody" | "ode")
+                | ("ode", "limit" | "suspension") => group(),
+                ("ode" | "limit" | "suspension", "cfm")
+                | ("ode", "fudge_factor" | "bounce" | "max_force" | "velocity") => is(0.),
+                ("ode" | "limit" | "suspension", "erp") => is(0.2),
+                ("simbody", "must_be_loop_joint")
+                | ("ode", "cfm_damping" | "implicit_spring_damper")
+                | ("physics", "provide_feedback") => is_false(),
+                _ => false,
+            }
+    }
+    roxmltree::Document::parse(physics).is_ok_and(|xml| default(xml.root_element()))
+}
+
+pub(super) fn mixed_robot(model: &Model) -> bool {
     model.joints.iter().any(|j| {
         matches!(
             j.kind,
@@ -160,6 +199,14 @@ pub(super) struct ReducedPlan {
     pub exact_revolute_locks: bool,
     pub additional_pgs_iterations: Option<u8>,
     pub joint_order: Vec<usize>,
+}
+
+impl ReducedPlan {
+    /// Whether every link needs one collider of one friction. Changes of fidelity and
+    /// reduced scalar joints are not validated with anything else.
+    pub(super) fn needs_uniform_links(&self) -> bool {
+        self.scalar_robot || self.switchable_root.is_some()
+    }
 }
 
 pub(super) enum JointConstruction<'a> {
@@ -278,11 +325,7 @@ pub(super) fn validate_model(
             joint.kind,
             sdformat::JointKind::Ball | sdformat::JointKind::Fixed
         ) {
-            require(
-                joint.axis.is_none() && joint.physics_xml.is_none(),
-                &name,
-                "fixed constraint axis or physics overrides",
-            )?;
+            require(joint.axis.is_none(), &name, "ball joint axis")?;
             continue;
         }
         if joint.kind == sdformat::JointKind::Screw {

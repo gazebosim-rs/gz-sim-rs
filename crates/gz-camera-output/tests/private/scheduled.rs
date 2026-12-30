@@ -48,6 +48,7 @@ fn config(limit: usize) -> CameraOutputConfig {
         origin: [1_000_000_000.0, 0.0, 0.0],
         frame_id: "camera_frame".into(),
         image_key: "@/scheduled@/image".into(),
+        depth_key: None,
         info_key: "@/scheduled@/info".into(),
         worker_path: "/nonexistent/worker".into(),
         max_message_bytes: NonZeroUsize::new(limit).unwrap(),
