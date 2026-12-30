@@ -43,8 +43,9 @@ have the server read SDF and mesh files, as upstream. An embedder allows that wi
 `Server::set_resources`; without it, only models that name no files are created.
 
 The pose services put a model anywhere that `set_model_state` can: a model of one link
-at its origin, with a visual and without joints or sensors, that nothing carries, in a
-world without cameras.
+at its origin, with a visual and without joints, that nothing carries, in a world without
+cameras. The sensors of the link move with it. A set velocity is no acceleration to an
+IMU; an `OdometryPublisher` does take the jump for motion.
 
 Root `/clock` election and complete scene messages/services remain open.
 The coordinator owns this integration, native clients and reference build. Source
