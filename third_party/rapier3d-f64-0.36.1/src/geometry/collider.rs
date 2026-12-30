@@ -61,6 +61,9 @@ pub struct Collider {
     pub(crate) parent: Option<ColliderParent>,
     pub(crate) pos: ColliderPosition,
     pub(crate) material: ColliderMaterial,
+    /// The friction of each part of a compound shape, in place of the material's.
+    #[cfg_attr(feature = "serde-serialize", serde(skip))]
+    part_friction: Option<alloc::sync::Arc<[Real]>>,
     /// Scales the stiffness of contacts with fixed bodies.
     #[cfg_attr(feature = "serde-serialize", serde(default = "unit_stiffness"))]
     pub(crate) support_stiffness: Real,
@@ -184,6 +187,7 @@ impl Collider {
             parent: _parent,   // This function cannot be used to reparent the collider.
             pos,
             material,
+            part_friction,
             support_stiffness,
             flags,
             contact_force_event_threshold,
@@ -200,6 +204,7 @@ impl Collider {
         self.shape = shape.clone();
         self.mprops = mprops.clone();
         self.material = *material;
+        self.part_friction = part_friction.clone();
         self.support_stiffness = *support_stiffness;
         self.contact_force_event_threshold = *contact_force_event_threshold;
         self.user_data = *user_data;
@@ -276,6 +281,26 @@ impl Collider {
     /// Works with other collider's friction via the combine rule.
     pub fn set_friction(&mut self, coefficient: Real) {
         self.material.friction = coefficient
+    }
+
+    /// Give each part of a compound shape its own friction coefficient, in the order
+    /// of the parts, or none to return to [`Self::friction`]. The combine rule is the
+    /// collider's. Contacts of such a collider are not clustered, as a cluster may
+    /// span parts.
+    pub fn set_part_friction(&mut self, coefficients: Option<alloc::sync::Arc<[Real]>>) {
+        self.part_friction = coefficients;
+    }
+
+    pub(crate) fn has_part_friction(&self) -> bool {
+        self.part_friction.is_some()
+    }
+
+    /// The friction coefficient of one part of the shape.
+    pub(crate) fn friction_of_part(&self, part: u32) -> Real {
+        self.part_friction
+            .as_ref()
+            .and_then(|parts| parts.get(part as usize).copied())
+            .unwrap_or(self.material.friction)
     }
 
     /// Scale the stiffness of contacts with fixed bodies by this factor.
@@ -1526,6 +1551,7 @@ impl ColliderBuilder {
             shape,
             mprops: self.mass_properties.clone(),
             material,
+            part_friction: None,
             support_stiffness: 1.0,
             parent: None,
             changes,
