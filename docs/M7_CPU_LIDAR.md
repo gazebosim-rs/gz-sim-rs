@@ -11,8 +11,9 @@ maintained shape ray casts. The admitted ideal domain is 2–128 inclusive,
 strictly increasing horizontal angles spanning no more than one turn, horizontal
 resolution 1, one zero-angle vertical layer, finite ordered ranges with
 0 <= minimum < maximum, nonnegative finite range-resolution metadata, default
-no-noise configuration and the full visibility mask. GPU, multilayer,
-interpolated, noisy, filtered-visibility and multiple-lidar inputs are refused.
+no-noise configuration and the full visibility mask. Multilayer,
+interpolated, noisy, multiple-lidar and, for a `lidar`, filtered-visibility
+inputs are refused.
 Other physics backends explicitly refuse this delivery's sensor admission.
 
 Directions are local XY, zero along +X; angles are radians and distances metres.
@@ -24,8 +25,34 @@ minimum clip to minimum. No hit through maximum is positive infinity. A
 canonical scan carries each hit collision's `<laser_retro>` as its intensity, or
 zero, without a reflectivity model. The value passes through unchanged, where
 native rendering limits it to 0 to 2000. A `<laser_retro>` on a visual has no
-effect. Where two collisions meet a beam at the same distance, the link loaded
+effect on a `lidar`. Where two collisions meet a beam at the same distance, the link loaded
 first answers.
+
+## Rays that meet visuals
+
+A `gpu_lidar` (`gpu_ray` alias) publishes the same scan, and no point cloud, but
+its rays meet visuals and not collisions. It reads what upstream's renderer draws:
+
+- Only the front of a face is met. A beam that starts inside a visual leaves it
+  unseen, a `<plane>` is seen from the side of its normal and over its `<size>`,
+  and a mesh triangle from the side it winds counterclockwise.
+- The sensor's own link and model block its beams, as any visual does.
+- A visual nearer than the minimum reads negative infinity. One nearer than the
+  near plane of the cube that upstream renders, `minimum / √3` along the closest
+  sensor axis, is not drawn, so the beam reads what stands behind it.
+- Intensity is the visual's `<laser_retro>` limited to 0 to 2000, or zero.
+- A visual is met if its `<visibility_flags>` share a bit with the sensor's
+  `<visibility_mask>`. Transparent visuals are met too.
+
+Boxes, spheres, ellipsoids, cylinders, capsules, cones, planes and STL, OBJ and
+glTF meshes can be met. A world with a `gpu_lidar` reads its visual meshes as it
+loads, and refuses to load with a visual of another geometry or a mesh it cannot
+read. Curved shapes are smooth, where upstream draws them as triangles.
+
+Materials are not read. Upstream draws both sides of a textured `<double_sided>`
+visual, and here only its front is met.
+
+## Acquisition and output
 
 A loaded sensor installs its own PostStep/reset callbacks. An absent family owns
 no lidar callbacks, interests or scan buffers. Explicit empty transport/viewer
@@ -66,5 +93,5 @@ positives: one 16-beam typed sensor and the two 2-beam lidar/ray aliases. A shar
 same-input helper additionally proves source metadata, real geometric misses,
 identity/frame/pose/cadence, no-demand, pause, reset and teardown. Seven
 unsupported-engine rows retain their original exact `non-IMU sensors` diagnostic;
-GPU aliases and wrong-wrapper/parser negatives remain unchanged. This scoped
+Wrong-wrapper/parser negatives remain unchanged. This scoped
 transition was independently reviewed before application, before execution.

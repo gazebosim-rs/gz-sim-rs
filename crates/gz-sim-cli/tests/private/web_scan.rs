@@ -56,11 +56,11 @@ fn measured_scan_payload_keeps_actual_ids_pose_units_nulls_and_reset_epochs() {
         .unwrap()
         .get();
     assert_eq!(sample["scan"]["sensor_id"], id);
-    sim.world_mut()
-        .get_mut::<LidarSample>(sensor)
-        .unwrap()
-        .ranges[0] = f64::INFINITY;
-    assert!(frame(&sim)["scan"]["ranges"][0].is_null());
+    for no_return in [f64::INFINITY, f64::NEG_INFINITY] {
+        let mut sample = sim.world_mut().get_mut::<LidarSample>(sensor).unwrap();
+        sample.ranges[0] = no_return;
+        assert!(frame(&sim)["scan"]["ranges"][0].is_null());
+    }
     assert_eq!(
         sim.world()
             .iter_entities()
@@ -98,7 +98,7 @@ fn corrupted_sample_values_are_refused_and_old_epochs_are_cleared() {
                 3 => sample.ranges.clear(),
                 4 => sample.ranges.push(1.0),
                 5 => sample.ranges[0] = f64::NAN,
-                6 => sample.ranges[0] = f64::NEG_INFINITY,
+                6 => sample.ranges[0] = 0.05,
                 7 => sample.ranges[0] = -1.0,
                 _ => sample.ranges[0] = 11.0,
             }

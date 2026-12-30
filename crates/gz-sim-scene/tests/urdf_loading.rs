@@ -187,6 +187,64 @@ fn existing_backend_and_runtime_guards_apply_after_conversion() {
     ));
 }
 
+/// A mast fixed on a base, with an arm hinged to each.
+#[test]
+fn a_robot_with_branches_and_a_fixed_joint_loads_and_moves_as_one() {
+    let link = |name: &str| {
+        format!(
+            "<link name='{name}'><inertial><mass value='1'/><inertia ixx='0.1' iyy='0.1' izz='0.1' \
+             ixy='0' ixz='0' iyz='0'/></inertial><collision><geometry><sphere radius='0.1'/>\
+             </geometry></collision></link>"
+        )
+    };
+    let joint = |kind: &str, parent: &str, child: &str, xyz: &str| {
+        format!(
+            "<joint name='{child}_joint' type='{kind}'><parent link='{parent}'/>\
+             <child link='{child}'/><origin xyz='{xyz}'/><axis xyz='0 0 1'/></joint>"
+        )
+    };
+    let xml = [
+        "<robot name='tree'>".to_owned(),
+        ["base", "mast", "low", "high"].map(link).concat(),
+        joint("fixed", "base", "mast", "0 0 1"),
+        joint("continuous", "base", "low", "1 0 0"),
+        joint("continuous", "mast", "high", "0 1 0.5"),
+        "</robot>".to_owned(),
+    ]
+    .concat();
+    let options = options(PhysicsEngine::MultiFidelity);
+    let mut sim = load_urdf_world(&xml, "tree.urdf", "default", &NoResources, options).unwrap();
+    let names = |sim: &Simulation, kind: EntityKind| {
+        let mut names: Vec<_> = sim
+            .world()
+            .iter_entities()
+            .filter(|e| e.get::<EntityKind>() == Some(&kind))
+            .map(|e| e.get::<Name>().unwrap().0.clone())
+            .collect();
+        names.sort();
+        names
+    };
+    // The mast is part of the base, and what hangs on it stays where it was.
+    assert_eq!(
+        names(&sim, EntityKind::Link),
+        ["base", "high", "low"].map(|name| format!("default::tree::{name}"))
+    );
+    assert_eq!(
+        names(&sim, EntityKind::Joint),
+        ["high_joint", "low_joint"].map(|name| format!("default::tree::{name}"))
+    );
+    let high = |sim: &Simulation| state(sim, "default::tree::high").1;
+    assert_eq!(high(&sim), [0.0, 1.0, 1.5]);
+    assert_eq!(state(&sim, "default::tree::low").1, [1.0, 0.0, 0.0]);
+    sim.step_exact(100).unwrap();
+    let fallen = high(&sim);
+    assert!(
+        (fallen[2] - 1.5 + 0.5 * 9.8 * 0.01).abs() < 1e-3,
+        "{fallen:?}"
+    );
+    assert!((fallen[1] - 1.0).abs() < 1e-3, "{fallen:?}");
+}
+
 struct NoIo(AtomicUsize);
 impl ResourceResolver for NoIo {
     fn resolve(&self, _: &str, _: &str) -> Result<Resource, String> {
@@ -198,23 +256,26 @@ impl ResourceResolver for NoIo {
 #[test]
 fn malformed_extensions_topology_and_resource_references_fail_without_io() {
     let resolver = NoIo(AtomicUsize::new(0));
-    let mut cases = vec![
+    let cases = [
         BODY.replace("value=\"1\"", "value=\"NaN\""),
         BODY.replace("</robot>", "<include><uri>model://other</uri></include></robot>"),
         BODY.replace("</robot>", "<plugin name='custom' filename='custom'/></robot>"),
-        HINGE.replace("type=\"continuous\"", "type=\"fixed\""),
+        HINGE.replace("type=\"continuous\"", "type=\"hinge\""),
         HINGE.replace("link=\"child\"", "link=\"missing\""),
         "<!DOCTYPE robot [<!ENTITY file SYSTEM 'file:///must-not-read'>]><robot name='r'>&file;</robot>".into(),
     ];
-    for uri in [
-        "file:///must-not-read",
-        "package://robot/shape.stl",
-        "https://example.invalid/shape.stl",
+    let not_local = "must be a local SDF file";
+    for (uri, expected) in [
+        ("file:///must-not-read", not_local),
+        ("package://robot/shape.stl", "no resource path has"),
+        ("https://example.invalid/shape.stl", not_local),
     ] {
-        cases.push(BODY.replace(
-            "<sphere radius=\"0.2\"/>",
-            &format!("<mesh filename='{uri}'/>"),
-        ));
+        let mesh = format!("<mesh filename='{uri}'/>");
+        let xml = BODY.replace("<sphere radius=\"0.2\"/>", &mesh);
+        let options = options(PhysicsEngine::Rapier);
+        let refused = load_urdf_world(&xml, "invalid.urdf", "default", &resolver, options);
+        let why = refused.err().expect("a mesh of no local file").to_string();
+        assert!(why.contains(expected), "{why}");
     }
     for xml in cases {
         assert!(

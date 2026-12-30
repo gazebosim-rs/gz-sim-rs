@@ -79,6 +79,9 @@ fn mesh_path(mesh: &sdformat::Mesh) -> io::Result<PathBuf> {
             "M2 does not support submesh selection or recentering",
         ));
     }
+    if gz_assets::is_resource(&mesh.uri) {
+        return Err(invalid(format!("no resource path has {}", mesh.uri)));
+    }
     let base = url::Url::parse(&mesh.source.uri).map_err(io::Error::other)?;
     if base.scheme() != "file" {
         return Err(invalid("M2 mesh source must be a local file"));

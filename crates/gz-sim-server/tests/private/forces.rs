@@ -258,6 +258,7 @@ fn normalized_and_remapped_endpoint_collisions_fan_out_one_message_to_both_joint
         }
         let mut sim = pair_scene(other);
         config.capacity = 1;
+        crate::inputs::start(&mut sim);
         let mut forces = prepare(&io, &config, definitions(&sim)).unwrap();
         forces.bind(&sim).unwrap();
         assert_eq!(forces.streams.len(), 1);
@@ -279,6 +280,14 @@ fn normalized_and_remapped_endpoint_collisions_fan_out_one_message_to_both_joint
         assert_eq!(counters.force_messages_received, 1);
         assert_eq!(counters.joint_forces_applied, 2);
         assert_eq!(counters.force_messages_rejected, 0);
+        let recorded = crate::inputs::take(&mut sim);
+        let expected = definitions(&sim)
+            .into_iter()
+            .map(|(joint, _)| Input::JointForce {
+                joint,
+                force: 0.001,
+            });
+        assert!(recorded.into_iter().map(|timed| timed.input).eq(expected));
         for (id, _) in definitions(&sim) {
             let joint = entity_by_id(sim.world(), id).unwrap();
             assert_eq!(
