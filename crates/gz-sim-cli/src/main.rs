@@ -64,7 +64,7 @@ impl MapArgs {
 struct Args {
     /// Local SDF world file/directory, Fuel world URL, explicit URDF file with --urdf, recording with --replay, or state log with --compare-state-log.
     file: PathBuf,
-    /// Import the locked, bounded URDF subset; ordinary SDF and includes stay SDF-only.
+    /// Import a URDF robot; ordinary SDF and includes stay SDF-only.
     #[arg(long, conflicts_with_all = ["replay", "web_lifecycle"])]
     urdf: bool,
     /// Additional resource roots, appended after environment roots.
@@ -162,7 +162,7 @@ struct Args {
     /// Trusted absolute offscreen worker executable (requires the rgb-camera build feature).
     #[arg(long, requires = "server")]
     camera_worker: Option<PathBuf>,
-    /// Explicitly run one RGB and one depth camera with independent outputs.
+    /// Require exactly one RGB and one depth camera, with independent outputs.
     #[arg(long, requires = "camera_worker", conflicts_with = "camera_rgbd_pair")]
     camera_mixed_pair: bool,
     /// Explicitly run one co-located synchronized RGB and depth pair.

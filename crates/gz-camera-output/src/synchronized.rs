@@ -47,11 +47,11 @@ pub(crate) fn synchronized_rgbd_ids(sim: &Simulation) -> Result<[u64; 2], Snapsh
             return Err(invalid());
         }
         let sensor = &entity.get::<CameraSensor>().ok_or_else(invalid)?.0;
-        let slot = usize::from(
-            sensor
-                .effective_type()
-                .is_some_and(|kind| kind.as_str() == "depth_camera"),
-        );
+        let slot = match sensor.effective_type().map(|kind| kind.as_str()) {
+            Some("camera") => 0,
+            Some("depth_camera") => 1,
+            _ => return Err(invalid()),
+        };
         if ids[slot] != 0 {
             return Err(invalid());
         }

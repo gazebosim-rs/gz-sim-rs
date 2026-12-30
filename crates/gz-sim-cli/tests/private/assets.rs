@@ -698,6 +698,15 @@ fn mesh_visual_bound_is_independent_of_shared_resource_file_count() {
 }
 
 #[test]
+fn a_package_mesh_that_was_not_found_is_named_even_without_a_local_source() {
+    let mut mesh = mesh(Path::new("/robot/shape.obj"));
+    mesh.uri = "package://robot/shape.obj".into();
+    mesh.source.uri = "generated:urdf-to-sdf:robot.urdf".into();
+    let error = mesh_path(&mesh).unwrap_err().to_string();
+    assert_eq!(error, "no resource path has package://robot/shape.obj");
+}
+
+#[test]
 fn invalid_mesh_scale_has_its_own_diagnostic_before_asset_lookup() {
     let mut sim = mesh_simulation();
     let assets = Assets::new(&sim).unwrap().unwrap();

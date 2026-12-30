@@ -11,16 +11,55 @@ const BODY: &str = include_str!("../../../gz-sim-scene/tests/fixtures/r3_body.ur
 const HINGE: &str = include_str!("../../../gz-sim-scene/tests/fixtures/r3_continuous.urdf");
 
 fn run(path: &Path, args: &[&str]) -> Output {
-    let child = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"))
+    run_with(path, args, None)
+}
+
+fn run_with(path: &Path, args: &[&str], resources: Option<&Path>) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+    command
+        .env_remove("SDF_PATH")
+        .env_remove("GZ_SIM_RESOURCE_PATH");
+    if let Some(resources) = resources {
+        command.env("GZ_SIM_RESOURCE_PATH", resources);
+    }
+    let child = command
         .arg(path)
         .args(args)
-        .env_remove("SDF_PATH")
-        .env_remove("GZ_SIM_RESOURCE_PATH")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     Process(Some(child)).wait(Duration::from_secs(15))
+}
+
+#[test]
+fn a_robot_finds_its_package_meshes_on_the_resource_path() {
+    let temp = tempfile::tempdir().unwrap();
+    let meshes = temp.path().join("packages/robot");
+    std::fs::create_dir_all(&meshes).unwrap();
+    let corners = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n";
+    let faces = "f 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n";
+    std::fs::write(meshes.join("shape.obj"), format!("{corners}{faces}")).unwrap();
+    let path = temp.path().join("robot.urdf");
+    let shape = "<sphere radius=\"0.2\"/>";
+    let mesh = "<mesh filename=\"package://robot/shape.obj\"/>";
+    std::fs::write(&path, BODY.replace(shape, mesh)).unwrap();
+    let args = "--urdf --physics-engine multifidelity --convex-hulls --iterations 100";
+    let args: Vec<_> = args.split(' ').collect();
+
+    let packages = temp.path().join("packages");
+    let found = run_with(&path, &args, Some(&packages));
+    assert!(found.status.success(), "{found:?}");
+    let output = String::from_utf8(found.stdout).unwrap();
+    let body = |row: &&str| row.starts_with("default::body_robot::body");
+    let row = output.lines().find(body).unwrap();
+    let height: f64 = row.split_whitespace().nth(3).unwrap().parse().unwrap();
+    assert!((height + 0.049).abs() < 0.001, "{row}");
+
+    let lost = run(&path, &args);
+    let error = String::from_utf8(lost.stderr).unwrap();
+    let expected = "no resource path has model://robot/shape.obj";
+    assert!(error.contains(expected), "{error}");
 }
 
 #[test]
