@@ -6,7 +6,7 @@
 single-camera output pump. A recognized, bare
 `gz::sim::systems::Sensors` / `gz-sim-sensors-system` record and one to 16
 supported loaded cameras are required: `CameraServer::new_with_server_session` takes
-any mix of RGB and depth cameras, `CameraServer::new` one. Each camera that has an
+any mix of RGB, depth and RGBD cameras, `CameraServer::new` one. Each camera that has an
 image subscriber runs its own renderer process, and one that fails ends the run.
 The simulation loop publishes the images: on a workstation with 16 cameras, 30 images
 of 640×480 a second from each halved its speed, and it paused 0.7 s for the renderers
@@ -28,6 +28,17 @@ validated camera ID, and `with_external_cameras` for all those of a world, not a
 renderer inside Server. Only the camera crate
 depends on Server; neither default Server nor CLI gains a rendering dependency.
 CLI ownership and full native Sensors/Manager behavior remain pending.
+
+## RGBD cameras
+
+An `rgbd_camera` renders color and depth at once. Its `<topic>`, or by default its
+scoped name, is the parent of its topics, as in Gazebo: `image`, `depth_image` and
+`camera_info`. Both images have the same stamp, frame and calibration, and an image
+without a subscriber is not sent. Its `points` topic is not served; a node such as
+`depth_image_proc` can derive the cloud. Skewed intrinsics without a `<projection>` are
+refused. The color image is not antialiased, since its pixels are those of the depth
+image, and every visual must be beyond the camera's near plane, as for a `depth_camera`:
+one behind the camera ends the run.
 
 ## Preparation and ownership
 

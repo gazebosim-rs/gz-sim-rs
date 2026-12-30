@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Several cameras of both kinds and of different sizes, each with its renderer.
 use gz_camera_output::{CameraOutputError, CameraServer, CameraServerError, CameraServerOptions};
+use gz_render_scene::SnapshotError;
 use gz_sim_core::EntityId;
 use gz_sim_proto::{
-    msgs::{Image, PixelFormatType, WorldControl, WorldReset},
+    msgs::{CameraInfo, Image, PixelFormatType, WorldControl, WorldReset},
     prost::Message,
 };
 use gz_sim_scene::{CameraSensor, PhysicsEngine, load_world_with_sdf_step};
@@ -42,12 +43,14 @@ fn world(cameras: &[(&str, [u32; 2])]) -> String {
         let mut color = [0; 3];
         color[index % 3] = 1;
         let [r, g, b] = color;
+        // An RGBD camera's topic is the parent of those of its images.
+        let image = if *kind == "rgbd_camera" { "" } else { "/image" };
         models.push_str(&format!(
             r#"<model name="rig_{index}"><static>true</static><pose>0 {y} 1 0 0 0</pose>
             <link name="body">
             <collision name="shape"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>
             <sensor name="camera" type="{kind}"><update_rate>10</update_rate>
-            <topic>/rig_{index}/image</topic>
+            <topic>/rig_{index}{image}</topic>
             <camera><camera_info_topic>/rig_{index}/info</camera_info_topic>
             <horizontal_fov>1.5</horizontal_fov>
             <image><width>{width}</width><height>{height}</height><format>R8G8B8</format><anti_aliasing>4</anti_aliasing></image>
@@ -106,10 +109,11 @@ fn observer() -> (zenoh::Session, String) {
     (session, endpoint)
 }
 
-const CAMERAS: [(&str, [u32; 2]); 3] = [
+const CAMERAS: [(&str, [u32; 2]); 4] = [
     ("camera", [101, 67]),
     ("depth_camera", [320, 200]),
     ("camera", [64, 64]),
+    ("rgbd_camera", [64, 64]),
 ];
 
 #[test]
@@ -178,7 +182,7 @@ fn every_camera_publishes_its_own_view_also_after_a_reset() {
                 "epoch {epoch} camera {index}"
             );
             let center = (size[1] / 2 * size[0] + size[0] / 2) as usize;
-            if kind == "camera" {
+            if kind != "depth_camera" {
                 assert_eq!(image.pixel_format_type, PixelFormatType::RgbInt8 as i32);
                 let pixel = &image.data[center * 3..][..3];
                 let brightest = (0..3).max_by_key(|&channel| pixel[channel]).unwrap();
@@ -225,5 +229,113 @@ fn two_cameras_cannot_share_a_topic() {
     assert!(matches!(
         application(&source, &endpoint),
         Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
+    ));
+    // The depth image that the RGBD camera adds counts too.
+    let source = world(&CAMERAS).replace("/rig_2/image", "/rig_3/depth_image");
+    assert!(matches!(
+        application(&source, &endpoint),
+        Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
+    ));
+}
+
+#[test]
+fn an_rgbd_topic_that_cannot_be_a_parent_is_refused() {
+    let (_session, endpoint) = observer();
+    let source = |topic: &str| world(&[("rgbd_camera", [64, 64])]).replace("/rig_0<", topic);
+    for topic in ["/rig_0/<", "/<", "~<"] {
+        assert!(
+            matches!(
+                application(&source(topic), &endpoint),
+                Err(CameraServerError::Topic(
+                    gz_sim_server::SetupError::InvalidName
+                ))
+            ),
+            "{topic}"
+        );
+    }
+    assert!(application(&source("rig 0<"), &endpoint).is_ok());
+}
+
+#[test]
+fn an_rgbd_camera_publishes_both_images_of_one_render() {
+    let (session, endpoint) = observer();
+    let cameras = [("camera", [64, 64]), ("rgbd_camera", [320, 200])];
+    let source = world(&cameras).replace(
+        "<camera_info_topic>/rig_1/info</camera_info_topic>",
+        "<camera_info_topic></camera_info_topic>",
+    );
+    let (mut app, settings) = application(&source, &endpoint).unwrap();
+    let subscribe = |app: &CameraServer, topic: &str| {
+        let key = app.server().options().topic_key(topic).unwrap();
+        session.declare_subscriber(key).wait().unwrap()
+    };
+    let mut color = Some(subscribe(&app, "/rig_1/image"));
+    let depth = subscribe(&app, "/rig_1/depth_image");
+    let info = subscribe(&app, "/rig_1/camera_info");
+    let decode = |sample: zenoh::sample::Sample| {
+        Image::decode(sample.payload().to_bytes().as_ref()).unwrap()
+    };
+    let stamp = |image: &Image| image.header.as_ref().unwrap().stamp;
+    let (mut colors, mut depths) = (Vec::new(), Vec::new());
+    // Both images of one render, then depth alone.
+    for both in [true, false] {
+        if !both {
+            color = None;
+            depths.clear();
+        }
+        let until = Instant::now() + Duration::from_secs(60);
+        loop {
+            assert!(Instant::now() < until, "both={both}: an image is missing");
+            app.tick(&settings).unwrap();
+            for row in app.capture_all().unwrap() {
+                match row.result {
+                    Ok(_) | Err(CameraServerError::Camera(CameraOutputError::Busy)) => {}
+                    Err(error) => panic!("camera {}: {error}", row.sensor_id),
+                }
+            }
+            if let Some(color) = &color {
+                colors.extend(color.try_iter().map(decode));
+            }
+            depths.extend(depth.try_iter().map(decode));
+            let done = if both {
+                depths
+                    .iter()
+                    .any(|depth| colors.iter().any(|color| stamp(color) == stamp(depth)))
+            } else {
+                depths.len() >= 3
+            };
+            if done {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    let center = 100 * 320 + 160;
+    for image in colors.iter().chain(&depths) {
+        assert_eq!([image.width, image.height], [320, 200]);
+    }
+    let pixel = &colors[0].data[center * 3..][..3];
+    assert!(pixel[1] > pixel[0] && pixel[1] > pixel[2], "{pixel:?}");
+    let metres = f32::from_le_bytes(depths[0].data[center * 4..][..4].try_into().unwrap());
+    assert!((metres - 2.0).abs() < 1e-4, "{metres}");
+    let info = info.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    let info = CameraInfo::decode(info.payload().to_bytes().as_ref()).unwrap();
+    assert_eq!([info.width, info.height], [320, 200]);
+}
+
+#[test]
+fn a_skewed_rgbd_camera_is_refused() {
+    let (_session, endpoint) = observer();
+    let cameras = [("rgbd_camera", [64, 64])];
+    let source = world(&cameras).replace(
+        "<clip>",
+        "<lens><intrinsics><fx>50</fx><fy>50</fy><cx>32</cx><cy>32</cy><s>1</s></intrinsics></lens><clip>",
+    );
+    assert_ne!(source, world(&cameras));
+    assert!(matches!(
+        application(&source, &endpoint),
+        Err(CameraServerError::Camera(CameraOutputError::Snapshot(
+            SnapshotError::InvalidCamera(_)
+        )))
     ));
 }

@@ -115,6 +115,8 @@ impl CameraBinding {
 enum CameraKind {
     Rgb,
     Depth,
+    /// Color and depth images of one render.
+    Rgbd,
 }
 struct PreparedCamera {
     kind: CameraKind,
@@ -147,7 +149,7 @@ enum PairKind {
     Rgb,
     Depth,
     Mixed,
-    /// Any number of cameras, each of either kind.
+    /// Any number of cameras, of any kinds.
     Any,
 }
 
@@ -1163,15 +1165,29 @@ fn prepare_selected_camera(
         };
         typed.push_str(&format!("/{prefix}/{}", node.local));
     }
-    let image = as_valid_topic(if metadata.0.topic.is_empty() {
+    let kind = match metadata.0.effective_type().map(|kind| kind.as_str()) {
+        Some("depth_camera") => CameraKind::Depth,
+        Some("rgbd_camera") => CameraKind::Rgbd,
+        _ => CameraKind::Rgb,
+    };
+    // An RGBD camera's topic is the parent of those of its images.
+    let rgbd = kind == CameraKind::Rgbd;
+    if !rgbd {
         typed.push_str("/image");
-        &typed
-    } else {
-        &metadata.0.topic
-    });
-    if image.is_empty() {
+    }
+    let named = !metadata.0.topic.is_empty();
+    let topic = as_valid_topic(if named { &metadata.0.topic } else { &typed });
+    if topic.is_empty() || rgbd && topic.ends_with('/') {
         return Err(SetupError::InvalidName.into());
     }
+    let (image, depth) = if rgbd {
+        (
+            format!("{topic}/image"),
+            Some(format!("{topic}/depth_image")),
+        )
+    } else {
+        (topic, None)
+    };
     let camera = metadata.0.camera().ok_or_else(|| missing(id))?;
     let mut info = as_valid_topic(&camera.camera_info_topic);
     if info.is_empty() {
@@ -1188,6 +1204,7 @@ fn prepare_selected_camera(
         origin: settings.origin,
         frame_id: String::new(),
         image_key: options.topic_key(&image)?,
+        depth_key: depth.map(|topic| options.topic_key(&topic)).transpose()?,
         info_key: options.topic_key(&info)?,
         worker_path: settings.worker_path.clone(),
         max_message_bytes: NonZeroUsize::new(options.max_message_bytes)
@@ -1197,21 +1214,12 @@ fn prepare_selected_camera(
     if config.frame_id.is_empty() {
         return Err(CameraOutputError::InvalidFrameId.into());
     }
-    if config.image_key == config.info_key {
+    if config.image_key == config.info_key || config.depth_key.as_ref() == Some(&config.info_key) {
         return Err(CameraOutputError::DuplicateTopics.into());
     }
     TrustedWorker::from_operator_config(config.worker_path.clone())
         .map_err(CameraOutputError::Client)?;
     extract_camera(sim, id, 1, config.origin).map_err(CameraOutputError::Snapshot)?;
-    let kind = if metadata
-        .0
-        .effective_type()
-        .is_some_and(|value| value.as_str() == "depth_camera")
-    {
-        CameraKind::Depth
-    } else {
-        CameraKind::Rgb
-    };
     Ok(PreparedCamera {
         kind,
         binding: CameraBinding { id, nodes },
@@ -1286,29 +1294,27 @@ fn prepare_pair_kind(
         let admitted = match kind {
             PairKind::Rgb => prepared.kind == CameraKind::Rgb,
             PairKind::Depth => prepared.kind == CameraKind::Depth,
+            PairKind::Mixed if prepared.kind == CameraKind::Rgbd => {
+                return Err(CameraOutputError::MixedCameraKinds.into());
+            }
             PairKind::Mixed | PairKind::Any => true,
         };
         if !admitted {
             return Err(CameraOutputError::Snapshot(SnapshotError::InvalidCamera(id)).into());
         }
-        for (key, message) in [
-            (
-                &prepared.config.image_key,
-                gz_sim_proto::msgs::Image::full_name(),
-            ),
-            (
-                &prepared.config.info_key,
-                gz_sim_proto::msgs::CameraInfo::full_name(),
-            ),
-        ] {
+        let config = &prepared.config;
+        let image = gz_sim_proto::msgs::Image::full_name();
+        let info = gz_sim_proto::msgs::CameraInfo::full_name();
+        for (key, message) in [(&config.image_key, &image), (&config.info_key, &info)]
+            .into_iter()
+            .chain(config.depth_key.as_ref().map(|key| (key, &image)))
+        {
             crate::publication_token(
                 key,
                 "00000000000000000000000000000001",
                 "preflight",
-                &message,
+                message,
             )?;
-        }
-        for key in [&prepared.config.image_key, &prepared.config.info_key] {
             if !keys.insert(key.clone()) {
                 return Err(CameraOutputError::SharedTopic(key.clone()).into());
             }

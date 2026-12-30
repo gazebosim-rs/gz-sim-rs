@@ -324,7 +324,7 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
     value == u32::MAX || value & !0x0FFF_FFFF == 0
 }
 
-/// Whether an RGB or depth camera can be rendered.
+/// Whether an RGB, depth or RGBD camera can be rendered.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     let Some(camera) = sensor.camera() else {
@@ -332,7 +332,11 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     };
     matches!(
         sensor.effective_type(),
-        Some(sdformat::SensorType::Camera | sdformat::SensorType::DepthCamera)
+        Some(
+            sdformat::SensorType::Camera
+                | sdformat::SensorType::DepthCamera
+                | sdformat::SensorType::RgbdCamera
+        )
     ) && !sensor.visualize
         && !sensor.enable_metrics
         && sensor.plugins.is_empty()
