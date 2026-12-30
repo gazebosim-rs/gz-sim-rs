@@ -79,12 +79,9 @@ A `JointPositionController` without `use_velocity_commands` is upstream's force
 PID: `p_gain`, `i_gain`, `d_gain`, `i_min`, `i_max`, `cmd_min`, `cmd_max` and
 `cmd_offset`, with the joint's effort limit as the last clamp. On the multifidelity
 engine a model may have up to 32 of them (`MAX_MODEL_CONTROLLERS`), and a world
-64 in eight models, each on its own revolute or prismatic joint. They add nothing
-to the joint trees that engine loads: a tree of hinges alone still takes no fixed
-joint and no damping. They cannot share a model with controllers that command a
+64 in eight models, each on its own revolute or prismatic joint. They cannot share a model with controllers that command a
 velocity, and `set_model_fidelity` refuses to prescribe a model that has them. The engine
-enforces the joint's `<velocity>` limit, except in a tree of hinges alone, where a
-limit is refused. A relative
+enforces the joint's `<velocity>` limit. A relative
 `<topic>` counts from the root, as upstream. A topic that upstream would rewrite, such as one
 with a space, is refused, and so are two controllers on one topic. Upstream's
 other fields, among them `sub_topic` and `use_actuator_msg`, are refused.
