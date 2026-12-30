@@ -242,8 +242,7 @@ fn force_pid(
     fields: &BTreeMap<&str, String>,
 ) -> Result<Actuation, LoadError> {
     require(
-        // The engine limits the speed of a robot's joints only.
-        (axis.velocity == f64::INFINITY || crate::joints::mixed_robot(model)) && axis.effort > 0.,
+        axis.effort > 0.,
         &model.scoped_name,
         "force position-controller axis limits",
     )?;
