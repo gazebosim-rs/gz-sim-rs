@@ -1656,7 +1656,7 @@ fn build_model(
         let mut solids = Vec::with_capacity(collisions.len());
         let mut plane = None;
         let mut mesh_collision = None;
-        let mut local_friction = None;
+        let mut frictions = Vec::with_capacity(collisions.len());
         for &collision in &collisions {
             if context.engine == PhysicsEngine::MultiFidelity || context.gpu_tool_scene {
                 let material = if use_sdf_default && !explicit_surface(&collision.surface) {
@@ -1664,17 +1664,11 @@ fn build_model(
                 } else {
                     local_isotropic_friction(&collision.surface)
                 };
-                if !solids.is_empty() {
-                    require(
-                        local_friction == material,
-                        name,
-                        "mixed materials on one compound collider",
-                    )?;
-                }
-                local_friction = material;
+                frictions.push(material);
             }
             require(
-                !explicit_surface(&collision.surface) || local_friction.is_some(),
+                !explicit_surface(&collision.surface)
+                    || frictions.last().is_some_and(Option::is_some),
                 name,
                 "collision surface parameters",
             )?;
@@ -1765,6 +1759,17 @@ fn build_model(
                 orientation: local.rotation,
             });
         }
+        let mixed_friction = frictions.iter().any(|friction| *friction != frictions[0]);
+        require(
+            !mixed_friction
+                || context.engine == PhysicsEngine::MultiFidelity
+                    && !reduced_plan
+                        .as_ref()
+                        .is_some_and(joints::ReducedPlan::needs_uniform_links),
+            name,
+            "mixed materials on one compound collider",
+        )?;
+        let local_friction = frictions.first().copied().flatten();
         let pose = sdf.pose_of(name, context.world)?;
         let inertial_pose =
             sdf.resolve_pose(&link.inertial.pose, &model.scoped_name, name, name)?;
@@ -1952,14 +1957,20 @@ fn build_model(
                         } else {
                             MaterialLinkMotion::Ordinary
                         };
-                        native.spawn_link_of_parts(
-                            &solids,
-                            spec,
-                            rotation,
-                            inertia,
-                            motion,
-                            local_friction,
-                        )?
+                        if mixed_friction {
+                            native.spawn_mixed_friction_link(
+                                &solids, spec, rotation, inertia, motion, &frictions,
+                            )?
+                        } else {
+                            native.spawn_link_of_parts(
+                                &solids,
+                                spec,
+                                rotation,
+                                inertia,
+                                motion,
+                                local_friction,
+                            )?
+                        }
                     } else if reduced_plan.is_some() && prescribed.is_none() {
                         let native = backend
                             .downcast_mut::<MultiFidelityBackend>()
