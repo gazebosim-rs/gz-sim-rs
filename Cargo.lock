@@ -2650,7 +2650,7 @@ dependencies = [
 [[package]]
 name = "gz-collada"
 version = "0.1.0"
-source = "git+https://github.com/gazebosim-rs/gzweb-rs?rev=702a7b4f59006a4012236d56c1addb4c55578dc4#702a7b4f59006a4012236d56c1addb4c55578dc4"
+source = "git+https://github.com/gazebosim-rs/gzweb-rs?rev=b8420b395bc3928391530678746e5c4c70d1f436#b8420b395bc3928391530678746e5c4c70d1f436"
 dependencies = [
  "roxmltree",
 ]
