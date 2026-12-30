@@ -277,11 +277,10 @@ pub(super) fn parse_fields(
             JointKind::Universal | JointKind::Revolute2 | JointKind::Screw
         )
     });
-    let force =
-        domain == Domain::MultiFidelity && plugins.iter().all(|plugin| commands_force(plugin));
+    let multifidelity = domain == Domain::MultiFidelity;
     require(
         plugins.len()
-            <= if force {
+            <= if multifidelity {
                 super::MAX_MODEL_CONTROLLERS
             } else {
                 2
@@ -289,7 +288,7 @@ pub(super) fn parse_fields(
         &model.scoped_name,
         "joint controller count",
     )?;
-    if robot || force {
+    if robot || multifidelity {
         require(
             model.raw_namespace.is_none(),
             &model.scoped_name,
@@ -307,6 +306,7 @@ pub(super) fn parse_fields(
         } else {
             JointControllerMode::Position
         };
+        let force = multifidelity && commands_force(plugin);
         let fields = fields(plugin, mode, force)
             .map_err(|()| error(model, "joint controller configuration"))?;
         let name = fields
@@ -337,7 +337,8 @@ pub(super) fn parse_fields(
                 force_pid(model, axis.as_ref().ok_or_else(frames)?, &fields)?
             }
             _ if force => return Err(error(model, "joint controller mode")),
-            (JointKind::Screw, 0) => Actuation::Screw,
+            (JointKind::Screw, 0) => Actuation::Motor,
+            (JointKind::Revolute | JointKind::Prismatic, 0) if multifidelity => Actuation::Motor,
             (JointKind::Universal | JointKind::Revolute2, 0 | 1) => Actuation::Universal(index),
             (JointKind::Revolute, 0) if !robot => Actuation::Reduced,
             _ => return Err(error(model, "joint controller mode")),
