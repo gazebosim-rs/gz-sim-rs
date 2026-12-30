@@ -71,7 +71,8 @@ fn relative(value: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         })
 }
-fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
+/// The file of a whole local glTF, STL or OBJ mesh with a positive scale. Does not read it.
+pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     if !mesh.submesh.is_empty() || mesh.center_submesh {
         return Err(invalid(
             "mesh collision submesh selection/recentering is unsupported",
@@ -130,7 +131,7 @@ pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
             "mesh collision optimization/decomposition requests are unsupported",
         ));
     }
-    decode(mesh)
+    load_file(&local_path(mesh)?, mesh.scale, Detail::Shape)
 }
 
 /// Decode the vertices of a mesh whose convex hull is the collision, as [`load`] does.
@@ -138,17 +139,54 @@ pub fn load_hull_points(mesh: &sdformat::Mesh) -> Result<Vec<[f64; 3]>, MeshErro
     if mesh.optimization == sdformat::MeshOptimization::ConvexDecomposition {
         return Err(invalid("mesh collision decomposition is unsupported"));
     }
-    decode(mesh).map(|mesh| mesh.vertices)
+    load_file(&local_path(mesh)?, mesh.scale, Detail::Shape).map(|mesh| mesh.vertices)
 }
 
-fn decode(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
-    let path = local_path(mesh)?;
+/// What an image of a mesh in one color shows, for a path from [`local_path`], unscaled. Unlike
+/// [`load`], it leaves out every triangle without area.
+pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
+    load_file(path, [1.0; 3], Detail::Visible)
+}
+
+/// How much of a file to refuse rather than leave out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Detail {
+    All,
+    /// Materials and attributes are left out, and so are the triangles with two equal
+    /// corners that [`stl::on_surface`] admits, as exporters round thin ones.
+    Shape,
+    /// Materials, attributes and triangles without area are left out.
+    Visible,
+}
+
+impl Detail {
+    /// The most vertices and triangles of a glTF file, which repeats the vertices between
+    /// its materials.
+    fn limits(self) -> (usize, usize) {
+        match self {
+            Self::Visible => (8 * MAX_VERTICES, 8 * MAX_TRIANGLES),
+            _ => (MAX_VERTICES, MAX_TRIANGLES),
+        }
+    }
+
+    fn leaves_out(self, points: [[f32; 3]; 3], on_surface: &mut Vec<[[f32; 3]; 3]>) -> bool {
+        let [a, b, c] = points;
+        let equal = a == b || b == c || c == a;
+        if equal && self == Self::Shape {
+            on_surface.push(points);
+        }
+        let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
+        equal && self != Self::All || self == Self::Visible && (b - a).cross(c - a) == DVec3::ZERO
+    }
+}
+
+fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMesh, MeshError> {
     let root = path
         .parent()
         .ok_or_else(|| invalid("mesh needs a parent directory"))?
         .canonicalize()
-        .map_err(|e| io_error(&path, e))?;
-    let canonical = path.canonicalize().map_err(|e| io_error(&path, e))?;
+        .map_err(|e| io_error(path, e))?;
+    let canonical = path.canonicalize().map_err(|e| io_error(path, e))?;
     if !canonical.starts_with(&root) {
         return Err(invalid(
             "mesh document symlink escapes its resource directory",
@@ -156,10 +194,10 @@ fn decode(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
     }
     let bytes = read(&canonical)?;
     if path.extension().and_then(|v| v.to_str()) == Some("stl") {
-        return stl::scaled(&bytes, mesh.scale);
+        return stl::scaled(&bytes, scale, detail);
     }
     if path.extension().and_then(|v| v.to_str()) == Some("obj") {
-        return obj::scaled(&bytes, mesh.scale);
+        return obj::scaled(&bytes, scale, detail);
     }
     let gltf =
         gltf::Gltf::from_slice(&bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
@@ -231,8 +269,8 @@ fn decode(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
         .default_scene()
         .or_else(|| gltf.scenes().next())
         .ok_or_else(|| invalid("mesh document has no scene"))?;
-    let basis = DMat4::from_scale(DVec3::from(mesh.scale))
-        * DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2);
+    let basis =
+        DMat4::from_scale(DVec3::from(scale)) * DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2);
     let mut decoder = Decoder {
         buffers: &buffers,
         basis,
@@ -241,6 +279,7 @@ fn decode(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
             triangles: Vec::new(),
         },
         visits: 0,
+        detail,
     };
     for node in scene.nodes() {
         decoder.node(node, DMat4::IDENTITY, 0)?;
@@ -256,6 +295,7 @@ struct Decoder<'a> {
     basis: DMat4,
     mesh: TriangleMesh,
     visits: usize,
+    detail: Detail,
 }
 
 /// Preflight arithmetic before maintained glTF readers, whose iterators assume
@@ -355,13 +395,14 @@ impl Decoder<'_> {
         {
             return Err(invalid("collision POSITION must be unnormalized F32 VEC3"));
         }
-        accessor_range(&positions, self.buffers, MAX_VERTICES)?;
+        let (max_vertices, max_triangles) = self.detail.limits();
+        accessor_range(&positions, self.buffers, max_vertices)?;
         if self
             .mesh
             .vertices
             .len()
             .checked_add(positions.count())
-            .is_none_or(|v| v > MAX_VERTICES)
+            .is_none_or(|v| v > max_vertices)
         {
             return Err(invalid("collision decoded vertex budget exceeded"));
         }
@@ -379,7 +420,7 @@ impl Decoder<'_> {
                     "collision indices require unsigned scalar accessors",
                 ));
             }
-            accessor_range(&indices, self.buffers, MAX_TRIANGLES * 3)?;
+            accessor_range(&indices, self.buffers, max_triangles * 3)?;
         }
         let reader = primitive.reader(|buffer| self.buffers.get(buffer.index()).map(Vec::as_slice));
         let vertices = reader
@@ -409,7 +450,7 @@ impl Decoder<'_> {
                 .triangles
                 .len()
                 .checked_add(indices.len() / 3)
-                .is_none_or(|v| v > MAX_TRIANGLES)
+                .is_none_or(|v| v > max_triangles)
         {
             return Err(invalid(
                 "collision triangle/index budget or topology is invalid",
@@ -425,6 +466,9 @@ impl Decoder<'_> {
             }
             let [a, b, c] = triangle.map(|v| DVec3::from(self.mesh.vertices[v as usize]));
             let normal = (b - a).cross(c - a);
+            if self.detail == Detail::Visible && normal == DVec3::ZERO {
+                continue;
+            }
             if !normal.is_finite()
                 || !normal.length_squared().is_finite()
                 || normal.length_squared() == 0.0

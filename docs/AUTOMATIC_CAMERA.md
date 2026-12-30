@@ -43,6 +43,20 @@ Depth is `+inf` where nothing is seen or beyond the far plane, and `-inf` where 
 is before the near plane, where the color is the background's. Like Gazebo's, the
 camera renders from 0.9 of the near distance: what is nearer still is not seen.
 
+## Mesh visuals
+
+Cameras render box, cylinder, sphere, ellipsoid and mesh visuals. A mesh is a whole local
+`.gltf`, `.glb`, `.stl` or `.obj` file of triangles, of at most 16 MiB. An STL or OBJ may
+have 131,072 vertices and 262,144 triangles, a glTF eight times as many. A triangle shows
+only from its front, as a closed shape needs.
+
+A visual must have a `<material>`, whose diffuse color the mesh has; colors, materials and
+textures of the file are not used. The web viewer refuses a mesh visual that has a
+`<material>`, so a world with mesh visuals cannot have both a camera and the viewer.
+
+The renderer of each camera reads a file when it first sees it, and again when it starts
+again, as after a reset. A file that cannot be read ends the run with its name.
+
 ## Preparation and ownership
 
 Construct from a loaded `Simulation`, `ServerOptions`, explicit world Zenoh

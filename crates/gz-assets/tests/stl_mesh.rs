@@ -284,3 +284,35 @@ fn local_resource_and_mesh_options_keep_existing_refusals() {
         assert!(load(&input(root.path(), "escape.stl", [1.0; 3])).is_err());
     }
 }
+
+#[test]
+fn an_image_leaves_out_triangles_without_area() {
+    use gz_assets::mesh::{load_visible, local_path};
+    let root = tempfile::tempdir().expect("fixture");
+    let visible = |name: &str, bytes: &[u8]| {
+        fs::write(root.path().join(name), bytes).expect("mesh");
+        let mesh = input(root.path(), name, [1.0; 3]);
+        assert!(load(&mesh).is_err(), "{name} as a collision");
+        load_visible(&local_path(&mesh).expect("path")).expect(name)
+    };
+    let [a, b, c, far] = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [2., 0., 0.]];
+    let expected = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]];
+    let mut stl = binary([[a, b, far], [far, far, b], [a, b, c]]);
+    stl[132] = 1;
+    let mesh = visible("thin.stl", &stl);
+    assert_eq!(
+        (mesh.vertices.as_slice(), mesh.triangles.len()),
+        (&expected[..], 1)
+    );
+    let obj = b"mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nusemtl red\nf 1 2 4\nf 1 2 3\n";
+    let mesh = visible("thin.obj", obj);
+    assert_eq!(
+        (mesh.vertices.as_slice(), mesh.triangles.len()),
+        (&expected[..], 1)
+    );
+    let mut glb = stl_visual_glb(&binary([[a, b, c], [a, c, far]])).expect("GLB");
+    // The last index of the buffer: the second triangle becomes a, c, a.
+    let last = glb.len() - 4;
+    glb[last..].copy_from_slice(&0_u32.to_le_bytes());
+    assert_eq!(visible("thin.glb", &glb).triangles, [[0, 1, 2]]);
+}

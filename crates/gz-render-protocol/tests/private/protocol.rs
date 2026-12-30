@@ -1129,6 +1129,36 @@ fn version_six_ellipsoid_wire_preserves_semiaxes_and_every_old_shape_payload() {
 }
 
 #[test]
+fn meshes_travel_as_a_bounded_path_and_a_finite_scale() {
+    let with = |path: String, scale| {
+        let mut request = ellipsoid_shape_snapshot();
+        if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut request {
+            visuals[3].geometry = Geometry::Mesh { path, scale };
+        }
+        request
+    };
+    let request = with("/a b/\u{e9}.stl".to_owned(), [0.001, 1.0, 2.0]);
+    let mut wire = Vec::new();
+    write_request(&mut wire, &request).unwrap();
+    assert_eq!(read_request(&mut wire.as_slice()).unwrap(), Some(request));
+    assert!(with("m".repeat(4096), [1.0; 3]).wire_valid());
+    assert!(!with("m".repeat(4097), [1.0; 3]).wire_valid());
+    assert!(!with("m".to_owned(), [1.0, f64::NAN, 1.0]).wire_valid());
+
+    // As many visuals as a snapshot holds, each with a path as long as one can be.
+    let mut full = with("m".repeat(4096), [0.1; 3]);
+    if let Request::CalibratedShapeSnapshot { visuals, .. } = &mut full {
+        let mesh = visuals[3].clone();
+        *visuals = (1..=128)
+            .map(|id| ShapeVisual { id, ..mesh.clone() })
+            .collect();
+    }
+    let mut wire = Vec::new();
+    write_request(&mut wire, &full).unwrap();
+    assert_eq!(read_request(&mut wire.as_slice()).unwrap(), Some(full));
+}
+
+#[test]
 fn ellipsoid_wire_rejects_malformed_or_nonfinite_semiaxes_before_any_bytes() {
     let base = serde_json::to_value(ellipsoid_shape_snapshot()).unwrap();
     for geometry in [

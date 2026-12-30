@@ -203,6 +203,12 @@ or performance parity, new dependencies, or installed-worker distribution.
 M65's public Latest and 35 installed examples remain unchanged.
 
 
+### Loaded meshes
+
+`Renderer::add_mesh` installs triangles, in Gazebo axes, that `MeshVisual`s then draw in
+one color. A mesh is drawn from the side its triangles wind around, as closed shapes are
+seen from outside, and lives as long as the renderer. The caller reads the files.
+
 ### Calibrated primitive metric depth (M68 Source preparation)
 
 `Renderer::set_calibrated_primitive_depth_snapshot` installs the actual existing

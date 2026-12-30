@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Admission envelope around maintained tobj; no material or filesystem access.
-use super::{FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid, stl};
+use super::{
+    Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid, stl,
+};
 use std::{collections::BTreeMap, io::Cursor};
 
 fn reference(value: &str, count: usize) -> Result<(), MeshError> {
@@ -135,13 +137,12 @@ fn envelope(bytes: &[u8], shape_only: bool) -> Result<Vec<u8>, MeshError> {
 /// existing STL/glTF inputs; no decimal f64 precision preservation is promised.
 /// Names of materials are refused, since a visual without them would look different.
 pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
-    decode_with(bytes, false)
+    decode_with(bytes, Detail::All)
 }
 
-/// With `shape_only`, what does not change the surface is left out: materials, and the
-/// triangles that [`stl::on_surface`] admits.
-fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError> {
-    let admitted = envelope(bytes, shape_only)?;
+/// Materials are refused only for [`Detail::All`].
+fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> {
+    let admitted = envelope(bytes, detail != Detail::All)?;
     let options = tobj::LoadOptions {
         single_index: false,
         triangulate: false,
@@ -193,8 +194,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
                     return Err(invalid("OBJ position must be finite"));
                 }
             }
-            if shape_only && stl::has_equal_corners(points) {
-                left_out.push(points);
+            if detail.leaves_out(points, &mut left_out) {
                 continue;
             }
             let mut face = [0; 3];
@@ -224,8 +224,12 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
     Ok(mesh)
 }
 
-pub(super) fn scaled(bytes: &[u8], scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
-    stl::scale_mesh(decode_with(bytes, true)?, scale, "OBJ")
+pub(super) fn scaled(
+    bytes: &[u8],
+    scale: [f64; 3],
+    detail: Detail,
+) -> Result<TriangleMesh, MeshError> {
+    stl::scale_mesh(decode_with(bytes, detail)?, scale, "OBJ")
 }
 
 /// Immutable GLB with the existing Z-up/Y-up conversion and generated geometric

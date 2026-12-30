@@ -2826,6 +2826,7 @@ version = "2.6.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
+ "gz-assets",
  "gz-render-frame",
  "gz-render-protocol",
  "gz-sim-core",
@@ -2856,6 +2857,7 @@ version = "2.6.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
+ "gz-assets",
  "gz-camera-output",
  "gz-render-client",
  "gz-render-frame",

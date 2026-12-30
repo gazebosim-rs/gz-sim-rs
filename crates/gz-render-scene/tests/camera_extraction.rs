@@ -1320,6 +1320,69 @@ fn calibrated_depth_primitives_preserve_all_local_shapes_and_exact_box_wire_roun
 }
 
 #[test]
+fn mesh_visuals_name_their_local_file_and_the_rest_is_refused() {
+    use gz_render_protocol::Geometry;
+    use gz_sim_scene::VisualGeometry;
+    let (mut sim, id) = ellipsoid_source(DEPTH_PRIMITIVES_SCENE);
+    let visual = ellipsoid_visual(&sim);
+    let visual_id = sim
+        .world()
+        .get::<gz_sim_core::EntityId>(visual)
+        .unwrap()
+        .get();
+    let mut extract = |mesh: &sdformat::Mesh| {
+        sim.world_mut().get_mut::<VisualGeometry>(visual).unwrap().0 =
+            Arc::new(sdformat::Geometry::Mesh(mesh.clone()));
+        extract_camera(&sim, id, 1, [0.0; 3])
+    };
+    let mesh = sdformat::Mesh {
+        uri: "meshes/arm.stl".to_owned(),
+        scale: [0.001, 0.002, 0.003],
+        submesh: String::new(),
+        center_submesh: false,
+        optimization: sdformat::MeshOptimization::None,
+        convex_decomposition: None,
+        source: sdformat::Source {
+            uri: "file:///robot/model.sdf".into(),
+            line: 1,
+            column: 1,
+        },
+    };
+    let Request::CalibratedDepthShapeSnapshot { visuals, .. } = extract(&mesh).unwrap() else {
+        panic!("a snapshot of shapes")
+    };
+    let shape = visuals.iter().find(|shape| shape.id == visual_id).unwrap();
+    assert_eq!(
+        shape.geometry,
+        Geometry::Mesh {
+            path: "/robot/meshes/arm.stl".to_owned(),
+            scale: mesh.scale,
+        }
+    );
+    let refused = [
+        sdformat::Mesh {
+            uri: "http://localhost/arm.stl".to_owned(),
+            ..mesh.clone()
+        },
+        sdformat::Mesh {
+            submesh: "hand".to_owned(),
+            ..mesh.clone()
+        },
+        sdformat::Mesh {
+            scale: [1.0, -1.0, 1.0],
+            ..mesh.clone()
+        },
+    ];
+    for mesh in &refused {
+        let Err(SnapshotError::UnsupportedMesh(id, reason)) = extract(mesh) else {
+            panic!("{mesh:?}")
+        };
+        assert_eq!(id, visual_id);
+        assert!(reason.starts_with(&mesh.uri), "{reason}");
+    }
+}
+
+#[test]
 fn depth_primitives_keep_semantic_faults_unsupported_shapes_and_shared_128_identity_bound() {
     use gz_sim_scene::{VisualGeometry, VisualMaterial, VisualProperties};
     let (mut sim, id) = ellipsoid_source(DEPTH_PRIMITIVES_SCENE);

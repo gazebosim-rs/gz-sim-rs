@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Resource envelopes around the maintained streaming STL reader.
-use super::{FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid};
+use super::{Detail, FILE_BYTES, MAX_TRIANGLES, MAX_VERTICES, MeshError, TriangleMesh, invalid};
 use glam::DVec3;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -12,12 +12,11 @@ use std::{
 /// Exactly equal f32 coordinates share an index; signed zero is normalized.
 /// Declared normals are checked for finiteness but geometry retains its winding.
 pub fn decode(bytes: &[u8]) -> Result<TriangleMesh, MeshError> {
-    decode_with(bytes, false)
+    decode_with(bytes, Detail::All)
 }
 
-/// With `shape_only`, what does not change the surface is left out: attributes, and the
-/// triangles that [`on_surface`] admits.
-fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError> {
+/// Attributes are refused only for [`Detail::All`].
+fn decode_with(bytes: &[u8], detail: Detail) -> Result<TriangleMesh, MeshError> {
     if bytes.is_empty() || bytes.len() > FILE_BYTES {
         return Err(invalid("STL input is empty or exceeds 16 MiB"));
     }
@@ -37,7 +36,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
         if count == 0 || count > MAX_TRIANGLES {
             return Err(invalid("STL triangle count is empty or exceeds 262144"));
         }
-        if !shape_only
+        if detail == Detail::All
             && bytes[84..]
                 .chunks_exact(50)
                 .any(|face| face[48..50] != [0, 0])
@@ -93,8 +92,7 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
         let points = face
             .vertices
             .map(|point| point.0.map(|v| if v == 0.0 { 0.0 } else { v }));
-        if shape_only && has_equal_corners(points) {
-            left_out.push(points);
+        if detail.leaves_out(points, &mut left_out) {
             continue;
         }
         let mut indices = [0; 3];
@@ -121,11 +119,6 @@ fn decode_with(bytes: &[u8], shape_only: bool) -> Result<TriangleMesh, MeshError
     }
     on_surface(&left_out, &indexed, &mesh.triangles, "STL")?;
     Ok(mesh)
-}
-
-/// Exporters round thin triangles until two corners are one point.
-pub(super) fn has_equal_corners([a, b, c]: [[f32; 3]; 3]) -> bool {
-    a == b || b == c || c == a
 }
 
 /// What is left of triangles that are left out must be an edge or a corner of others, else a
@@ -174,8 +167,12 @@ pub(super) fn normal(
     Ok(cross)
 }
 
-pub(super) fn scaled(bytes: &[u8], scale: [f64; 3]) -> Result<TriangleMesh, MeshError> {
-    scale_mesh(decode_with(bytes, true)?, scale, "STL")
+pub(super) fn scaled(
+    bytes: &[u8],
+    scale: [f64; 3],
+    detail: Detail,
+) -> Result<TriangleMesh, MeshError> {
+    scale_mesh(decode_with(bytes, detail)?, scale, "STL")
 }
 
 pub(super) fn scale_mesh(

@@ -76,7 +76,7 @@ fn application(
 ) -> Result<(CameraServer, CameraServerOptions), CameraServerError> {
     let mut sim = load_world_with_sdf_step(
         source,
-        "several.sdf",
+        "file:///several.sdf",
         "default",
         &sdformat::NoResources,
         PhysicsEngine::Rapier,
@@ -338,4 +338,108 @@ fn a_skewed_rgbd_camera_is_refused() {
             SnapshotError::InvalidCamera(_)
         )))
     ));
+}
+
+/// The first color and depth image of an RGBD camera that looks at `visuals`.
+fn rgbd_view(visuals: &str) -> Result<[Vec<u8>; 2], CameraServerError> {
+    let (session, endpoint) = observer();
+    let mut source = world(&[("rgbd_camera", [320, 200])]);
+    // Into the link of the wall.
+    let wall = source.find("<visual").unwrap();
+    source.insert_str(wall, visuals);
+    let tilted =
+        r#"<frame name="tilted"><pose relative_to="body">-1 -0.3 0.1 0.4 0.3 0.2</pose></frame>"#;
+    let link = source[..wall].rfind("<link").unwrap();
+    source.insert_str(link, tilted);
+    let (mut app, settings) = application(&source, &endpoint)?;
+    let images = ["image", "depth_image"].map(|name| {
+        let topic = format!("/rig_0/{name}");
+        let key = app.server().options().topic_key(&topic).unwrap();
+        session.declare_subscriber(key).wait().unwrap()
+    });
+    let mut received = [None, None];
+    let until = Instant::now() + Duration::from_secs(60);
+    while received.contains(&None) {
+        assert!(Instant::now() < until, "an image is missing");
+        app.tick(&settings)?;
+        for row in app.capture_all()? {
+            match row.result {
+                Ok(_) | Err(CameraServerError::Camera(CameraOutputError::Busy)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        for (received, images) in received.iter_mut().zip(&images) {
+            if let Some(sample) = images.try_recv().unwrap() {
+                let image = Image::decode(sample.payload().to_bytes().as_ref()).unwrap();
+                *received = Some(image.data);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Ok(received.map(Option::unwrap))
+}
+
+#[test]
+fn a_mesh_looks_like_the_box_it_describes() {
+    // A box of 0.4 by 0.6 by 0.8 m around (0.1, 0.5, 0.2), at a tenth of its size.
+    let mut obj = String::new();
+    for corner in 0..8 {
+        let at = |axis: u32, center: f64, half: f64| {
+            10.0 * (center + if corner >> axis & 1 == 1 { half } else { -half })
+        };
+        obj.push_str(&format!(
+            "v {} {} {}\n",
+            at(0, 0.1, 0.2),
+            at(1, 0.5, 0.3),
+            at(2, 0.2, 0.4)
+        ));
+    }
+    for [a, b, c, d] in [
+        [1, 3, 4, 2],
+        [5, 6, 8, 7],
+        [1, 2, 6, 5],
+        [3, 7, 8, 4],
+        [1, 5, 7, 3],
+        [2, 4, 8, 6],
+    ] {
+        obj.push_str(&format!("f {a} {b} {c}\nf {a} {c} {d}\n"));
+    }
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("box.obj"), obj).unwrap();
+    let visual = |pose: &str, geometry: &str| {
+        format!(
+            r#"<visual name="shape"><pose relative_to="tilted">{pose}</pose><geometry>{geometry}</geometry>
+            <material><diffuse>0 1 0 1</diffuse></material></visual>"#
+        )
+    };
+    let mesh = |file: &str, scale: &str| {
+        let uri = format!("file://{}/{file}", folder.path().display());
+        visual(
+            "0 0 0 0 0 0",
+            &format!("<mesh><uri>{uri}</uri><scale>{scale}</scale></mesh>"),
+        )
+    };
+    // The same file again, a third as wide and twice as high.
+    let small = mesh("box.obj", "0.1 0.03 0.2").replace("shape", "small");
+    let both = mesh("box.obj", "0.1 0.1 0.1") + &small;
+    let [color, depth] = rgbd_view(&both).unwrap();
+    let boxes = visual("0.1 0.5 0.2 0 0 0", "<box><size>0.4 0.6 0.8</size></box>")
+        + &visual("0.1 0.15 0.4 0 0 0", "<box><size>0.4 0.18 1.6</size></box>")
+            .replace("shape", "small");
+    let [box_color, box_depth] = rgbd_view(&boxes).unwrap();
+    assert!(color == box_color, "the colors differ");
+    let depths = |bytes: &[u8]| -> Vec<f32> {
+        let words = bytes.as_chunks().0.iter();
+        words.map(|word| f32::from_le_bytes(*word)).collect()
+    };
+    let nearer = depths(&depth).iter().filter(|depth| **depth < 1.9).count();
+    assert!(nearer > 1000, "{nearer} pixels show the shape");
+    for (mesh, expected) in depths(&depth).iter().zip(depths(&box_depth)) {
+        assert!((mesh - expected).abs() < 1e-4, "{mesh} {expected}");
+    }
+
+    let error = rgbd_view(&mesh("missing.obj", "1 1 1"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("missing.obj"), "{error}");
 }

@@ -13,11 +13,13 @@ use gz_render_protocol::{
     read_request, write_reply,
 };
 use gz_renderer::{
-    BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, PrimitiveSnapshot,
-    PrimitiveVisual, RenderError, Renderer, RgbdFrame, Snapshot, SphereVisual, UpdateStatus,
+    BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, MeshId, MeshVisual,
+    PrimitiveSnapshot, PrimitiveVisual, RenderError, Renderer, RgbdFrame, Snapshot, SphereVisual,
+    UpdateStatus,
 };
 use rustix::process::{Signal, getpid, getppid, set_parent_process_death_signal};
 use std::{
+    collections::{BTreeMap, btree_map::Entry},
     io::{self, BufReader, BufWriter, Write},
     sync::mpsc::{self, RecvTimeoutError},
     time::Duration,
@@ -355,6 +357,30 @@ impl From<RenderError> for SnapshotFailure {
     }
 }
 
+/// The mesh files read so far.
+#[derive(Default)]
+struct Meshes(BTreeMap<String, MeshId>);
+
+impl Meshes {
+    fn load(&mut self, renderer: &mut Renderer, visuals: &[ShapeVisual]) -> Result<(), String> {
+        for visual in visuals {
+            let Geometry::Mesh { path, .. } = &visual.geometry else {
+                continue;
+            };
+            let Entry::Vacant(entry) = self.0.entry(path.clone()) else {
+                continue;
+            };
+            let named = |error: &dyn std::fmt::Display| format!("mesh {path}: {error}");
+            let mesh = gz_assets::mesh::load_visible(path.as_ref()).map_err(|e| named(&e))?;
+            let id = renderer
+                .add_mesh(&mesh.vertices, &mesh.triangles)
+                .map_err(|e| named(&e))?;
+            entry.insert(id);
+        }
+        Ok(())
+    }
+}
+
 fn snapshot_reply(
     request_id: u64,
     stamp: Stamp,
@@ -486,6 +512,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &exit_deadline,
     );
     let mut capture = CaptureSlot::default();
+    let mut meshes = Meshes::default();
     let mut scene_needs_update = false;
     let mut snapshot_kind = CaptureKind::Rgba;
     let mut last_snapshot_id = 0_u64;
@@ -546,6 +573,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 true,
                             );
                         }
+                        if let WorkerVisuals::Shapes(visuals) = &visuals
+                            && let Err(error) = meshes.load(&mut renderer, visuals)
+                        {
+                            let kind = FailureKind::InvalidSnapshot;
+                            break 'dispatch (Some(failure(kind, Some(request_id), error)), false);
+                        }
                         let (snapshot, primitive_snapshot) = match visuals {
                             WorkerVisuals::Boxes(visuals) => (
                                 Some(Snapshot {
@@ -603,6 +636,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         id: v.id,
                                                         pose,
                                                         radius,
+                                                        color: v.color,
+                                                    })
+                                                }
+                                                Geometry::Mesh { path, scale } => {
+                                                    PrimitiveVisual::Mesh(MeshVisual {
+                                                        id: v.id,
+                                                        pose,
+                                                        mesh: meshes.0[&path],
+                                                        scale: scale.into(),
                                                         color: v.color,
                                                     })
                                                 }
