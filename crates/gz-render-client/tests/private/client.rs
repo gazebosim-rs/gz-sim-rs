@@ -22,6 +22,7 @@ fn client() -> (Client, Receiver<Request>) {
             shutdown_requested: Arc::new(AtomicBool::new(false)),
             finished,
             supervisor: None,
+            retiring_since: None,
         },
         rx,
     )
@@ -1493,4 +1494,28 @@ fn paired_cancel_keeps_the_slot_through_ack_and_refuses_a_late_completed_pair() 
         }
         client.shutdown(Duration::from_secs(5)).unwrap();
     }
+}
+
+#[test]
+fn the_grace_of_a_worker_that_does_not_exit_counts_from_the_first_request() {
+    let (mut client, requests) = client();
+    let (finish, finished) = mpsc::sync_channel(1);
+    client.finished = finished;
+    let stop = client.stop.clone();
+    client.supervisor = Some(std::thread::spawn(move || {
+        while !stop.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+        finish.send(None).unwrap();
+    }));
+    client.request_shutdown();
+    assert!(matches!(requests.try_recv(), Ok(Request::Shutdown)));
+    assert!(!client.stop.load(Ordering::Acquire));
+    std::thread::sleep(Duration::from_secs(1));
+    let waited = Instant::now();
+    assert_eq!(
+        client.shutdown(Duration::from_secs(2)).unwrap(),
+        ShutdownOutcome::Forced
+    );
+    assert!(waited.elapsed() < Duration::from_millis(900));
 }

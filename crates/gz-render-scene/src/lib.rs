@@ -134,7 +134,11 @@ pub fn extract_camera(
         .is_some_and(|sensor| {
             matches!(
                 sensor.0.effective_type(),
-                Some(sdformat::SensorType::Camera | sdformat::SensorType::DepthCamera)
+                Some(
+                    sdformat::SensorType::Camera
+                        | sdformat::SensorType::DepthCamera
+                        | sdformat::SensorType::RgbdCamera
+                )
             )
         });
     let visibility_mask = if calibrated_shapes {
@@ -191,7 +195,15 @@ pub fn extract_camera(
     let curved = visuals
         .iter()
         .any(|visual| !matches!(visual.geometry, Geometry::Box { .. }));
-    let request = if sensor.0.effective_type() == Some(sdformat::SensorType::DepthCamera) {
+    let request = if sensor.0.effective_type() == Some(sdformat::SensorType::RgbdCamera) {
+        Request::CalibratedRgbdShapeSnapshot {
+            request_id,
+            stamp,
+            origin,
+            visuals,
+            camera,
+        }
+    } else if sensor.0.effective_type() == Some(sdformat::SensorType::DepthCamera) {
         if curved {
             Request::CalibratedDepthShapeSnapshot {
                 request_id,
@@ -226,6 +238,10 @@ pub fn extract_camera(
             camera,
         }
     };
+    // The renderer has no skewed projection for color and depth at once.
+    if matches!(request, Request::CalibratedRgbdShapeSnapshot { .. }) && !request.wire_valid() {
+        return Err(invalid());
+    }
     debug_assert!(request.wire_valid());
     Ok(request)
 }

@@ -80,12 +80,12 @@ fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     if !mesh.scale.iter().all(|v| v.is_finite() && *v > 0.0) {
         return Err(invalid("mesh collision scale must be positive and finite"));
     }
+    if crate::is_resource(&mesh.uri) {
+        return Err(invalid(format!("no resource path has {}", mesh.uri)));
+    }
     let base = url::Url::parse(&mesh.source.uri).map_err(|e| invalid(e.to_string()))?;
     if base.scheme() != "file" {
         return Err(invalid("mesh collision source must be a local SDF file"));
-    }
-    if crate::is_resource(&mesh.uri) {
-        return Err(invalid(format!("no resource path has {}", mesh.uri)));
     }
     let uri = base.join(&mesh.uri).map_err(|e| invalid(e.to_string()))?;
     if uri.scheme() != "file" || uri.query().is_some() || uri.fragment().is_some() {
