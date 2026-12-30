@@ -6,7 +6,7 @@ use gz_sim_proto::{
     prost::{Message, Name as ProtoName},
 };
 use gz_sim_scene::{Name, PhysicsEngine, Velocity, load_world_with_sdf_step};
-use gz_sim_server::{Server, ServerOptions};
+use gz_sim_server::{Input, Server, ServerOptions};
 use std::{
     num::NonZeroUsize,
     time::{Duration, Instant},
@@ -270,6 +270,7 @@ fn real_canonical_inputs_preserve_pause_add_clear_validation_reset_and_shutdown(
         }))
         .is_err()
     );
+    server.record_inputs();
     once.put(wrench(body, 4.0, 2.0).encode_to_vec())
         .attachment(EntityWrench::full_name())
         .wait()
@@ -304,6 +305,23 @@ fn real_canonical_inputs_preserve_pause_add_clear_validation_reset_and_shutdown(
         s.counters().link_wrench_clears_queued == 1
     });
     server.update().unwrap();
+    let recorded = server.take_recorded_inputs();
+    let recorded: Vec<_> = recorded.iter().map(|timed| timed.input).collect();
+    let applied = |force, torque, persistent| Input::LinkWrench {
+        entity: body,
+        force: [force, 0.0, 0.0],
+        torque: [0.0, 0.0, torque],
+        persistent,
+    };
+    assert_eq!(
+        recorded,
+        [
+            applied(4.0, 2.0, false),
+            applied(1.0, 2.0, true),
+            applied(3.0, 4.0, true),
+            Input::ClearLinkWrench { entity: body },
+        ]
+    );
     step(&mut server, 2);
     close(motion(server.simulation()).0[0], 0.006);
     let received = server.counters().wrench_messages_received;

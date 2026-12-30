@@ -95,7 +95,7 @@ enum AngularConstraint {
 enum JointMotion {
     Angular,
     Prismatic,
-    Screw { lead: f64, effort_limit: f64 },
+    Screw { lead: f64 },
     Ball,
     Universal(universal::UniversalSettings),
 }
@@ -126,17 +126,18 @@ struct Construction {
     friction: f64,
     /// Of the free coordinate, in m/s or rad/s.
     speed_limit: Option<f64>,
+    /// Of the efforts on the free coordinate, in N or N·m. A screw refuses more, and
+    /// other joints apply no more.
+    effort_limit: f64,
     additional_pgs_iterations: u8,
     mounted_guide_hz: Option<f64>,
     pad_stiffness_n_m: Option<f64>,
 }
 impl Construction {
     fn admits_effort(self, effort: f64) -> bool {
-        let limit = match self.motion {
-            JointMotion::Screw { effort_limit, .. } => effort_limit,
-            _ => f64::INFINITY,
-        };
-        effort.is_finite() && effort.abs() <= limit
+        effort.is_finite()
+            && (!matches!(self.motion, JointMotion::Screw { .. })
+                || effort.abs() <= self.effort_limit)
     }
 
     /// Whether it is part of a robot, not a hold on something else.
@@ -368,7 +369,7 @@ impl Joints {
             let axis = parent.map_or(Rotation::IDENTITY, |p| *p.rotation())
                 * joint.frame1.rotation
                 * Vector::X;
-            let applied = axis * effort;
+            let applied = axis * effort.clamp(-joint.effort_limit, joint.effort_limit);
             let point = *world.bodies[bodies[&joint.child].0].position() * joint.frame2.translation;
             let dynamic_parent = joint.parent.filter(|id| bodies[id].1.mass.is_some());
             for (id, value) in
@@ -897,14 +898,16 @@ impl RapierBackend {
             spring: None,
             friction: 0.,
             speed_limit: None,
+            effort_limit: match constraint {
+                AngularConstraint::Screw { effort_limit, .. } => effort_limit,
+                _ => f64::INFINITY,
+            },
             additional_pgs_iterations: 0,
             mounted_guide_hz: None,
             pad_stiffness_n_m: None,
             motion: match constraint {
                 AngularConstraint::Prismatic(_) => JointMotion::Prismatic,
-                AngularConstraint::Screw {
-                    lead, effort_limit, ..
-                } => JointMotion::Screw { lead, effort_limit },
+                AngularConstraint::Screw { lead, .. } => JointMotion::Screw { lead },
                 AngularConstraint::Ball(_) => JointMotion::Ball,
                 AngularConstraint::Universal(_, limits) => JointMotion::Universal(limits),
                 _ => JointMotion::Angular,
