@@ -99,17 +99,17 @@ pub fn create_model(
     let sdf = sdformat::load_str(WORLD, "create", &resolver).map_err(LoadError::from)?;
     // This admits what any world does, before the running one changes.
     let (mut alone, sdf) = load_parsed_world(sdf, "create", options, runtime, None, false)?;
-    if lidar::sees_visuals(sim.world()) {
-        visual_rays::prepare(&mut alone)?;
-    }
     let [model] = &sdf.worlds[0].models[..] else {
         return Err(CreateError::Parts);
     };
+    let name = free_name(sim, name.unwrap_or(&model.name), rename)?;
+    if lidar::sees_visuals(sim.world()) {
+        visual_rays::prepare(&mut alone)?;
+    }
     let template = match prepare_one_link(&alone, &sdf, model) {
         Err(WorldEditError::UnsupportedModel) => return Err(CreateError::Parts),
         template => template?.moved_to(sim)?,
     };
-    let name = free_name(sim, name.unwrap_or(&model.name), rename)?;
     let pose = match pose {
         Some(pose) => pose,
         None => sdf

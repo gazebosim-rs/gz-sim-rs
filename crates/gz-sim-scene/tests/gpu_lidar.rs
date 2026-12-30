@@ -286,6 +286,9 @@ fn a_created_model_is_seen_by_its_visuals() {
             "{error}"
         );
         create(&model("<box><size>1 0.1 1</size></box>")).unwrap();
+        // Before it reads the visuals.
+        let error = create(&model(flat)).unwrap_err();
+        assert!(matches!(&error, CreateError::Taken(_)), "{error}");
         let (ranges, intensities) = scan(&mut sim);
         let side = 6.5 / ANGLE.cos();
         assert_ranges(&ranges, [side, 4.5, side], "created");
