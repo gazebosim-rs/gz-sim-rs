@@ -35,6 +35,7 @@ fn configs() -> [CameraOutputConfig; 2] {
         origin: [0.; 3],
         frame_id: "rgbd_optical".into(),
         image_key: format!("@/r13@/{i}/image"),
+        depth_key: None,
         info_key: format!("@/r13@/{i}/info"),
         worker_path: "/nonexistent/r13-worker".into(),
         max_message_bytes: NonZeroUsize::new(65536).unwrap(),

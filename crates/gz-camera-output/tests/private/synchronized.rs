@@ -33,6 +33,7 @@ fn configs() -> [CameraOutputConfig; 2] {
         origin: [0.; 3],
         frame_id: "rgbd_optical".into(),
         image_key: format!("@/r11@/{i}/image"),
+        depth_key: None,
         info_key: format!("@/r11@/{i}/info"),
         worker_path: "/nonexistent/r11-worker".into(),
         max_message_bytes: NonZeroUsize::new(65536).unwrap(),

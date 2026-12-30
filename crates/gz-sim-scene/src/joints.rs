@@ -67,6 +67,45 @@ pub struct UniversalJointSample {
     pub epoch: u64,
 }
 
+/// Drop what converted URDF joints state without effect: `<physics>` with only SDF's
+/// defaults, and the axis of a fixed joint.
+pub(super) fn forget_inert_metadata(models: &mut [Model]) {
+    for joint in models.iter_mut().flat_map(|model| &mut model.joints) {
+        joint.physics_xml.take_if(|xml| states_only_defaults(xml));
+        if joint.kind == sdformat::JointKind::Fixed {
+            joint.axis.take_if(|axis| axis.mimic.is_none());
+        }
+    }
+}
+
+fn states_only_defaults(physics: &str) -> bool {
+    fn default(node: roxmltree::Node) -> bool {
+        let is = |default: f64| {
+            let value = node.text().unwrap_or_default().trim().parse();
+            node.children().count() == 1 && value == Ok(default)
+        };
+        let is_false =
+            || node.children().count() == 1 && matches!(node.text(), Some("false" | "0"));
+        let group = || world_systems::content(node).all(default);
+        let parent = node.parent_element().map(|parent| parent.tag_name().name());
+        node.attributes().len() == 0
+            && node.tag_name().namespace().is_none()
+            && match (parent.unwrap_or_default(), node.tag_name().name()) {
+                ("", "physics")
+                | ("physics", "simbody" | "ode")
+                | ("ode", "limit" | "suspension") => group(),
+                ("ode" | "limit" | "suspension", "cfm")
+                | ("ode", "fudge_factor" | "bounce" | "max_force" | "velocity") => is(0.),
+                ("ode" | "limit" | "suspension", "erp") => is(0.2),
+                ("simbody", "must_be_loop_joint")
+                | ("ode", "cfm_damping" | "implicit_spring_damper")
+                | ("physics", "provide_feedback") => is_false(),
+                _ => false,
+            }
+    }
+    roxmltree::Document::parse(physics).is_ok_and(|xml| default(xml.root_element()))
+}
+
 pub(super) fn mixed_robot(model: &Model) -> bool {
     model.joints.iter().any(|j| {
         matches!(
@@ -111,6 +150,7 @@ fn scalar_tree(model: &Model, engine: Option<&str>) -> Result<bool, LoadError> {
                 (joint.kind == sdformat::JointKind::Prismatic
                     || axis.lower == f64::NEG_INFINITY && axis.upper == f64::INFINITY)
                     && axis.velocity == f64::INFINITY
+                    && axis.effort == f64::INFINITY
                     && axis.dynamics.damping == 0.
                     && axis.dynamics.friction == 0.
                     && axis.dynamics.spring_stiffness == 0.
@@ -264,11 +304,7 @@ pub(super) fn validate_model(
             joint.kind,
             sdformat::JointKind::Ball | sdformat::JointKind::Fixed
         ) {
-            require(
-                joint.axis.is_none() && joint.physics_xml.is_none(),
-                &name,
-                "fixed constraint axis or physics overrides",
-            )?;
+            require(joint.axis.is_none(), &name, "ball joint axis")?;
             continue;
         }
         if joint.kind == sdformat::JointKind::Screw {
@@ -405,13 +441,7 @@ fn validate_axis(
                     && (allow_stops || axis.velocity.is_finite())
                     && axis.velocity > 0.0
             } else {
-                (axis.effort == f64::INFINITY
-                    || matches!(
-                        kind,
-                        sdformat::JointKind::Screw
-                            | sdformat::JointKind::Universal
-                            | sdformat::JointKind::Revolute2
-                    ) && axis.effort >= 0.)
+                (axis.effort == f64::INFINITY || robot && axis.effort >= 0.)
                     && (axis.velocity == f64::INFINITY || robot && axis.velocity >= 0.)
             })
             && axis.stiffness == 1e8
@@ -587,6 +617,13 @@ pub(super) fn build(
             let friction = joint.axis.as_ref().map_or(0., |a| a.dynamics.friction);
             if friction != 0. {
                 local.set_robot_joint_friction(id, friction)?;
+            }
+            // The other kinds take their limits with the joint.
+            if let RobotJoint::Revolute { .. } | RobotJoint::Prismatic { .. } = motion
+                && let Some(effort) = joint.axis.as_ref().map(|a| a.effort)
+                && effort.is_finite()
+            {
+                local.set_robot_joint_effort_limit(id, effort)?;
             }
             let limits = [joint.axis.as_ref(), joint.axis2.as_ref()]
                 .map(|axis| axis.map(|a| a.velocity).filter(|v| v.is_finite()));

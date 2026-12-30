@@ -1157,7 +1157,7 @@ fn two_loaded_rgb_owners_preflight_all_bindings_and_four_keys() {
     let source = pair_xml();
     let opts = options();
     let settings = settings();
-    let prepared = prepare_pair(&load(&source), &opts, &settings).unwrap();
+    let prepared = prepare_pair_kind(&load(&source), &opts, &settings, PairKind::Rgb).unwrap();
     assert_eq!(prepared.len(), 2);
     let keys = [
         &prepared[0].config.image_key,
@@ -1175,10 +1175,8 @@ fn two_loaded_rgb_owners_preflight_all_bindings_and_four_keys() {
         let mut opts = options();
         opts.add_topic_remap(first, second).unwrap();
         assert!(matches!(
-            prepare_pair(&load(&source), &opts, &settings),
-            Err(CameraServerError::Camera(
-                CameraOutputError::DuplicateTopics
-            ))
+            prepare_pair_kind(&load(&source), &opts, &settings, PairKind::Rgb),
+            Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
         ));
     }
     for source in [
@@ -1186,18 +1184,23 @@ fn two_loaded_rgb_owners_preflight_all_bindings_and_four_keys() {
         source.replace("type=\"camera\"", "type=\"depth_camera\""),
     ] {
         assert!(matches!(
-            prepare_pair(&load(&source), &opts, &settings),
+            prepare_pair_kind(&load(&source), &opts, &settings, PairKind::Rgb),
             Err(CameraServerError::Camera(CameraOutputError::Snapshot(_)))
         ));
     }
     assert!(matches!(
-        prepare_pair(&load(&xml(true)), &opts, &settings),
+        prepare_pair_kind(&load(&xml(true)), &opts, &settings, PairKind::Rgb),
         Err(CameraServerError::Camera(
             CameraOutputError::PairCameraCount
         ))
     ));
     assert!(matches!(
-        prepare_pair(&load(&source.replace(SENSORS, "")), &opts, &settings),
+        prepare_pair_kind(
+            &load(&source.replace(SENSORS, "")),
+            &opts,
+            &settings,
+            PairKind::Rgb
+        ),
         Err(CameraServerError::Camera(
             CameraOutputError::PairCameraCount
         ))
@@ -1215,7 +1218,7 @@ fn two_loaded_rgb_owners_preflight_all_bindings_and_four_keys() {
     sim.world_mut()
         .entity_mut(entity)
         .insert(Name("default::wrong".into()));
-    assert!(prepare_pair(&sim, &opts, &settings).is_err());
+    assert!(prepare_pair_kind(&sim, &opts, &settings, PairKind::Rgb).is_err());
     let mut sim = load(&source);
     let template = sim
         .world()
@@ -1227,7 +1230,7 @@ fn two_loaded_rgb_owners_preflight_all_bindings_and_four_keys() {
         .clone();
     sim.world_mut().spawn(template);
     assert!(matches!(
-        prepare_pair(&sim, &opts, &settings),
+        prepare_pair_kind(&sim, &opts, &settings, PairKind::Rgb),
         Err(CameraServerError::Camera(
             CameraOutputError::PairCameraCount
         ))
@@ -1246,7 +1249,7 @@ fn independent_image_info_demand_keeps_two_clocks_and_bounded_acquisitions() {
     let mut sim = load(&pair_xml());
     sim.set_paused(false);
     let mut app = pair_application(sim, &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     let info_a = session
         .declare_subscriber(
@@ -1371,7 +1374,7 @@ fn busy_camera_does_not_starve_its_peer() {
     let mut sim = load(&pair_xml());
     sim.set_paused(false);
     let mut app = pair_application(sim, &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     let images = session
         .declare_subscriber(app.server().options().topic_key("/m63/a/image").unwrap())
@@ -1460,7 +1463,7 @@ fn camera_pair_removal_and_loaded_reset_retire_only_owned_generations() {
     );
     let settings = settings();
     let mut app = pair_application(sim, &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     remove.store(ids[0], Ordering::Release);
     app.tick(&settings).unwrap();
@@ -1499,7 +1502,7 @@ fn camera_pair_removal_and_loaded_reset_retire_only_owned_generations() {
     ));
     app.prepare_io(&settings).unwrap();
     assert_eq!(app.server().simulation().epoch(), 1);
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(
         app.pair
             .as_ref()
@@ -1676,7 +1679,7 @@ fn pair_unknown_ids_and_scalar_calls_preserve_both_loaded_owners() {
     }
     let settings = settings();
     let mut app = pair_application(load(&pair_xml()), &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     let info = session
         .declare_subscriber(
@@ -1882,7 +1885,7 @@ fn pair_reset_refusal_and_failed_reconstruction_preserve_original_owner_intent()
     }
     let settings = settings();
     let mut app = pair_application(load(&pair_xml()), &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let old_session = app.pair.as_ref().unwrap().session.clone();
     assert!(app.server_mut().apply_local_control(WorldControl {
         pause: true,
@@ -1915,11 +1918,11 @@ fn pair_reset_refusal_and_failed_reconstruction_preserve_original_owner_intent()
         Err(CameraServerError::Camera(CameraOutputError::Snapshot(_)))
     ));
     assert!(app.pair.is_none());
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(app.server().simulation().epoch(), 1);
     assert_eq!(app.server().simulation().elapsed(), Duration::ZERO);
     app.prepare_io(&settings).unwrap();
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(
         app.pair
             .as_ref()
@@ -1951,7 +1954,7 @@ fn pair_real_image_demand_loss_retires_only_that_worker_and_keeps_peer_cadence()
     let mut sim = load(&pair_xml());
     sim.set_paused(false);
     let mut app = pair_application(sim, &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     let images = session
         .declare_subscriber(app.server().options().topic_key("/m63/a/image").unwrap())
@@ -2050,7 +2053,7 @@ fn homogeneous_depth_pair_preflights_counts_types_bindings_rates_and_all_four_ke
     let settings = settings();
     let opts = options();
     let sim = load(&source);
-    let prepared = prepare_depth_pair(&sim, &opts, &settings).unwrap();
+    let prepared = prepare_pair_kind(&sim, &opts, &settings, PairKind::Depth).unwrap();
     assert_eq!(prepared.len(), 2);
     assert!(prepared[0].binding.id < prepared[1].binding.id);
     assert_eq!(
@@ -2073,10 +2076,8 @@ fn homogeneous_depth_pair_preflights_counts_types_bindings_rates_and_all_four_ke
         let mut remapped = options();
         remapped.add_topic_remap(from, to).unwrap();
         assert!(matches!(
-            prepare_depth_pair(&load(&source), &remapped, &settings),
-            Err(CameraServerError::Camera(
-                CameraOutputError::DuplicateTopics
-            ))
+            prepare_pair_kind(&load(&source), &remapped, &settings, PairKind::Depth),
+            Err(CameraServerError::Camera(CameraOutputError::SharedTopic(_)))
         ));
     }
     let empty = format!("<sdf version='1.12'><world name='default'>{SENSORS}</world></sdf>");
@@ -2089,7 +2090,7 @@ fn homogeneous_depth_pair_preflights_counts_types_bindings_rates_and_all_four_ke
     let three = source.replacen("</world>", &(third + "</world>"), 1);
     for candidate in [empty, one, three, source.replace(SENSORS, "")] {
         assert!(matches!(
-            prepare_depth_pair(&load(&candidate), &opts, &settings),
+            prepare_pair_kind(&load(&candidate), &opts, &settings, PairKind::Depth),
             Err(CameraServerError::Camera(
                 CameraOutputError::PairCameraCount
             ))
@@ -2100,7 +2101,7 @@ fn homogeneous_depth_pair_preflights_counts_types_bindings_rates_and_all_four_ke
         source.replacen("type=\"depth_camera\"", "type=\"camera\"", 1),
     ] {
         assert!(matches!(
-            prepare_depth_pair(&load(&candidate), &opts, &settings),
+            prepare_pair_kind(&load(&candidate), &opts, &settings, PairKind::Depth),
             Err(CameraServerError::Camera(CameraOutputError::Snapshot(
                 SnapshotError::InvalidCamera(_)
             )))
@@ -2108,7 +2109,7 @@ fn homogeneous_depth_pair_preflights_counts_types_bindings_rates_and_all_four_ke
     }
     // Strict old RGB admission must not be widened by the new factory.
     assert!(matches!(
-        prepare_pair(&load(&source), &opts, &settings),
+        prepare_pair_kind(&load(&source), &opts, &settings, PairKind::Rgb),
         Err(CameraServerError::Camera(CameraOutputError::Snapshot(
             SnapshotError::InvalidCamera(_)
         )))
@@ -2143,15 +2144,15 @@ fn homogeneous_depth_pair_preflights_counts_types_bindings_rates_and_all_four_ke
         }
         match fault {
             0 => assert!(matches!(
-                prepare_depth_pair(&sim, &opts, &settings),
+                prepare_pair_kind(&sim, &opts, &settings, PairKind::Depth),
                 Err(CameraServerError::Camera(CameraOutputError::Snapshot(
                     SnapshotError::MissingCamera(0)
                 )))
             )),
             1 => assert!(
-                matches!(prepare_depth_pair(&sim, &opts, &settings), Err(CameraServerError::Camera(CameraOutputError::Snapshot(SnapshotError::MissingCamera(v)))) if v == id)
+                matches!(prepare_pair_kind(&sim, &opts, &settings, PairKind::Depth), Err(CameraServerError::Camera(CameraOutputError::Snapshot(SnapshotError::MissingCamera(v)))) if v == id)
             ),
-            _ => assert!(prepare_depth_pair(&sim, &opts, &settings).is_err()),
+            _ => assert!(prepare_pair_kind(&sim, &opts, &settings, PairKind::Depth).is_err()),
         }
         assert_eq!((sim.elapsed(), sim.epoch()), (Duration::ZERO, 0));
     }
@@ -2169,7 +2170,7 @@ fn depth_pair_info_clocks_and_scalar_refusals_preserve_lazy_independent_owners()
     let mut sim = load(&depth_pair_xml());
     sim.set_paused(false);
     let mut app = depth_pair_application(sim, &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     assert_eq!(app.pair_kind, PairKind::Depth);
     let subscribers: Vec<_> = ["/m69/a/camera_info", "/m69/b/camera_info"]
@@ -2284,7 +2285,7 @@ fn depth_pair_busy_acquisition_keeps_peer_clock_and_never_repeats_a_tick() {
     let mut sim = load(&depth_pair_xml());
     sim.set_paused(false);
     let mut app = depth_pair_application(sim, &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     let image = session
         .declare_subscriber(app.server().options().topic_key("/m69/a/image").unwrap())
@@ -2402,7 +2403,7 @@ fn depth_pair_subset_retirement_and_loaded_reset_keep_exact_original_depth_inten
     );
     let settings = settings();
     let mut app = depth_pair_application(sim, &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let session = app.pair.as_ref().unwrap().session.clone();
     remove.store(ids[0], Ordering::Release);
     app.tick(&settings).unwrap();
@@ -2421,7 +2422,7 @@ fn depth_pair_subset_retirement_and_loaded_reset_keep_exact_original_depth_inten
     app.tick(&settings).unwrap();
     assert!(app.capture_all().unwrap().is_empty() && !app.has_camera_output());
     assert!(session.is_closed());
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(app.pair_kind, PairKind::Depth);
     assert!(matches!(
         app.update(&settings),
@@ -2449,7 +2450,7 @@ fn depth_pair_subset_retirement_and_loaded_reset_keep_exact_original_depth_inten
         ),
         (1, Duration::ZERO)
     );
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(app.pair_kind, PairKind::Depth);
     let pair = app.pair.as_ref().unwrap();
     assert_eq!(
@@ -2555,7 +2556,7 @@ fn depth_pair_global_faults_and_failed_reset_cannot_enroll_or_change_family() {
             );
         }
         let mut app = depth_pair_application(sim, &settings);
-        let ids = app.pair_ids.unwrap();
+        let ids = app.pair_ids.clone().unwrap();
         let session = app.pair.as_ref().unwrap().session.clone();
         let info = session
             .declare_subscriber(
@@ -2588,7 +2589,7 @@ fn depth_pair_global_faults_and_failed_reset_cannot_enroll_or_change_family() {
             ));
         }
         assert!(app.pair.is_none() && session.is_closed());
-        assert_eq!(app.pair_ids, Some(ids));
+        assert_eq!(app.pair_ids.as_ref(), Some(&ids));
         assert_eq!(app.pair_kind, PairKind::Depth);
         assert_eq!(
             (
@@ -2603,7 +2604,7 @@ fn depth_pair_global_faults_and_failed_reset_cannot_enroll_or_change_family() {
         app.shutdown();
     }
     let mut app = depth_pair_application(load(&depth_pair_xml()), &settings);
-    let ids = app.pair_ids.unwrap();
+    let ids = app.pair_ids.clone().unwrap();
     let old_session = app.pair.as_ref().unwrap().session.clone();
     assert!(app.server_mut().apply_local_control(WorldControl {
         pause: true,
@@ -2631,7 +2632,7 @@ fn depth_pair_global_faults_and_failed_reset_cannot_enroll_or_change_family() {
     ));
     assert!(app.pair.is_none());
     assert_eq!(app.pair_kind, PairKind::Depth);
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(
         (
             app.server().simulation().epoch(),
@@ -2641,7 +2642,7 @@ fn depth_pair_global_faults_and_failed_reset_cannot_enroll_or_change_family() {
     );
     app.prepare_io(&settings).unwrap();
     assert_eq!(app.pair_kind, PairKind::Depth);
-    assert_eq!(app.pair_ids, Some(ids));
+    assert_eq!(app.pair_ids.as_ref(), Some(&ids));
     assert_eq!(
         app.pair
             .as_ref()
