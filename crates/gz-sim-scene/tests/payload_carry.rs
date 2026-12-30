@@ -130,7 +130,11 @@ fn carries_refuse_unsupported_payloads_carriers_and_chains() {
         .replace("name='crate'", "name='fixed'")
         .replace("1.5 0 0.15", "0 1.5 0.15")
         .replace("<link", "<static>true</static><link");
-    let mut sim = load(&[CRATE, &other, &fixed]);
+    let sensing = CRATE
+        .replace("name='crate'", "name='sensing'")
+        .replace("1.5 0 0.15", "0 -1.5 0.15")
+        .replace("</link>", "<sensor name='imu' type='imu'><always_on>true</always_on><update_rate>100</update_rate></sensor></link>");
+    let mut sim = load(&[CRATE, &other, &fixed, &sensing]);
     let robot = id(&sim, "default::robot");
     let base = id(&sim, "default::robot::base_link");
     let payload = id(&sim, "default::crate");
@@ -144,11 +148,15 @@ fn carries_refuse_unsupported_payloads_carriers_and_chains() {
     let second = id(&sim, "default::other");
     let second_link = id(&sim, "default::other::body");
 
-    // A jointed robot is not a world-editable payload.
-    assert!(matches!(
-        attach_payload(&mut sim, payload_link, robot, None),
-        Err(CarryError::Edit(WorldEditError::UnsupportedModel))
-    ));
+    // Neither a jointed robot nor a model with sensors, which may be moved, is a payload.
+    let sensing = id(&sim, "default::sensing");
+    model_state(&sim, sensing).unwrap();
+    for model in [robot, sensing] {
+        assert!(matches!(
+            attach_payload(&mut sim, payload_link, model, None),
+            Err(CarryError::Edit(WorldEditError::UnsupportedModel))
+        ));
+    }
     // A carrier must be a link, and not the payload's own.
     assert!(matches!(
         attach_payload(&mut sim, robot, payload, None),
