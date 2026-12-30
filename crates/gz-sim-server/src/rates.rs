@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use crate::{Counters, Error, world_io};
+use crate::{Counters, Error, Input, world_io};
 use crate::{ServerOptions, SetupError};
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_proto::{
@@ -220,6 +220,9 @@ impl Rates {
             let Some((id, value)) = received else { break };
             let change =
                 value.and_then(|value| id.and_then(|id| set_imu_rate(sim, id, value).ok()));
+            if let (Some(RateChange::Applied), Some(sensor), Some(rate)) = (change, id, value) {
+                crate::inputs::record(sim, Input::ImuRate { sensor, rate });
+            }
             match change {
                 Some(RateChange::Applied) => counters.imu_rates_applied += 1,
                 Some(RateChange::Ignored) => counters.imu_rates_ignored += 1,
