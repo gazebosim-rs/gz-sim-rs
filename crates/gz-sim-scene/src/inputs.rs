@@ -705,20 +705,23 @@ fn execute(world: &mut World, entity: Entity, input: PendingInput) -> Result<(),
         }
     }
     if let Some((linear, _)) = input.velocity {
-        // A velocity replacement is configuration, not an integrated force impulse.
-        let children: Vec<_> = world
-            .get::<Children>(entity)
-            .map(|children| children.iter().collect())
-            .unwrap_or_default();
-        for child in children {
-            if let Some(mut sensor) = world.get_mut::<crate::Imu>(child)
-                && sensor.link == id
-            {
-                sensor.previous_velocity = glam::DVec3::from_array(linear);
-            }
-        }
+        replace_imu_velocity(world, entity, linear);
     }
     Ok(())
+}
+
+/// Let the IMUs of `link` take its new velocity as configuration, not as an
+/// integrated force impulse.
+pub(super) fn replace_imu_velocity(world: &mut World, link: Entity, linear: [f64; 3]) {
+    let children: Vec<_> = world
+        .get::<Children>(link)
+        .map(|children| children.iter().collect())
+        .unwrap_or_default();
+    for child in children {
+        if let Some(mut sensor) = world.get_mut::<crate::Imu>(child) {
+            sensor.previous_velocity = glam::DVec3::from_array(linear);
+        }
+    }
 }
 
 pub(super) fn apply(world: &mut World) {
