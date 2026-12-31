@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_source": "0ca059213d785c48b97c87de4e9d3587e5ddac91",
+  "reviewed_source": "fb6d7e6c240505c589d7d9b59f12bfae18db8c53",
   "viewer_source": "b8420b395bc3928391530678746e5c4c70d1f436",
   "milestone": "https://halyard-ai.com/natekoenig/GazeboRS/milestones/2",
   "qualification": "Source review only; execution evidence belongs to each exact release. Historical results and unsupported variants are not passing evidence.",
@@ -1332,14 +1332,16 @@
         "crates/gz-sim-scene/src/producer_guard.rs",
         "crates/gz-sim-scene/src/lib.rs",
         "crates/gz-camera-output/src/application.rs",
-        "crates/gz-render-worker/src/main.rs"
+        "crates/gz-camera-output/src/lib.rs",
+        "crates/gz-render-worker/src/lib.rs"
       ],
       "test_paths": [
         "crates/gz-sim-scene/tests/private/world_systems.rs",
+        "crates/gz-sim-scene/tests/camera_metadata.rs",
         "crates/gz-render-worker/tests/several_cameras.rs",
         "crates/gz-render-worker/tests/camera_output.rs"
       ],
-      "limitation": "Demand-activated admitted sensor families plus periodic RGB/depth/RGBD, up to16 mixed cameras, bounded image sizes and merged mesh/plane/light/capacity support exist. Loaded camera triggered/noise/distortion/depth-specific clip/segmentation/box options still rejected by supports_camera_sensor. Camera worker presence is not full Sensors plugin parity.",
+      "limitation": "Demand-activated admitted sensor families, periodic RGB/depth/RGBD, up to16 mixed cameras and bounded mesh/plane/light/capacity support exist. RGBD depth-specific clips filter depth only; other camera types ignore them. Zero-mean, zero-deviation Gaussian image noise is admitted without an effect (bias is ignored); nonzero image noise, triggering, distortion, segmentation and box options remain rejected. Camera worker presence is not full Sensors plugin parity.",
       "verification": "source_review_only",
       "full_parity_claim": false,
       "successors": [
@@ -2092,10 +2094,10 @@
       "id": "RENDER-01",
       "status": "partial",
       "source_paths": [
-        "crates/gz-render-worker/src/main.rs",
+        "crates/gz-render-worker/src/lib.rs",
         "crates/gz-renderer/src/lib.rs"
       ],
-      "limitation": "Mesh/plane/light/capacity code merged; embeddable worker PR111 remains separate.",
+      "limitation": "Mesh/plane/light/capacity code and embeddable gz_render_worker::run are merged. Custom worker executables must use the same revision as their simulator; broader renderer integration remains bounded.",
       "successors": [
         "https://halyard-ai.com/natekoenig/GazeboRS/milestones/5",
         "https://halyard-ai.com/natekoenig/GazeboRS/milestones/139"

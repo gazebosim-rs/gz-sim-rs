@@ -45,6 +45,56 @@ class Qualification(unittest.TestCase):
             with self.subTest(text=broken), self.assertRaises(ValueError):
                 qualifier.unittest_result(broken, 2)
 
+    def test_child_environment_mismatch_retains_only_key_names_and_value_digests(self):
+        expected = {"PATH": "/safe/path", "MISSING": "expected-private", "SAME": "unchanged"}
+        actual = {"PATH": "/unexpected/private", "ADDED": "unexpected-secret", "SAME": "unchanged"}
+        value = dict(pid=123, starttime=456, uid=1000, pgid=123, sid=123,
+                     exe="unexpected-private-executable", cmdline=["unexpected-private-argument"],
+                     environment=actual)
+        row = {}
+        with self.assertRaisesRegex(ValueError, "actual child environment differs"):
+            qualifier.retain_child_identity(row, value, expected, 123)
+        diagnostic = row["environment_mismatch"]
+        self.assertEqual((diagnostic["expected_keys"], diagnostic["actual_keys"],
+                          diagnostic["differing_keys"], diagnostic["truncated"]), (3, 3, 3, False))
+        entries = {entry["key"]: entry for entry in diagnostic["entries"]}
+        self.assertEqual(set(entries), {"PATH", "MISSING", "ADDED"})
+        self.assertIsNone(entries["MISSING"]["actual_sha256"])
+        self.assertIsNone(entries["ADDED"]["expected_sha256"])
+        self.assertEqual(entries["PATH"]["actual_sha256"], hashlib.sha256(actual["PATH"].encode()).hexdigest())
+        self.assertEqual(entries["PATH"]["expected_sha256"], hashlib.sha256(expected["PATH"].encode()).hexdigest())
+        self.assertEqual(row["observed_process_core"], dict(pid=123, starttime=456, uid=1000, pgid=123, sid=123))
+        self.assertNotIn("process", row)
+        for secret in [*expected.values(), *actual.values(), value["exe"], *value["cmdline"]]:
+            self.assertNotIn(secret, json.dumps(row))
+
+    def test_child_environment_diagnostics_bound_entries_and_hash_unsafe_keys(self):
+        unsafe = "\nprivate-key\t"
+        actual = {unsafe: "secret", **{f"KEY_{i:03}": "private" for i in range(80)}}
+        value = dict(pid=123, starttime=456, uid=1000, pgid=123, sid=123, environment=actual)
+        row = {}
+        with self.assertRaisesRegex(ValueError, "actual child environment differs"):
+            qualifier.retain_child_identity(row, value, {}, 123)
+        diagnostic = row["environment_mismatch"]
+        self.assertEqual(diagnostic["differing_keys"], 81)
+        self.assertTrue(diagnostic["truncated"])
+        self.assertEqual(len(diagnostic["entries"]), 64)
+        self.assertEqual(diagnostic["entries"][0]["key_sha256"], hashlib.sha256(unsafe.encode()).hexdigest())
+        self.assertNotIn("key", diagnostic["entries"][0])
+        self.assertNotIn("private", json.dumps(row))
+        self.assertNotIn("secret", json.dumps(row))
+
+    def test_exact_child_environment_keeps_identity_and_foreign_session_still_fails(self):
+        expected = {"PATH": "/safe/path"}
+        value = dict(pid=123, starttime=456, uid=1000, pgid=123, sid=123, environment=dict(expected))
+        row = {}
+        qualifier.retain_child_identity(row, value, expected, 123)
+        self.assertEqual(row, {"process": value})
+        row = {}
+        with self.assertRaisesRegex(ValueError, "owned child session differs"):
+            qualifier.retain_child_identity(row, dict(value, pgid=999), expected, 123)
+        self.assertEqual(row, {})
+
     def test_native_prerequisite_selects_only_actual_retained_non_test_role(self):
         root = self.base / "repo"
         fixture = self.write("repo/examples/m8_diff_drive.sdf")

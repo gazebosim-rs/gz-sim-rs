@@ -42,6 +42,8 @@ image.
 Depth is `+inf` where nothing is seen or beyond the far plane, and `-inf` where a surface
 is before the near plane, where the color is the background's. Like Gazebo's, the
 camera renders from 0.9 of the near distance: what is nearer still is not seen.
+The `<depth_camera><clip>` of an RGBD camera clips the depth image further, and the color
+image not at all. Other cameras ignore it, as upstream.
 
 ## Plane and mesh visuals
 
@@ -91,6 +93,10 @@ lights that cast shadows end the run, as do transparent, textured and physically
 materials. Shadows need a Vulkan driver with depth clip control; a camera of a world with
 them stops without it. Far from the camera they are coarse. A depth camera sees no lights,
 so it takes any.
+
+An application that embeds the simulator can ship its own renderer program: one whose
+`main` is `gz_render_worker::run()`, built from the same revision, with its absolute path
+in `CameraServerOptions::worker_path`.
 
 ## Preparation and ownership
 

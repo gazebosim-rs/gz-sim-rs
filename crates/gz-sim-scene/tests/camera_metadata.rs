@@ -523,6 +523,23 @@ fn loaded_camera_retains_pose_identity_and_metadata_through_reset_and_removal() 
 }
 
 #[test]
+fn a_camera_may_have_a_depth_clip_and_noise_that_adds_nothing() {
+    for kind in ["camera", "depth_camera", "rgbd_camera"] {
+        let mut sensor = camera();
+        sensor.kind = kind.into();
+        let SensorConfig::Camera(camera) = &mut sensor.config else {
+            unreachable!()
+        };
+        camera.has_depth_near_clip = true;
+        camera.has_depth_far_clip = true;
+        camera.image_noise.kind = NoiseKind::Gaussian;
+        // Upstream's images take no bias.
+        camera.image_noise.bias_mean = 1.0;
+        assert!(supports_camera_sensor(&sensor), "{kind}");
+    }
+}
+
+#[test]
 fn camera_domain_rejects_unimplemented_features_and_invalid_geometry() {
     let valid = camera();
     assert!(supports_camera_sensor(&valid));
@@ -539,19 +556,29 @@ fn camera_domain_rejects_unimplemented_features_and_invalid_geometry() {
     assert!(!supports_camera_sensor(&other_type));
     other_type.kind = "wide_angle_camera".into();
     assert!(!supports_camera_sensor(&other_type));
-    let edits: [fn(&mut Camera); 19] = [
+    let edits: [fn(&mut Camera); 20] = [
         |c| c.image_width = 4097,
         |c| c.image_height = 4097,
         |c| c.pixel_format = CameraPixelFormat::LInt8,
         |c| c.anti_aliasing = 0,
         |c| c.triggered = true,
         |c| c.save_frames = true,
-        |c| c.image_noise.kind = NoiseKind::Gaussian,
+        |c| {
+            c.image_noise.kind = NoiseKind::Gaussian;
+            c.image_noise.stddev = 0.1;
+        },
         |c| c.distortion.k1 = 0.1,
         |c| c.pose.transform.translation[0] = 1.0,
         |c| c.visibility_mask = 0x1000_0000,
-        |c| c.has_depth_near_clip = true,
-        |c| c.has_depth_far_clip = true,
+        |c| {
+            c.image_noise.kind = NoiseKind::Gaussian;
+            c.image_noise.mean = -0.1;
+        },
+        |c| {
+            c.image_noise.kind = NoiseKind::Gaussian;
+            c.image_noise.mean = 0.1;
+        },
+        |c| c.image_noise.kind = NoiseKind::GaussianQuantized,
         |c| c.has_segmentation_type = true,
         |c| c.has_bounding_box_type = true,
         |c| {

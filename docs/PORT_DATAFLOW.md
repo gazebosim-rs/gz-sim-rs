@@ -3,7 +3,7 @@
 
 # Current simulator and viewer dataflow
 
-Reviewed simulator `0ca059213d785c48b97c87de4e9d3587e5ddac91` and
+Reviewed simulator `fb6d7e6c240505c589d7d9b59f12bfae18db8c53` and
 viewer `b8420b395bc3928391530678746e5c4c70d1f436` on 2026-12-30.
 This supplements the historical architecture proposal with current source
 boundaries. It does not certify every configuration or a fresh runtime test.
@@ -38,7 +38,7 @@ existing SimBackend seam is not evidence that a native Zenoh backend is complete
 | --- | --- | --- |
 | Loaded world and runtime create | [scene](../crates/gz-sim-scene/src/lib.rs), [create admission](../crates/gz-sim-scene/src/world_create.rs), [server creation](../crates/gz-sim-server/src/create.rs) | Prepare/validate before commit; startup and runtime domains differ. |
 | Canonical wire | [server](../crates/gz-sim-server/src/lib.rs), [input log](../crates/gz-sim-server/src/inputs.rs), [wire contract](WIRE_INTEROPERABILITY.md) | Upstream Zenoh and consumer-generated protobuf bindings; no owned transport framework. |
-| Camera acquisition | [camera output](../crates/gz-camera-output/src/lib.rs), [worker](../crates/gz-render-worker/src/main.rs) | Demand, queue limits, acquisition time and worker lifecycle remain explicit. |
+| Camera acquisition | [camera output](../crates/gz-camera-output/src/lib.rs), [worker](../crates/gz-render-worker/src/lib.rs) | Demand, queue limits, acquisition time and worker lifecycle remain explicit. The embeddable worker runs in its own process; RGBD depth clips are applied to the returned depth image without clipping color. |
 | Browser snapshot, assets and controls | [web bridge](../crates/gz-sim-cli/src/web.rs), [snapshot](../crates/gz-sim-cli/src/web/snapshot.rs), [socket](../crates/gz-sim-cli/src/web/socket.rs) | Bounded publication and acknowledged lifecycle operations; a displayed pose is not a physics assertion. |
 | Viewer backend and updates | [SimBackend](https://github.com/gazebosim-rs/gzweb-rs/blob/b8420b395bc3928391530678746e5c4c70d1f436/crates/gz-bevy/src/backend.rs), [connection](https://github.com/gazebosim-rs/gzweb-rs/blob/b8420b395bc3928391530678746e5c4c70d1f436/crates/gz-bevy/src/connection.rs), [primitive integration](https://github.com/gazebosim-rs/gzweb-rs/blob/b8420b395bc3928391530678746e5c4c70d1f436/crates/gz-bevy/src/primitive/mod.rs) | Different supported backends/protocols must preserve reconnect, epoch and subscription ownership. |
 | Viewer presentation | [current design](https://github.com/gazebosim-rs/gzweb-rs/blob/b8420b395bc3928391530678746e5c4c70d1f436/.agent/DESIGN.md), [UI design](https://github.com/gazebosim-rs/gzweb-rs/blob/b8420b395bc3928391530678746e5c4c70d1f436/design/ui/DESIGN.md) | Scene transforms, rendering and UI are derived consumers, not authoritative simulation state. |

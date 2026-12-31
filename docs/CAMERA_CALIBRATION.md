@@ -145,8 +145,8 @@ reset blueprint. Camera reset entries are stored separately by stable ID; a
 scene without cameras allocates no camera-entry heap. Its bounded admission
 requires an [image size](#image-sizes) in the limits, RGB pixels, four-sample
 anti-aliasing, finite supported HFOV and clips, identity nested camera pose,
-and absent explicit intrinsics and projection. Triggering, saving, noise,
-distortion, unsupported visibility and other sensor effects are rejected.
+and absent explicit intrinsics and projection. Triggering, saving, noise with a
+mean or deviation, distortion, unsupported visibility and other sensor effects are rejected.
 For the ordinary camera type, nondefault wide-angle lens mapping metadata is
 retained but not applied: pinned `CameraSensor.cc` reads the lens K/P fields,
 while the separate `WideAngleCameraSensor.cc` consumes the mapping type and
