@@ -850,13 +850,16 @@ impl CameraOutput {
                     None => None,
                 };
                 let depth = match metres_le.filter(|_| wanted[1]) {
-                    Some(metres_le) => Some(depth_image_packet_at_size(
-                        &metres_le,
-                        stamp,
-                        &self.frame_id,
-                        sequence,
-                        size,
-                    )?),
+                    Some(mut metres_le) => {
+                        self.clip_depth(&mut metres_le);
+                        Some(depth_image_packet_at_size(
+                            &metres_le,
+                            stamp,
+                            &self.frame_id,
+                            sequence,
+                            size,
+                        )?)
+                    }
                     None => None,
                 };
                 self.sequence = sequence.wrapping_add(1);
@@ -881,6 +884,29 @@ impl CameraOutput {
             .camera()
             .expect("bound supported camera");
         [camera.image_width, camera.image_height]
+    }
+
+    /// Put the depths outside an RGBD camera's `<depth_camera><clip>` at infinity. A
+    /// depth camera has only its `<clip>`, as upstream.
+    fn clip_depth(&self, metres_le: &mut [u8]) {
+        let camera = self
+            .bound_sensor
+            .0
+            .camera()
+            .expect("bound supported camera");
+        let near = camera.has_depth_near_clip.then_some(camera.depth_near_clip);
+        let far = camera.has_depth_far_clip.then_some(camera.depth_far_clip);
+        if self.depth.is_none() || (near, far) == (None, None) {
+            return;
+        }
+        for word in metres_le.chunks_exact_mut(4) {
+            let depth = f64::from(f32::from_le_bytes((&*word).try_into().expect("four bytes")));
+            if far.is_some_and(|far| depth > far) {
+                word.copy_from_slice(&f32::INFINITY.to_le_bytes());
+            } else if near.is_some_and(|near| depth < near) {
+                word.copy_from_slice(&f32::NEG_INFINITY.to_le_bytes());
+            }
+        }
     }
 
     /// Ask the worker to exit without waiting for it; [`Self::retire`] waits.
