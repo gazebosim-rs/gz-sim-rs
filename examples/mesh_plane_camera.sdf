@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<sdf version="1.12">
+  <world name="default">
+    <gravity>0 0 0</gravity>
+    <physics name="step" type="ode"><max_step_size>0.001</max_step_size></physics>
+    <plugin name="gz::sim::systems::Sensors" filename="gz-sim-sensors-system"/>
+    <!-- Camera and geometry share a translated, rotated frame. -->
+    <model name="mesh_plane"><static>true</static><pose>1 2 3 0 0 1.5707963267948966</pose>
+      <link name="body">
+        <collision name="rig"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>
+        <sensor name="camera" type="rgbd_camera"><update_rate>10</update_rate>
+          <topic>/mesh_plane</topic><frame_id>mesh_plane_frame</frame_id>
+          <camera><camera_info_topic>/mesh_plane/info</camera_info_topic>
+            <horizontal_fov>1.5707963267948966</horizontal_fov>
+            <image><width>64</width><height>64</height><format>R8G8B8</format><anti_aliasing>4</anti_aliasing></image>
+            <clip><near>0.1</near><far>10</far></clip>
+            <lens><intrinsics><fx>32</fx><fy>32</fy><cx>32</cx><cy>32</cy><s>0</s></intrinsics></lens>
+          </camera>
+        </sensor>
+        <visual name="triangle"><pose>2 0 0 0 0 0.15</pose>
+          <geometry><mesh><uri>mesh_plane_camera.obj</uri><scale>1 2 0.5</scale></mesh></geometry>
+          <material><diffuse>0 1 0 1</diffuse></material>
+        </visual>
+        <visual name="plane"><pose>4 0 0 0 0 0.2</pose>
+          <geometry><plane><normal>-1 0 0</normal><size>3 4</size></plane></geometry>
+          <material><diffuse>1 0 0 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

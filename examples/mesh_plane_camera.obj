@@ -1,0 +1,7 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+# A triangle facing local -X; SDF scales Y by 2 and Z by 0.5.
+v 0 -0.3 -0.8
+v 0 0 1.4
+v 0 0.3 -0.8
+f 1 2 3

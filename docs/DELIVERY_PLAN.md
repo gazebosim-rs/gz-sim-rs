@@ -1,6 +1,27 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
+# Current delivery: Halyard child 002 — mesh and plane camera sensing
+
+The owner authorized continuing [milestone 3](https://halyard-ai.com/natekoenig/GazeboRS/milestones/3)
+on 2026-12-31, with **one PR for the whole child** (issues 23, 24 and 28).
+PRs 107 and 108 are already merged into Main; preserve that implementation.
+Close the remaining independent geometry/occlusion and reset/worker-shutdown
+acceptance gaps through the existing loader, worker and canonical image topics.
+See [the child contract](MESH_PLANE_CAMERA_RELEASE.md).
+
+This candidate is stacked on baseline PR124 at `a8474523b0339201da53aafcacc3ddc6def56c4e`.
+The predecessor code, CI and audits are qualified, but release qualification is
+incomplete: it is unmerged/unreleased and its browser decision is pending. Explicit authorization permits this child's implementation and review;
+it does not accept the predecessor or waive any release gate. Keep PR124 and its
+frozen evidence unchanged. Integrate and publish only through the normal Main
+route after dependencies and all applicable gates clear. Do not transfer an old
+browser waiver. Tests and lint run after the complete implementation, regression,
+documentation and independent source-review batch. Reuse eligible evidence and
+warm caches; preserve Fuel, pending trees, original evidence and the live demo.
+
+## Historical delivery records
+
 # Current delivery: Halyard support baseline / v2.7.0
 
 The owner authorized [Halyard milestone 2](https://halyard-ai.com/natekoenig/GazeboRS/milestones/2)

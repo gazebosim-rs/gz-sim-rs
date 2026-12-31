@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Several cameras of both kinds and of different sizes, each with its renderer.
+#[path = "../../gz-camera-output/tests/support/isolated_camera.rs"]
+mod mesh_plane_isolation;
 use gz_camera_output::{CameraOutputError, CameraServer, CameraServerError, CameraServerOptions};
 use gz_render_scene::SnapshotError;
 use gz_sim_core::{EntityId, Simulation};
@@ -606,4 +608,270 @@ fn a_mesh_looks_like_the_box_it_describes() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("missing.obj"), "{error}");
+}
+
+// Independent analytic oracle in the authored camera frame. The common WORLD
+// translation and yaw cancel; neither mesh-loader nor renderer math is used.
+fn mesh_plane_ray(row: usize, column: usize) -> (f64, [u8; 3]) {
+    let y = -(column as f64 + 0.5 - 32.0) / 32.0;
+    let z = -(row as f64 + 0.5 - 32.0) / 32.0;
+    let face = |x: f64, angle: f64| {
+        let (s, c) = angle.sin_cos();
+        let depth = x * c / (c + s * y);
+        (depth, -s * (depth - x) + c * depth * y, depth * z)
+    };
+    let (mesh, mesh_y, mesh_z) = face(2.0, 0.15);
+    // The scaled OBJ has YZ corners (-0.6,-0.4), (0,0.7), (0.6,-0.4).
+    let triangle = mesh_z >= -0.4 && mesh_z <= 0.7 - (11.0 / 6.0) * mesh_y.abs();
+    let (plane, plane_y, plane_z) = face(4.0, 0.2);
+    // Plane normal -X maps its size3 axis to Z and size4 axis to Y.
+    let rectangle = plane_y.abs() <= 2.0 && plane_z.abs() <= 1.5;
+    if triangle && (!rectangle || mesh < plane) {
+        (mesh, [0, 255, 0])
+    } else if rectangle {
+        (plane, [255, 0, 0])
+    } else {
+        // Retained unlit clear color, independently pinned by direct_worker and
+        // explicit_intrinsics; WorldScene colors apply only to lit snapshots.
+        (f64::INFINITY, [43, 44, 47])
+    }
+}
+
+fn mesh_plane_worker_retired(pid: u32, lifetime: &gz_render_client::ClientLifetime) {
+    let until = Instant::now() + Duration::from_secs(5);
+    while std::path::Path::new(&format!("/proc/{pid}")).exists() || !lifetime.is_retired() {
+        assert!(
+            Instant::now() < until,
+            "mesh/plane worker {pid} was not reaped"
+        );
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn loaded_mesh_plane_images_match_authored_rays_after_reset_and_retire_workers() {
+    if mesh_plane_isolation::child(
+        "loaded_mesh_plane_images_match_authored_rays_after_reset_and_retire_workers",
+        180,
+    ) {
+        return;
+    }
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let source = include_str!("../../../examples/mesh_plane_camera.sdf");
+    let uri = format!("file://{}", folder.join("mesh_plane_camera.sdf").display());
+    // Interior pixels of the mesh, exposed plane and empty background. Avoid
+    // silhouette samples, where RGB multisampling intentionally differs.
+    let pixels = [(32, 32), (28, 32), (24, 24), (40, 40), (4, 4)];
+    assert_eq!(mesh_plane_ray(32, 32).1, [0, 255, 0]);
+    assert_eq!(mesh_plane_ray(24, 24).1, [255, 0, 0]);
+    assert!(mesh_plane_ray(4, 4).0.is_infinite());
+    for kind in ["camera", "depth_camera", "rgbd_camera"] {
+        let source = source.replace("type=\"rgbd_camera\"", &format!("type=\"{kind}\""));
+        let source = if kind == "rgbd_camera" {
+            source
+        } else {
+            source.replace(
+                "<topic>/mesh_plane</topic>",
+                "<topic>/mesh_plane/image</topic>",
+            )
+        };
+        let sim = load_world_with_sdf_step(
+            &source,
+            &uri,
+            "default",
+            &sdformat::NoResources,
+            PhysicsEngine::Rapier,
+        )
+        .unwrap();
+        let (_observer, endpoint) = observer();
+        let (mut app, settings) = serve(sim, &endpoint).unwrap();
+        let camera = app
+            .server()
+            .simulation()
+            .world()
+            .iter_entities()
+            .find(|entity| entity.contains::<CameraSensor>())
+            .unwrap()
+            .get::<EntityId>()
+            .unwrap()
+            .get();
+        let topics = if kind == "rgbd_camera" {
+            vec!["image", "depth_image"]
+        } else {
+            vec!["image"]
+        };
+        // Use the server's upstream Zenoh session, as the mixed-camera tests
+        // do: both local subscriptions are visible before the first cut.
+        // The public demand tuple folds RGB+depth into its first element.
+        let session = app.server().zenoh_session();
+        let images = topics
+            .iter()
+            .map(|topic| {
+                let key = app
+                    .server()
+                    .options()
+                    .topic_key(&format!("/mesh_plane/{topic}"))
+                    .unwrap();
+                session.declare_subscriber(key).wait().unwrap()
+            })
+            .collect::<Vec<_>>();
+        let mut previous = Vec::<Vec<u8>>::new();
+        for epoch in 0..2 {
+            assert_eq!(app.camera_demand_for(camera).unwrap(), Some((true, false)));
+            // The scheduler admits only advancing steps. Start the acquisition
+            // before pausing, then pump that fixed cut without advancing time.
+            // Distinct pre/post-reset stamps detect stale frames independently
+            // of the reset sequence counter.
+            app.server_mut().apply_local_control(WorldControl {
+                pause: false,
+                ..Default::default()
+            });
+            let steps = if epoch == 0 { 11 } else { 1 };
+            let mut stamp = Duration::ZERO;
+            for _ in 0..steps {
+                stamp = app.tick(&settings).unwrap().sim_time;
+            }
+            assert_eq!(stamp, Duration::from_millis(steps));
+            let admitted = app.capture_all().unwrap();
+            assert_eq!(admitted.len(), 1);
+            assert_eq!(
+                admitted[0].result.as_ref().unwrap().requested,
+                Some(gz_camera_output::Progress::Pending)
+            );
+            app.server_mut().apply_local_control(WorldControl {
+                pause: true,
+                ..Default::default()
+            });
+            let mut received = vec![None; topics.len()];
+            let until = Instant::now() + Duration::from_secs(60);
+            while received.contains(&None) {
+                assert!(Instant::now() < until, "{kind} epoch{epoch}: image missing");
+                app.tick(&settings).unwrap();
+                for row in app.capture_all().unwrap() {
+                    match row.result {
+                        Ok(_) | Err(CameraServerError::Camera(CameraOutputError::Busy)) => {}
+                        Err(error) => panic!("{kind}: {error}"),
+                    }
+                }
+                for (received, subscriber) in received.iter_mut().zip(&images) {
+                    if received.is_none()
+                        && let Some(sample) = subscriber.try_recv().unwrap()
+                    {
+                        let wire = sample.payload().to_bytes();
+                        let image = Image::decode(wire.as_ref()).unwrap();
+                        assert_eq!(image.encode_to_vec(), wire.as_ref());
+                        *received = Some(image);
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let received = received.into_iter().map(Option::unwrap).collect::<Vec<_>>();
+            assert_eq!(app.server().simulation().epoch(), epoch);
+            for (index, image) in received.iter().enumerate() {
+                assert_eq!((image.width, image.height), (64, 64));
+                let header = image.header.as_ref().unwrap();
+                let time = header.stamp.as_ref().unwrap();
+                assert_eq!(
+                    (time.sec, time.nsec),
+                    (stamp.as_secs() as i64, stamp.subsec_nanos() as i32)
+                );
+                assert!(
+                    header
+                        .data
+                        .iter()
+                        .any(|d| { d.key == "frame_id" && d.value == ["mesh_plane_frame"] })
+                );
+                assert!(
+                    header
+                        .data
+                        .iter()
+                        .any(|d| d.key == "seq" && d.value == ["0"])
+                );
+                let depth = kind == "depth_camera" || index == 1;
+                assert_eq!(image.step, if depth { 256 } else { 192 });
+                assert_eq!(image.data.len(), if depth { 16384 } else { 12288 });
+                assert_eq!(
+                    image.pixel_format_type,
+                    if depth {
+                        PixelFormatType::RFloat32
+                    } else {
+                        PixelFormatType::RgbInt8
+                    } as i32
+                );
+                for (row, column) in pixels {
+                    let (expected, color) = mesh_plane_ray(row, column);
+                    let pixel = row * 64 + column;
+                    if depth {
+                        let actual = f32::from_le_bytes(
+                            image.data[pixel * 4..pixel * 4 + 4].try_into().unwrap(),
+                        );
+                        if expected.is_infinite() {
+                            assert_eq!(actual, f32::INFINITY);
+                        } else {
+                            assert!(
+                                (f64::from(actual) - expected).abs() < 1e-4,
+                                "{kind} ({row},{column}): {actual} vs {expected}"
+                            );
+                        }
+                    } else {
+                        assert_eq!(
+                            &image.data[pixel * 3..pixel * 3 + 3],
+                            &color,
+                            "{kind} ({row},{column})"
+                        );
+                    }
+                }
+                if epoch == 1 {
+                    assert_eq!(image.data, previous[index], "reset changed {kind} geometry");
+                }
+            }
+            previous = received.iter().map(|image| image.data.clone()).collect();
+            let (pid, lifetime) = app.camera_worker_diagnostics(camera).unwrap();
+            let pid = pid.unwrap();
+            if epoch == 0 {
+                // Start the next due acquisition, then reset before pumping its
+                // reply. Even a fast worker must not publish that old cut.
+                app.server_mut().apply_local_control(WorldControl {
+                    pause: false,
+                    ..Default::default()
+                });
+                for _ in 0..100 {
+                    app.tick(&settings).unwrap();
+                }
+                assert_eq!(
+                    app.server().simulation().elapsed(),
+                    Duration::from_millis(111)
+                );
+                // Admission must precede the reset's pause as well; the reply
+                // is deliberately never pumped before the epoch changes.
+                let pending = app.capture_all().unwrap();
+                assert_eq!(pending.len(), 1);
+                assert_eq!(
+                    pending[0].result.as_ref().unwrap().requested,
+                    Some(gz_camera_output::Progress::Pending)
+                );
+                assert!(app.server_mut().apply_local_control(WorldControl {
+                    reset: Some(WorldReset {
+                        all: true,
+                        ..Default::default()
+                    }),
+                    pause: true,
+                    ..Default::default()
+                }));
+                app.prepare_io(&settings).unwrap();
+                mesh_plane_worker_retired(pid, &lifetime);
+                assert!(app.tick(&settings).unwrap().sim_time.is_zero());
+                for subscriber in &images {
+                    assert!(
+                        subscriber.try_recv().unwrap().is_none(),
+                        "reset published an old mesh/plane acquisition"
+                    );
+                }
+            } else {
+                app.shutdown();
+                mesh_plane_worker_retired(pid, &lifetime);
+                assert!(app.camera_worker_diagnostics(camera).is_none());
+            }
+        }
+    }
 }
