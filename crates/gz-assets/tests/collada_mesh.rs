@@ -1,8 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use gz_assets::mesh::{Material, MeshError, load, load_painted, load_visible};
+use gz_assets::mesh::{Material, MeshError, Painted, load, load_painted, load_visible};
 use sdformat::{Mesh, MeshOptimization, Source};
 use std::{fs, path::Path};
+
+/// Before the effects, which may show the image.
+const IMAGE: &str = "<library_images><image id='i'><init_from>steel.png</init_from></image></library_images><library_effects>";
 
 const PLAIN: &str = "<library_effects><effect id='e'><profile_COMMON><technique sid='common'>\
     <SHADE><emission><color>0.1 0 0 1</color></emission><diffuse><color>0.2 0.4 0.6 1</color></diffuse>\
@@ -116,11 +119,12 @@ fn a_collision_has_the_triangles_of_every_node() {
 fn an_image_shows_each_material_of_the_scene() {
     let paint = |shade: &str| {
         let file = File::new(&document(shade, &NODE.replace("SHIFT", "")));
-        let parts = load_painted(&file.path());
-        parts.map(|parts| {
-            parts
+        let painted = load_painted(&file.path());
+        painted.map(|painted| {
+            painted
+                .parts
                 .into_iter()
-                .map(|(m, mesh)| (m, mesh.triangles.len()))
+                .map(|part| (part.material, part.mesh.triangles.len()))
                 .collect::<Vec<_>>()
         })
     };
@@ -170,10 +174,11 @@ fn each_instance_has_its_own_materials() {
             "</library_materials>",
             "<material id='m2'><instance_effect url='#e2'/></material></library_materials>",
         );
-    let parts = load_painted(&File::new(&text).path()).expect("parts");
-    let seen: Vec<_> = parts
+    let painted = load_painted(&File::new(&text).path()).expect("parts");
+    let seen: Vec<_> = painted
+        .parts
         .iter()
-        .map(|(material, mesh)| {
+        .map(|Painted { material, mesh, .. }| {
             let mut heights: Vec<_> = mesh.vertices.iter().map(|[_, _, z]| z.round()).collect();
             heights.dedup();
             (material.diffuse, mesh.triangles.len(), heights)
@@ -205,16 +210,58 @@ fn what_an_image_cannot_show_is_refused_but_collides() {
     );
     let cutout =
         "<transparent opaque='A_ONE'><texture texture='i' texcoord='UV'/></transparent></phong>";
-    let library = "<library_images><image id='i'><init_from>steel.png</init_from></image></library_images><library_effects>";
-    let text = scene("").replace("<library_effects>", library);
+    let text = scene("").replace("<library_effects>", IMAGE);
     refuse(
         &text,
         "<color>0.2 0.4 0.6 1</color>",
         "<texture texture='i' texcoord='UV'/>",
-        "textures",
+        "no coordinates",
     );
     refuse(&text, "</phong>", cutout, "transparency");
     refuse(&text, "0.2 0.4 0.6 1", "nan 0.4 0.6 1", "not finite");
+}
+
+/// It shows alone, without the diffuse color, and up in the file is up in the image.
+#[test]
+fn a_texture_has_the_place_of_each_corner() {
+    let places = "<source id='t'><float_array id='b' count='8'>0 0 1 0 1 0.75 0 0.75</float_array><technique_common>\
+        <accessor source='#b' count='4' stride='2'><param name='S' type='float'/><param name='T' type='float'/></accessor>\
+        </technique_common></source><vertices id='v'>";
+    let paint = |shift: &str, places: &str| {
+        let text = scene(shift)
+            .replace("<library_effects>", IMAGE)
+            .replace("<color>0.2 0.4 0.6 1</color>", "<texture texture='i' texcoord='UV'/>")
+            .replace("<vertices id='v'>", places)
+            .replace(
+                "<vcount>4</vcount><p>0 1 2 3</p>",
+                "<input semantic='TEXCOORD' source='#t' offset='1'/><vcount>4</vcount><p>0 0 1 1 2 2 3 3</p>",
+            );
+        let file = File::new(&text);
+        image::RgbaImage::from_pixel(1, 1, image::Rgba([1, 2, 3, 255]))
+            .save(file.0.path().join("steel.png"))
+            .expect("image");
+        load_painted(&file.path())
+    };
+    let error = paint("", &places.replace("0.75", "1e40")).expect_err("infinite");
+    assert!(error.0.contains("coordinate must be finite"), "{error}");
+    for (shift, mirrored) in [("", false), ("<scale>1 -1 1</scale>", true)] {
+        let painted = paint(shift, places).expect("parts");
+        let [white, steel] = &painted.parts[..] else {
+            panic!("two materials")
+        };
+        assert!(white.texture.is_none());
+        assert_eq!(steel.material.diffuse, [1.0; 3]);
+        let texture = steel.texture.as_ref().expect("texture");
+        assert_eq!(painted.images[texture.image].rgba, [1, 2, 3, 255]);
+        assert_eq!(texture.coordinates.len(), 4);
+        for ([x, y, _], place) in steel.mesh.vertices.iter().zip(&texture.coordinates) {
+            let up = if mirrored { -y } else { *y };
+            let expected = [x - 1.0, 1.0 - 0.375 * up];
+            for (actual, expected) in place.iter().zip(expected) {
+                assert!((f64::from(*actual) - expected).abs() < 1e-6, "{place:?}");
+            }
+        }
+    }
 }
 
 #[test]

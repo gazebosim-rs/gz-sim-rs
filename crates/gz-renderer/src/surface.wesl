@@ -33,14 +33,17 @@ struct Surface {
     light_count: u32,
     specular: vec3<f32>,
     roughness: f32,
-    // Of the ambient light and the surface itself.
-    glow: vec3<f32>,
+    emissive: vec3<f32>,
+    // Of the ambient light, what a white surface reflects.
+    ambient: vec3<f32>,
     lights: array<Light, 16>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> surface: Surface;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var texture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var texture_sampler: sampler;
 
-fn reflected(light: Light, normal: vec3<f32>, to_light: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
+fn reflected(light: Light, color: vec3<f32>, normal: vec3<f32>, to_light: vec3<f32>, to_eye: vec3<f32>) -> vec3<f32> {
     let halfway = normalize(to_light + to_eye);
     let n_l = saturate(dot(normal, to_light));
     let n_v = saturate(dot(normal, to_eye));
@@ -60,7 +63,7 @@ fn reflected(light: Light, normal: vec3<f32>, to_light: vec3<f32>, to_eye: vec3<
     let grazing = surface.roughness * 0.5 + 2.0 * v_h * v_h * surface.roughness - 1.0;
     let scatter = (1.0 + grazing * pow(1.0 - n_l, 5.0)) * (1.0 + grazing * pow(1.0 - n_v, 5.0));
     let energy = mix(1.0, 1.0 / 1.51, surface.roughness);
-    let diffuse = scatter * energy * (1.0 - fresnel) / PI * surface.diffuse * light.diffuse;
+    let diffuse = scatter * energy * (1.0 - fresnel) / PI * color * light.diffuse;
     // Gazebo's lights are pi times as strong as their color.
     return n_l * PI * (specular + diffuse);
 }
@@ -89,11 +92,15 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     }
     normal = normalize(normal);
     let to_eye = normalize(view.world_position - position);
-    var color = surface.glow;
+    var diffuse = surface.diffuse;
+    @if(VERTEX_UVS_A) {
+        diffuse *= textureSample(texture, texture_sampler, in.uv).rgb;
+    }
+    var color = surface.emissive + surface.ambient * diffuse;
     for (var i = 0u; i < surface.light_count; i++) {
         let light = surface.lights[i];
         if (light.has_position == 0u) {
-            var received = reflected(light, normal, -light.direction, to_eye);
+            var received = reflected(light, diffuse, normal, -light.direction, to_eye);
             if (light.casts_shadows != 0u) {
                 received *= shadow(light, in, normal);
             }
@@ -111,7 +118,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
         // Ogre 2 has one half here for whatever the constant factor is.
         let attenuation = (1.0 - distance / light.range)
             / (0.5 + (light.linear + light.quadratic * distance) * distance);
-        color += attenuation * cone * reflected(light, normal, to_light, to_eye);
+        color += attenuation * cone * reflected(light, diffuse, normal, to_light, to_eye);
     }
     var out: FragmentOutput;
     out.color = vec4(color, 1.0);

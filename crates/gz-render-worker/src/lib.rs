@@ -9,7 +9,7 @@ mod exit_deadline;
 
 use exit_deadline::ExitDeadline;
 use glam::{DQuat, DVec3};
-use gz_assets::mesh::Material;
+use gz_assets::mesh::{Material, PaintedMesh};
 use gz_render_frame::{
     WorldPose,
     camera::{Calibration, CameraConfig},
@@ -21,12 +21,14 @@ use gz_render_protocol::{
 use gz_renderer::{
     BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, MeshId, MeshVisual, PlaneVisual,
     PrimitiveSnapshot, PrimitiveVisual, RenderError, Renderer, RgbdFrame, Snapshot, SphereVisual,
-    UpdateStatus,
+    Texture, UpdateStatus,
 };
 use rustix::process::{Signal, getpid, getppid, set_parent_process_death_signal};
 use std::{
     collections::{BTreeMap, btree_map::Entry},
+    error::Error,
     io::{self, BufReader, BufWriter, Write},
+    path::Path,
     sync::mpsc::{self, RecvTimeoutError},
     time::Duration,
 };
@@ -399,22 +401,11 @@ impl Meshes {
             let Entry::Vacant(entry) = self.files.entry((path.clone(), *own_materials)) else {
                 continue;
             };
-            let named = |error: &dyn std::fmt::Display| format!("mesh {path}: {error}");
-            let meshes = if *own_materials {
-                gz_assets::mesh::load_painted(path.as_ref()).map(|parts| {
-                    let part = |(material, mesh)| (Some(material), mesh);
-                    parts.into_iter().map(part).collect()
-                })
-            } else {
-                gz_assets::mesh::load_visible(path.as_ref()).map(|mesh| vec![(None, mesh)])
+            let parts = match own_materials {
+                true => painted_parts(renderer, path.as_ref()),
+                false => plain_part(renderer, path.as_ref()),
             };
-            let mut parts = Vec::new();
-            for (material, mesh) in meshes.map_err(|e| named(&e))? {
-                let mesh = renderer
-                    .add_mesh(&mesh.vertices, &mesh.triangles)
-                    .map_err(|e| named(&e))?;
-                parts.push(Part { mesh, material });
-            }
+            let parts = parts.map_err(|error| format!("mesh {path}: {error}"))?;
             entry.insert(parts);
         }
         Ok(())
@@ -512,6 +503,36 @@ impl Meshes {
         add_surfaces(&mut lighting.surfaces, surfaces);
         Ok(visuals)
     }
+}
+
+fn plain_part(renderer: &mut Renderer, path: &Path) -> Result<Vec<Part>, Box<dyn Error>> {
+    let mesh = gz_assets::mesh::load_visible(path)?;
+    Ok(vec![Part {
+        mesh: renderer.add_mesh(&mesh.vertices, &mesh.triangles)?,
+        material: None,
+    }])
+}
+
+fn painted_parts(renderer: &mut Renderer, path: &Path) -> Result<Vec<Part>, Box<dyn Error>> {
+    let PaintedMesh { parts, images } = gz_assets::mesh::load_painted(path)?;
+    let images = images
+        .into_iter()
+        .map(|image| renderer.add_image([image.width, image.height], image.rgba))
+        .collect::<Result<Vec<_>, _>>()?;
+    parts
+        .iter()
+        .map(|part| {
+            let texture = part.texture.as_ref().map(|texture| Texture {
+                image: images[texture.image],
+                coordinates: &texture.coordinates,
+            });
+            let mesh = &part.mesh;
+            Ok(Part {
+                mesh: renderer.add_textured_mesh(&mesh.vertices, &mesh.triangles, texture)?,
+                material: Some(part.material),
+            })
+        })
+        .collect()
 }
 
 /// The identity of a part of a visual: that of the visual for the first, and one that stays the

@@ -726,3 +726,45 @@ fn a_collada_mesh_without_a_material_has_those_of_its_file() {
     let metres = depths(&depth)[100 * 320 + 100];
     assert!((metres - 1.5).abs() < 1e-4, "{metres}");
 }
+
+#[test]
+fn a_mesh_shows_the_texture_of_its_material() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("a.obj");
+    // Before the wall, facing the camera, from 1 m left to 1 m right and as high.
+    let obj = "mtllib a.mtl\nv 0 1 -1\nv 0 -1 -1\nv 0 -1 1\nv 0 1 1\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl a\nf 1/1 2/2 3/3\nf 1/1 3/3 4/4\n";
+    std::fs::write(&file, obj).unwrap();
+    std::fs::write(
+        root.path().join("a.mtl"),
+        "newmtl a\nKd 1 1 0\nmap_Kd a.png\n",
+    )
+    .unwrap();
+    // Red and green above blue and white, of which the material leaves no blue.
+    let colors = [[[255, 0, 0], [0, 255, 0]], [[0, 0, 255], [255; 3]]];
+    image::RgbImage::from_fn(16, 16, |x, y| {
+        image::Rgb(colors[y as usize / 8][x as usize / 8])
+    })
+    .save(root.path().join("a.png"))
+    .unwrap();
+    let mesh = format!(
+        "<visual name='shape'><pose relative_to='body'>-1 0 0 0 0 0</pose><geometry><mesh><uri>file://{}</uri></mesh></geometry></visual>",
+        file.display()
+    );
+    let [color, _] = rgbd_view_in(&mesh, "").unwrap();
+    let at = |row: usize, column: usize| {
+        let start = 3 * (row * 320 + column);
+        <[u8; 3]>::try_from(&color[start..start + 3]).unwrap()
+    };
+    let [red, green, blue, white] =
+        [(80, 100), (80, 220), (160, 100), (160, 220)].map(|(r, c)| at(r, c));
+    assert!(red[0] > 100 && red[1..] == [0; 2], "{red:?}");
+    assert!(
+        green[1] > 100 && [green[0], green[2]] == [0; 2],
+        "{green:?}"
+    );
+    assert_eq!(blue, [0; 3]);
+    assert!(
+        white[0] > 100 && white[0] == white[1] && white[2] == 0,
+        "{white:?}"
+    );
+}

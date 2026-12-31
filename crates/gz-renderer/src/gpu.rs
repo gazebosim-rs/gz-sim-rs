@@ -53,9 +53,12 @@ mod rgbd;
 pub use rgbd::RgbdFrame;
 #[path = "surface.rs"]
 mod surface;
+#[path = "texture.rs"]
+mod texture;
 pub use gz_render_protocol::{
     Light, LightKind, Lighting, MAX_LIGHTS, MAX_VISUALS, Reach, SDF_ROUGHNESS, Surface,
 };
+pub use texture::{ImageId, Texture};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
@@ -244,8 +247,12 @@ pub enum RenderError {
     InvalidIds,
     #[error("box dimensions and RGB values must be finite and in range")]
     InvalidVisual,
-    #[error("mesh is unknown, empty, not finite or has an index out of range")]
+    #[error(
+        "mesh is unknown, empty, not finite, or has an index out of range or an unusable texture"
+    )]
     InvalidMesh,
+    #[error("an image is empty, too large or has the wrong number of bytes")]
+    InvalidImage,
     #[error("a light, or the color of a lit surface, is invalid")]
     InvalidLight,
     #[error("this GPU cannot render shadows: its driver has no depth clip control")]
@@ -347,6 +354,11 @@ pub enum UpdateStatus {
     Waiting,
 }
 
+struct LoadedMesh {
+    mesh: Handle<Mesh>,
+    texture: Option<Handle<Image>>,
+}
+
 /// Owns all renderer state. Drive it outside simulation stepping.
 ///
 /// Legacy targets are 64×64. The default camera looks from (0,0,5) toward the
@@ -361,7 +373,8 @@ pub struct Renderer {
     plane_mesh: Handle<Mesh>,
     cylinder_mesh: Option<Handle<Mesh>>,
     sphere_mesh: Option<Handle<Mesh>>,
-    loaded_meshes: Vec<Handle<Mesh>>,
+    loaded_meshes: Vec<LoadedMesh>,
+    images: Vec<Handle<Image>>,
     visuals: BTreeMap<u64, VisualEntity>,
     lit: surface::LitScene,
     has_shadows: bool,
@@ -492,6 +505,7 @@ impl Renderer {
             cylinder_mesh: None,
             sphere_mesh: None,
             loaded_meshes: Vec::new(),
+            images: Vec::new(),
             visuals: BTreeMap::new(),
             lit: default(),
             has_shadows: !shadows.is_empty(),
@@ -517,6 +531,16 @@ impl Renderer {
         vertices: &[[f64; 3]],
         triangles: &[[u32; 3]],
     ) -> Result<MeshId, RenderError> {
+        self.add_textured_mesh(vertices, triangles, None)
+    }
+
+    /// Like [`Self::add_mesh`]. The colors of the texture multiply those of a visual.
+    pub fn add_textured_mesh(
+        &mut self,
+        vertices: &[[f64; 3]],
+        triangles: &[[u32; 3]],
+        texture: Option<Texture>,
+    ) -> Result<MeshId, RenderError> {
         self.check_device()?;
         let positions: Vec<_> = vertices
             .iter()
@@ -534,18 +558,33 @@ impl Renderer {
         {
             return Err(RenderError::InvalidMesh);
         }
-        let mesh = Mesh::new(
+        let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::default(),
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_indices(Indices::U32(indices));
+        let mut image = None;
+        if let Some(texture) = texture {
+            let mut coordinates = texture.coordinates.as_flattened().iter();
+            image = self.image(texture.image).cloned();
+            if image.is_none()
+                || texture.coordinates.len() != vertices.len()
+                || !coordinates.all(|value| value.is_finite())
+            {
+                return Err(RenderError::InvalidMesh);
+            }
+            mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, texture.coordinates.to_vec());
+        }
         let mesh = self
             .app
             .world_mut()
             .resource_mut::<Assets<Mesh>>()
             .add(mesh);
-        self.loaded_meshes.push(mesh);
+        self.loaded_meshes.push(LoadedMesh {
+            mesh,
+            texture: image,
+        });
         Ok(MeshId(self.loaded_meshes.len() - 1))
     }
 
@@ -841,6 +880,10 @@ impl Renderer {
                 id,
                 color,
                 mesh: self.mesh(kind),
+                texture: match kind {
+                    MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].texture.clone(),
+                    _ => None,
+                },
                 transform,
             })
             .collect();
@@ -871,6 +914,7 @@ impl Renderer {
                 id,
                 color,
                 mesh,
+                texture,
                 transform,
             } = shape;
             let color = Color::srgb(color[0], color[1], color[2]);
@@ -893,6 +937,7 @@ impl Renderer {
                     .get_mut(&existing.material)
                 {
                     material.base_color = color;
+                    material.base_color_texture = texture;
                     if lit || was_lit {
                         material.unlit = !lit;
                         material.reflectance = if lit {
@@ -910,6 +955,7 @@ impl Renderer {
             } else {
                 let mut material = StandardMaterial {
                     base_color: color,
+                    base_color_texture: texture,
                     unlit: true,
                     ..default()
                 };
@@ -959,7 +1005,7 @@ impl Renderer {
                 .expect("validated sphere mesh")
                 .clone(),
             MeshKind::Plane => self.plane_mesh.clone(),
-            MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].clone(),
+            MeshKind::Loaded(MeshId(index)) => self.loaded_meshes[index].mesh.clone(),
         }
     }
 

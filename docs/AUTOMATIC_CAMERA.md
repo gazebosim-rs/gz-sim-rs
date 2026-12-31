@@ -60,11 +60,23 @@ skinned meshes is refused.
 A visual must have a `<material>`, whose diffuse color the mesh has. Only an OBJ or
 Collada mesh may go without: as in Gazebo, it then has the materials of its file. An OBJ
 has them in the `.mtl` files that it names, which must be in or below its directory.
-Diffuse, specular and emissive colors show, and the roughness (`Pr`) of an OBJ.
-Textures, transparency, metal (`Pm`), constant shading and faces of an OBJ without a
-material are refused. Faces of a Collada file without one glow white, as in Gazebo. A
-file may have 4,096 materials, and each that a face has counts as a visual. Colors,
-materials and textures of other files are not used.
+Diffuse, specular and emissive colors show, the roughness (`Pr`) of an OBJ, and a
+diffuse texture. Other textures, transparency, metal (`Pm`), constant shading and faces
+of an OBJ without a material are refused. Faces of a Collada file without one glow
+white, as in Gazebo. A file may have 4,096 materials, and each that a face has counts as
+a visual. Colors, materials and textures of other files are not used.
+
+A texture is a PNG or JPEG of at most 16 MiB and 8,192 pixels a side, and those of a
+file may have 64 Mi pixels together. The process of each camera holds its own copy, of
+5.3 bytes a pixel, and more while it loads. The file must be in the directory above that
+of the mesh, in the directory of the model or ROS package, or below either; one not found from the mesh is
+sought in `../materials/textures`. A missing one is an error, where Gazebo shows the
+mesh without it. It repeats beyond its edges, and its alpha does not show. As in Gazebo,
+a greyscale image without alpha, and any image of 16 bits a channel, gives amounts of
+light, not sRGB colors. A texture multiplies the diffuse color of an OBJ and replaces
+that of a Collada file. An OBJ material with one but without `Kd` has a diffuse color of
+0.6; in Gazebo that holds only until a material of the file has a `Kd`, and later ones
+are black.
 
 The web viewer refuses a mesh visual that has a `<material>`, an OBJ that names materials,
 and every `.dae`, so a world with any of these cannot have both a camera and the viewer.
