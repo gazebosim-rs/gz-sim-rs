@@ -23919,19 +23919,18 @@
       "title": "H2: mesh and plane camera sensing",
       "items": [
         "Preserve merged PR107/108; add independent geometry/occlusion and reset/worker-shutdown regression and reusable example.",
-        "One stacked child PR; complete whole-batch source review before consolidated checks."
+        "One stacked child PR; complete whole-batch source review before consolidated checks.",
+        "H1 browser exception approved; combined Main integration requires exact-source qualification before release."
       ]
     },
     "done": [
       "H1 exact-source code/CI/audits qualified; release remains unaccepted."
     ],
     "next": [
-      "Consolidated required H2 verification using compatible local warm caches.",
-      "Resolve predecessor release/browser dependency before Main integration and publication."
+      "Review and qualify integration with Main OBJ materials and Collada support; reuse eligible evidence and warm caches.",
+      "Integrate and ship both children as v2.7.0 through maintained Main release admission, then select child 003."
     ],
-    "blockers": [
-      "PR124 release qualification remains incomplete pending browser disposition; no waiver transfers."
-    ]
+    "blockers": []
   },
   "parallel_source_phases": [
     "R14 CLI/runtime",
@@ -74536,13 +74535,17 @@
   },
   "current_checkpoint": {
     "phase": "H2",
-    "state": "implementation_and_source_review",
+    "state": "main_integration_and_source_review",
     "base": "a8474523b0339201da53aafcacc3ddc6def56c4e",
     "contract": "docs/MESH_PLANE_CAMERA_RELEASE.md",
     "accepted": false,
     "checks_run": false,
     "dependency_pr": 124,
-    "dependency_release_pending": true
+    "dependency_release_pending": true,
+    "integration_main": "6b7b70f9fe7d0687b440a0c1ec64c9c20bd0f2f6",
+    "prior_candidate": "60ab6dfa708a034d13d9d1d6bc379e5e3a86cb01",
+    "release": "v2.7.0",
+    "h1_browser": "WAIVED BY OWNER / UNVERIFIED (2026-12-31)"
   },
   "previous_provisioning_current_checkpoint": {
     "phase": "R14",

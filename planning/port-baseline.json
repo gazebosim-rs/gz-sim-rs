@@ -2068,7 +2068,7 @@
         "crates/gz-assets/src/lib.rs",
         "crates/gz-render-scene/src/lib.rs"
       ],
-      "limitation": "Admitted mesh camera rendering is merged; OBJ/DAE materials and diffuse textures remain separate pending work.",
+      "limitation": "Admitted mesh camera rendering, OBJ material colors and Collada mesh/material-color import are merged; diffuse textures and broader asset contracts remain separate pending work.",
       "successors": [
         "https://halyard-ai.com/natekoenig/GazeboRS/milestones/7",
         "https://halyard-ai.com/natekoenig/GazeboRS/milestones/9",

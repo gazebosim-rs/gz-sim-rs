@@ -76,9 +76,12 @@ compatible caches through maintained procedures, without substituting predecesso
 checks for new assertions. Record actual setup, build, test, CI, audit and retry
 time; the 45-minute goal is not permission to weaken checks.
 
-This is stacked on baseline PR #124. That predecessor has not been released and its
-browser disposition remains unresolved. Neither creating this PR nor running its
-checks closes that dependency. Keep each child in one PR; preserve original failed
+This is stacked on baseline PR #124. On 2026-12-31 the owner approved the first
+child's browser exception: WAIVED BY OWNER and UNVERIFIED for H1 only. Both
+children are selected for one v2.7.0 release after normal Main integration.
+H2 does not change browser behavior; its installed RGBD geometry/reset/shutdown
+proof satisfies the scoped application contract without claiming a browser pass.
+Main OBJ materials and Collada support are preserved in the integration candidate. Keep each child in one PR; preserve original failed
 evidence, Fuel, pending worktrees and the persistent demo. Publication requires
 normal hooks, strict coverage, exact hosted checks, independent audits, applicable
 installed application proof, resolved dependencies and fresh authoritative Main

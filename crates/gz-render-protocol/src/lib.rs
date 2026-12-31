@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u16 = 10;
+pub const PROTOCOL_VERSION: u16 = 11;
 const MAX_MESSAGE: usize = 1 << 25;
 /// Linux allows no longer path.
 const MAX_PATH: usize = 4096;
@@ -48,6 +48,8 @@ pub enum Geometry {
     Mesh {
         path: String,
         scale: [f64; 3],
+        /// Of an OBJ file, instead of the color and the [`Surface`] of the visual.
+        own_materials: bool,
     },
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -87,6 +89,9 @@ pub struct Camera {
     pub translation: [f64; 3],
     pub rotation: [f64; 4],
 }
+/// The roughness that Gazebo gives a material of SDF.
+pub const SDF_ROUGHNESS: f32 = 0.5;
+
 /// The lights of a scene and what its visuals do with them. Colors are linear.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -104,6 +109,8 @@ pub struct Surface {
     pub id: u64,
     pub specular: [f32; 3],
     pub emissive: [f32; 3],
+    /// From 0 to 1.
+    pub roughness: f32,
     pub casts_shadows: bool,
     /// Without it, the image shows only the shadow of the visual.
     pub visible: bool,
@@ -345,7 +352,7 @@ fn valid_shape_snapshot(
                     Geometry::Sphere { radius } => radius.is_finite(),
                     Geometry::Ellipsoid { radii } => radii.iter().all(|x| x.is_finite()),
                     Geometry::Plane { size } => size.iter().all(|x| x.is_finite()),
-                    Geometry::Mesh { path, scale } => {
+                    Geometry::Mesh { path, scale, .. } => {
                         path.len() <= MAX_PATH && scale.iter().all(|x| x.is_finite())
                     }
                 }
@@ -381,10 +388,9 @@ fn valid_lighting(lighting: &Lighting) -> bool {
         && lighting.lights.len() <= MAX_LIGHTS
         && lighting.lights.iter().all(light)
         && lighting.surfaces.len() <= MAX_VISUALS
-        && lighting
-            .surfaces
-            .iter()
-            .all(|surface| color(&surface.specular) && color(&surface.emissive))
+        && lighting.surfaces.iter().all(|surface| {
+            color(&surface.specular) && color(&surface.emissive) && surface.roughness.is_finite()
+        })
 }
 fn valid_camera(camera: &Camera) -> bool {
     [

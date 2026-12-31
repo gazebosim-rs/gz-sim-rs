@@ -8,9 +8,12 @@ acceptance gaps through the existing loader, worker and canonical image topics.
 See [the child contract](docs/MESH_PLANE_CAMERA_RELEASE.md).
 
 This candidate is stacked on baseline PR124 at `a8474523b0339201da53aafcacc3ddc6def56c4e`.
-The predecessor code, CI and audits are qualified, but release qualification is
-incomplete: it is unmerged/unreleased and its browser decision is pending. Explicit authorization permits this child's implementation and review;
-it does not accept the predecessor or waive any release gate. Keep PR124 and its
+The owner approved the first child's browser exception on 2026-12-31: browser
+qualification is WAIVED BY OWNER and UNVERIFIED for H1 only. Original blocked
+attempts remain unchanged. Both children will ship together as v2.7.0 after
+normal integration, required checks and release admission; neither is accepted yet.
+The integration preserves Main OBJ materials and Collada support at `6b7b70f9`.
+H2's installed RGBD geometry/reset/shutdown proof is separate from browser proof. Keep PR124 and its
 frozen evidence unchanged. Integrate and publish only through the normal Main
 route after dependencies and all applicable gates clear. Do not transfer an old
 browser waiver. Tests and lint run after the complete implementation, regression,

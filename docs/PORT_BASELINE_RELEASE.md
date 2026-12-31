@@ -51,3 +51,12 @@ checks and independent review are required for the corrected source.
 The same regression exposed a late color-texture usage change during RGB-to-RGBD
 transition. Owned initial and resized targets must admit copying from allocation
 time; adding copy usage after GPU allocation cannot safely preserve the old image.
+
+## Owner closeout exception (2026-12-31)
+
+The owner approved the browser exception for this first Halyard child only.
+Record browser qualification as **WAIVED BY OWNER / UNVERIFIED**; retain the
+blocked attempt unchanged. All other checks, Main containment and release
+admission remain required. The owner selected both children 001 and 002 for
+v2.7.0, followed by the next child. This is not acceptance or permission to
+stop the persistent demo, and no waiver transfers to later browser changes.

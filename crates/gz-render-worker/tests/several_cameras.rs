@@ -875,3 +875,122 @@ fn loaded_mesh_plane_images_match_authored_rays_after_reset_and_retire_workers()
         }
     }
 }
+
+#[test]
+fn an_obj_mesh_without_a_material_has_those_of_its_file() {
+    let root = tempfile::tempdir().unwrap();
+    // Before the wall, facing the camera: to the left red, to the right green.
+    let obj = "mtllib a.mtl\nv 0 2 -2\nv 0 2 2\nv 0 0 -2\nv 0 0 2\nv 0 -2 -2\nv 0 -2 2\nusemtl red\nf 1 3 4\nf 1 4 2\nusemtl green\nf 3 5 6\nf 3 6 4\n";
+    std::fs::write(root.path().join("a.obj"), obj).unwrap();
+    let view = |glow: &str, properties: &str, elements: &str| {
+        let mtl = format!("newmtl green\nKd 0 0.4 0\n{glow}\nnewmtl red\nKd 0.4 0 0\n");
+        std::fs::write(root.path().join("a.mtl"), mtl).unwrap();
+        let uri = root.path().join("a.obj");
+        let mesh = format!(
+            "<visual name='shape'><pose relative_to='body'>-1 0 0 0 0 0</pose>{properties}<geometry><mesh><uri>file://{}</uri><scale>1 0.5 0.5</scale></mesh></geometry></visual>",
+            uri.display()
+        );
+        rgbd_view_in(&mesh, elements).map(|[color, depth]| {
+            // The wall, the red, the green and the wall again.
+            let row = [2, 100, 220, 317].map(|column| {
+                let start = 3 * (100 * 320 + column);
+                <[u8; 3]>::try_from(&color[start..start + 3]).unwrap()
+            });
+            (row, depths(&depth)[100 * 320 + 100])
+        })
+    };
+    let (row, metres) = view("", "", "").unwrap();
+    let [wall, red, green, right] = row;
+    assert_eq!([wall, right], [[255, 0, 0]; 2]);
+    assert!(
+        red[0] > 100 && red[0] < 200 && red[1..] == [0; 2],
+        "{red:?}"
+    );
+    assert_eq!(green, [0, red[0], 0]);
+    assert!((metres - 1.5).abs() < 1e-4, "{metres}");
+
+    // A material of the scene that glows needs a light too.
+    let error = view("Ke 0 0 0.5", "", "").unwrap_err();
+    assert!(format!("{error:?}").contains("needs a light"), "{error:?}");
+    let sun = |shadows: bool| {
+        format!(
+            "<light name='sun' type='directional'><cast_shadows>{shadows}</cast_shadows><diffuse>0.8 0.8 0.8 1</diffuse><direction>1 0 0</direction></light>"
+        )
+    };
+    let (lit, _) = view("Ke 0 0 0.5", "", &sun(false)).unwrap();
+    let [_, red, green, _] = lit;
+    assert!(red[0] > 100 && red[1..] == [0; 2], "{red:?}");
+    assert!(green[0] == 0 && green[1] == red[0], "{green:?}");
+    // Half as bright, in sRGB.
+    assert!(green[2].abs_diff(188) <= 1, "{green:?}");
+
+    // Each material counts as a visual.
+    let shape = |index| {
+        format!(
+            "<visual name='v{index}'><geometry><box><size>1 1 1</size></box></geometry><material><diffuse>1 1 1 1</diffuse></material></visual>"
+        )
+    };
+    let many: String = (0..4090).map(shape).collect();
+    let many = |more: usize| {
+        let more: String = (5000..5000 + more).map(shape).collect();
+        format!(
+            "<model name='many'><pose>0 0 -50 0 0 0</pose><static>true</static><link name='l'><collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>{many}{more}</link></model>"
+        )
+    };
+    // With the wall and the two of the file.
+    assert!(view("", "", &many(3)).is_ok());
+    let error = format!("{:?}", view("", "", &many(4)).unwrap_err());
+    assert!(error.contains("at most 4096"), "{error}");
+}
+
+#[test]
+fn a_collada_mesh_without_a_material_has_those_of_its_file() {
+    let part = |name: &str, color: &str, points: &str| {
+        let effect = format!(
+            "<effect id='{name}-e'><profile_COMMON><technique sid='common'><lambert><diffuse><color>{color} 1</color></diffuse></lambert></technique></profile_COMMON></effect>"
+        );
+        let material =
+            format!("<material id='{name}'><instance_effect url='#{name}-e'/></material>");
+        let geometry = format!(
+            "<geometry id='{name}-g'><mesh><source id='{name}-p'><float_array id='{name}-a' count='12'>{points}</float_array><technique_common><accessor source='#{name}-a' count='4' stride='3'><param name='X' type='float'/><param name='Y' type='float'/><param name='Z' type='float'/></accessor></technique_common></source><vertices id='{name}-v'><input semantic='POSITION' source='#{name}-p'/></vertices><polylist material='s' count='1'><input semantic='VERTEX' source='#{name}-v' offset='0'/><vcount>4</vcount><p>0 1 2 3</p></polylist></mesh></geometry>"
+        );
+        let node = format!(
+            "<node id='{name}-n'><instance_geometry url='#{name}-g'><bind_material><technique_common><instance_material symbol='s' target='#{name}'/></technique_common></bind_material></instance_geometry></node>"
+        );
+        [effect, material, geometry, node]
+    };
+    // Before the wall, facing the camera: to the left red, to the right green, in centimetres.
+    let [red, green] = [
+        part("red", "0.4 0 0", "0 100 -100 0 0 -100 0 0 100 0 100 100"),
+        part(
+            "green",
+            "0 0.4 0",
+            "0 0 -100 0 -100 -100 0 -100 100 0 0 100",
+        ),
+    ];
+    let [effects, materials, geometries, nodes] =
+        std::array::from_fn(|i| red[i].clone() + &green[i]);
+    let dae = format!(
+        "<COLLADA xmlns='http://www.collada.org/2005/11/COLLADASchema' version='1.4.1'><asset><unit meter='0.01'/><up_axis>Z_UP</up_axis></asset><library_effects>{effects}</library_effects><library_materials>{materials}</library_materials><library_geometries>{geometries}</library_geometries><library_visual_scenes><visual_scene id='s'>{nodes}</visual_scene></library_visual_scenes><scene><instance_visual_scene url='#s'/></scene></COLLADA>"
+    );
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("a.dae");
+    std::fs::write(&file, dae).unwrap();
+    let mesh = format!(
+        "<visual name='shape'><pose relative_to='body'>-1 0 0 0 0 0</pose><geometry><mesh><uri>file://{}</uri></mesh></geometry></visual>",
+        file.display()
+    );
+    let [color, depth] = rgbd_view_in(&mesh, "").unwrap();
+    let [wall, red, green] = [2, 100, 220].map(|column| {
+        let start = 3 * (100 * 320 + column);
+        <[u8; 3]>::try_from(&color[start..start + 3]).unwrap()
+    });
+    assert_eq!(wall, [255, 0, 0]);
+    assert!(
+        red[0] > 100 && red[0] < 200 && red[1..] == [0; 2],
+        "{red:?}"
+    );
+    assert_eq!(green, [0, red[0], 0]);
+    let metres = depths(&depth)[100 * 320 + 100];
+    assert!((metres - 1.5).abs() < 1e-4, "{metres}");
+}
