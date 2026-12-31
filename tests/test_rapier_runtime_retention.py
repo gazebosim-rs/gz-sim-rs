@@ -136,8 +136,8 @@ class AuxiliaryRetention(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture input\n")
-            if name in QUALIFIER.NOISY_ASSETS:
-                path.chmod(0o644)
+            # Pin fixture permissions so 0600 tampering stays distinct under any umask.
+            path.chmod(0o644)
         (self.root / "scripts/qualify-rapier-runtime.py").write_bytes(
             (ROOT / "scripts/qualify-rapier-runtime.py").read_bytes())
         (self.root / "scripts/check-rapier-runtime.py").write_bytes(
@@ -223,6 +223,7 @@ class AuxiliaryRetention(unittest.TestCase):
         for source in QUALIFIER.NOISY_EXAMPLES:
             saved = "examples/" + Path(source).name
             self.write(saved, (self.root / source).read_bytes())
+            (self.directory / saved).chmod((self.root / source).stat().st_mode & 0o777)
             noisy["runs"].append({"source": source, "retained_fixture": saved,
                                   "fixture_sha256": QUALIFIER.digest(self.root / source),
                                   "fixture_mode": (self.root / source).stat().st_mode & 0o777,

@@ -81,3 +81,7 @@ their former “current” and “Latest” labels describe their recorded dates
 Copyright (C) 2026 Open Source Robotics Foundation. Licensed under
 [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Imported material retains
 its original license and attribution notices.
+
+## Current port support
+
+See the [source support matrix](docs/PORT_BASELINE.md) and [dataflow](docs/PORT_DATAFLOW.md). Active work is tracked in [Halyard](https://halyard-ai.com/natekoenig/GazeboRS/milestones/1); historical phase notes do not establish current parity.

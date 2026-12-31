@@ -1,3 +1,21 @@
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Current delivery: Halyard support baseline / v2.7.0
+
+The owner authorized [Halyard milestone 2](https://halyard-ai.com/natekoenig/GazeboRS/milestones/2)
+through completion and shipment on 2026-12-30. Read the [current source matrix](PORT_BASELINE.md)
+and [release contract](PORT_BASELINE_RELEASE.md). This bounded batch updates documentation,
+traceability and release identity; it does not select later product feature work.
+Halyard is the current planning destination. All earlier current/in-progress
+headings below are historical checkpoints and cannot select obsolete work.
+Preserve existing implementation, normal hooks, strict coverage, exact hosted
+checks and independent audits. Reuse valid evidence and compatible caches only
+where maintained procedures allow it. No historical browser waiver transfers.
+Preserve Fuel, the live demo, pending worktrees and original verification evidence.
+
+## Historical record and continuing architecture constraints
+
 # R15 current bounded task and support boundary
 
 R14 is accepted on Main `32ac13ca92269147c12e8c3bc238dbac20c7f63d`.
@@ -261,7 +279,7 @@ recorded checks and publication evidence for the exact released source.
 | TPE | Selected model kinematics and overlap observations | Top-level unjointed model subset; no gravity acceleration or collision response. [TPE loaded worlds](TPE_SCENE.md) |
 | SDF and resources | Validated world construction, semantic frames, local resources and cache-only Fuel includes; admitted primitive and local mesh paths | Unsupported configurations fail explicitly. No general SDF/plugin compatibility or online asset-download promise. [Local assets](LOCAL_ASSETS.md), [robot inputs](LOCAL_RIGID_ROBOT.md) |
 | Simulation and systems | Integer simulation time, pause/step/reset, model removal; configured force and joint controllers, differential drive, joint-state, pose and odometry publication | Only loaded supported system records activate built-in systems. No dynamic Gazebo plugin loader. [Headless server](HEADLESS.md), [controller IO](M9_JOINT_CONTROLLER_IO.md), [odometry](M34_ODOMETRY_PUBLISHER.md) |
-| Sensors | Bounded loaded IMU, altimeter, air-pressure, magnetometer, air-speed, CPU-lidar and logical-camera families, with their configured noise/rate/demand and lifecycle rules | Family-specific configurations and counts apply. Local physical contact observations do not implement the loaded ContactSensor wire family. [IMU](M4_IMU.md), [lidar](M7_CPU_LIDAR.md), [logical camera](M53_MULTIPLE_LOGICAL_CAMERAS.md), [sensor scheduling](SENSOR_SCHEDULING.md) |
+| Sensors | Bounded loaded IMU, altimeter, air-pressure, magnetometer, air-speed, CPU-lidar and logical-camera families, with their configured noise/rate/demand and lifecycle rules | Family-specific configurations and counts apply. Bounded loaded Rapier ContactSensor publication is implemented, including supported compound child identity and position/normal/depth. Contact force/torque and general backend parity are not claimed; see [the current matrix](PORT_BASELINE.md). [IMU](M4_IMU.md), [lidar](M7_CPU_LIDAR.md), [logical camera](M53_MULTIPLE_LOGICAL_CAMERAS.md), [sensor scheduling](SENSOR_SCHEDULING.md) |
 | RGB, metric depth and RGBD | Feature-gated `rgb-camera` source profile and separate renderer worker; finite calibrated cameras, up to 16 in a world, among them [`rgbd_camera`](AUTOMATIC_CAMERA.md#rgbd-cameras) without its cloud, and a synchronized pair, of [any size](CAMERA_CALIBRATION.md#image-sizes) up to 4,000,000 pixels | Independent mixed-pair demand/rates do not promise synchronized exposures or RGBD registration. Signed projection offsets are CameraInfo metadata, not physical stereo. Existing calibration, geometry, count, clipping and visibility limits remain. [Camera application](AUTOMATIC_CAMERA.md), [mixed pair](M71_DELIVERY.md), [projection offsets](M76_DELIVERY.md) |
 | Optional GPU physics | `gpu-batch` source profile and local Vulkan compute courses | Requires the selected shader-f64 adapter/runtime and admitted scene. Hardware results apply to the recorded device and workload. [GPU package](LOCAL_GPU_PACKAGE.md) |
 | Viewer and replay | Live/replay export to the separate gzweb-rs frontend; local robot journals and recorded trajectories | The browser renderer and physics backend are distinct. Playback does not prove physical accuracy or native-renderer image parity. [Run and replay](LOCAL_CPU_MVP.md) |
@@ -284,7 +302,7 @@ those exact generations even when they use the word “Latest”.
 
 ## Retained limits and remaining work
 
-Loaded ContactSensor wire publication remains unsupported. Local contact forces,
+The immutable 1.2 artifact did not support loaded ContactSensor publication; current source supports the bounded Rapier family described in [the current matrix](PORT_BASELINE.md). General contact backend/geometry parity remains unsupported. Local contact forces,
 pressure studies and collision response are separate capabilities. The old
 mixed-weld Rapier reference case is outside the current admitted loaded-world
 contract; 1.2 does not claim that case has been fixed or qualified. These retained

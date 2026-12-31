@@ -1444,7 +1444,7 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
         self.assertEqual(reuse.RECOVERY_VERIFY_SHA256,
             'bf8be695a2cc0306d78de9c142b57465c0556ad08a1bc50faf5059bc65cbd512')
         self.assertEqual(reuse.hashlib.sha256(current).hexdigest(),
-            'fa41346bb4b629b54a28138ac77c0a40fca4f856fe3e3588139dccb91944b053')
+            '52d7a936acd751146150f08e121d63081f70fcca866aa60acbaa23210ef89236')
         with self.assertRaisesRegex(ValueError, 'exact reviewed Source'):
             reuse.recovery_verifier_policy(current,current)
         source=current.decode()

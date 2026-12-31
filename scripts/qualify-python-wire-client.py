@@ -120,6 +120,30 @@ def proc_identity(pid):
     return value
 
 
+def retain_child_identity(row, value, expected, pid):
+    """Keep bounded mismatch diagnostics without retaining unexpected values."""
+    need(value["pgid"] == value["sid"] == pid, "owned child session differs")
+    actual = value["environment"]
+    if actual != expected:
+        differing = sorted(key for key in actual.keys() | expected.keys()
+                           if key not in actual or key not in expected or actual[key] != expected[key])
+        entries = []
+        for key in differing[:64]:
+            entry = ({"key": key} if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", key)
+                     else {"key_sha256": hashlib.sha256(key.encode()).hexdigest()})
+            for name, environment in (("expected", expected), ("actual", actual)):
+                entry[name + "_sha256"] = (hashlib.sha256(environment[key].encode()).hexdigest()
+                                            if key in environment else None)
+            entries.append(entry)
+        row["environment_mismatch"] = dict(expected_keys=len(expected), actual_keys=len(actual),
+            differing_keys=len(differing), truncated=len(differing) > 64, entries=entries)
+        # Do not retain executable paths, argv or the untrusted environment here.
+        row["observed_process_core"] = {key: value[key] for key in
+            ("pid", "starttime", "uid", "pgid", "sid") if type(value.get(key)) is int}
+        need(False, "actual child environment differs")
+    row["process"] = value
+
+
 def executable_binding(pid, expected):
     original = Path(expected["path"]).stat()
     with (Path("/proc") / str(pid) / "exe").open("rb") as stream:
@@ -508,9 +532,7 @@ def qualify(args):
             child.append(process)
             active.append(process)
             value = proc_identity(process.pid)
-            need(value["pgid"] == value["sid"] == process.pid, "owned child session differs")
-            need(value["environment"] == env, "actual child environment differs")
-            row["process"] = value
+            retain_child_identity(row, value, env, process.pid)
 
         try:
             done = owner.run(row["command"], cwd=output / "cwd", env=env, directory=output / "channels",

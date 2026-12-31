@@ -776,6 +776,7 @@ fn software_metric_depth_uses_actual_geometry_and_preserves_readback_lifecycle()
         renderer.request_depth_readback(),
         Err(RenderError::NoDepthSnapshot)
     ));
+    oblique_side_face_depth(&mut renderer);
 }
 
 #[test]
@@ -2033,5 +2034,74 @@ fn many_large_meshes_fit_the_buffers_of_the_device() {
             .add_mesh(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], &triangles)
             .unwrap();
         renderer.update().unwrap();
+    }
+}
+
+// Keep this in the existing geometry/readback case and its maintained roster.
+fn oblique_side_face_depth(renderer: &mut Renderer) {
+    use gz_render_frame::camera::{Calibration, CameraConfig};
+    use gz_renderer::{Lighting, PrimitiveSnapshot, PrimitiveVisual};
+    let calibration = Calibration::new(CameraConfig {
+        width: 64,
+        height: 64,
+        fx: 40.0,
+        fy: 36.0,
+        cx: 29.0,
+        cy: 35.0,
+        skew: 0.0,
+        tx: 0.0,
+        ty: 0.0,
+        near: 0.1,
+        far: 10.0,
+    })
+    .unwrap();
+    let origin = DVec3::new(1.0, 2.0, 3.0);
+    let camera = WorldPose {
+        translation: origin,
+        rotation: DQuat::from_rotation_z(std::f64::consts::FRAC_PI_2),
+    };
+    let angle = std::f64::consts::PI / 12.0;
+    for (epoch, lighting) in [
+        None,
+        Some(Lighting {
+            ambient: [1.0; 3],
+            background: [0.0; 3],
+            lights: vec![],
+            surfaces: vec![],
+        }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let scene = PrimitiveSnapshot {
+            epoch: epoch as u64,
+            time: Duration::from_millis(20),
+            origin,
+            visuals: vec![PrimitiveVisual::Box(BoxVisual {
+                id: 1,
+                pose: WorldPose {
+                    translation: origin + camera.rotation * DVec3::new(4.0, 0.0, 0.0),
+                    rotation: camera.rotation * DQuat::from_rotation_z(angle),
+                },
+                size: DVec3::new(1.0, 1.06, 0.94),
+                color: [1.0, 0.0, 0.0],
+            })],
+            lighting,
+        };
+        renderer
+            .set_calibrated_rgbd_primitive_snapshot(&scene, calibration, camera)
+            .unwrap();
+        let frame = metric_depth(renderer);
+        assert_eq!((frame.epoch, frame.time), (scene.epoch, scene.time));
+        // Pixel 2007 sees local Y=+0.53. Solve that authored plane without
+        // renderer helpers. Snapped raster depth was 4.0104156, not 4.00999335.
+        let local_ray_y = -(23.5 - 29.0) / 40.0;
+        let (sine, cosine) = angle.sin_cos();
+        let expected = (0.53 - 4.0 * sine) / (-sine + cosine * local_ray_y);
+        for row in [31, 32, 33] {
+            let actual = f64::from(frame.metres[row * 64 + 23]);
+            assert!((actual - expected).abs() < 1e-4, "{actual} vs {expected}");
+        }
+        assert_eq!(frame.metres[0], f32::INFINITY);
     }
 }

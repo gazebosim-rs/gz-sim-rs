@@ -45,6 +45,10 @@ use std::{
     time::Duration,
 };
 
+#[path = "metric_depth.rs"]
+mod metric_depth;
+use metric_depth::PlainMaterial;
+
 #[path = "depth.rs"]
 mod depth;
 pub use depth::DepthFrame;
@@ -328,7 +332,7 @@ fn permanent_shader_error(error: &ShaderCacheError) -> Option<String> {
 
 struct VisualEntity {
     entity: Entity,
-    material: Handle<StandardMaterial>,
+    material: Handle<PlainMaterial>,
     mesh: Handle<Mesh>,
 }
 struct Pending {
@@ -435,6 +439,7 @@ impl Renderer {
         }
         app.add_plugins(plugins);
         surface::add_plugin(&mut app);
+        metric_depth::add_plugin(&mut app);
         app.insert_resource(DeviceFailure::default());
         app.insert_resource(RenderErrorHandler(|error, main, _render| {
             main.resource_mut::<DeviceFailure>().0 =
@@ -463,6 +468,9 @@ impl Renderer {
         let world = app.world_mut();
         let mut image =
             Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba8UnormSrgb, None);
+        // Later RGBD requests must not change an existing GPU descriptor:
+        // Bevy copies old image contents when its descriptor changes.
+        image.texture_descriptor.usage |= wgpu::TextureUsages::COPY_SRC;
         image.asset_usage = RenderAssetUsages::RENDER_WORLD;
         let target = world.resource_mut::<Assets<Image>>().add(image);
         let camera = world
@@ -562,6 +570,9 @@ impl Renderer {
             TextureFormat::Rgba8UnormSrgb,
             None,
         );
+        // Later RGBD requests must not change an existing GPU descriptor:
+        // Bevy copies old image contents when its descriptor changes.
+        image.texture_descriptor.usage |= wgpu::TextureUsages::COPY_SRC;
         image.asset_usage = RenderAssetUsages::RENDER_WORLD;
         self.target = self
             .app
@@ -830,7 +841,7 @@ impl Renderer {
             self.app.world_mut().despawn(old.entity);
             self.app
                 .world_mut()
-                .resource_mut::<Assets<StandardMaterial>>()
+                .resource_mut::<Assets<PlainMaterial>>()
                 .remove(old.material.id());
         }
         let shapes: Vec<_> = converted
@@ -887,18 +898,18 @@ impl Renderer {
                 if let Some(mut material) = self
                     .app
                     .world_mut()
-                    .resource_mut::<Assets<StandardMaterial>>()
+                    .resource_mut::<Assets<PlainMaterial>>()
                     .get_mut(&existing.material)
                 {
-                    material.base_color = color;
+                    material.base.base_color = color;
                     if lit || was_lit {
-                        material.unlit = !lit;
-                        material.reflectance = if lit {
+                        material.base.unlit = !lit;
+                        material.base.reflectance = if lit {
                             0.0
                         } else {
                             StandardMaterial::default().reflectance
                         };
-                        material.perceptual_roughness = if lit {
+                        material.base.perceptual_roughness = if lit {
                             1.0
                         } else {
                             StandardMaterial::default().perceptual_roughness
@@ -919,8 +930,11 @@ impl Renderer {
                 let material = self
                     .app
                     .world_mut()
-                    .resource_mut::<Assets<StandardMaterial>>()
-                    .add(material);
+                    .resource_mut::<Assets<PlainMaterial>>()
+                    .add(PlainMaterial {
+                        base: material,
+                        extension: default(),
+                    });
                 let entity = self
                     .app
                     .world_mut()
@@ -1081,13 +1095,6 @@ impl Renderer {
             return Err(RenderError::NoRgbdSnapshot);
         }
         self.set_calibrated_primitive_depth_snapshot(snapshot, calibration, pose)?;
-        self.app
-            .world_mut()
-            .resource_mut::<Assets<Image>>()
-            .get_mut(&self.target)
-            .expect("renderer owns its target")
-            .texture_descriptor
-            .usage |= wgpu::TextureUsages::COPY_SRC;
         self.rgbd_snapshot = true;
         Ok(())
     }
