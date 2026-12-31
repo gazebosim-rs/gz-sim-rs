@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+gz-collada.workspace = true
 gz-fuel-tools.workspace = true
 sdformat.workspace = true
 thiserror.workspace = true

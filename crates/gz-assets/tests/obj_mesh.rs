@@ -130,7 +130,7 @@ fn collisions_ignore_the_materials_that_an_obj_names() {
 
 /// Exporters round thin triangles until two corners are one point.
 #[test]
-fn collisions_leave_out_triangles_with_two_equal_corners() {
+fn collisions_leave_out_triangles_without_area_on_edges() {
     let root = tempfile::tempdir().expect("fixture");
     let load = |text: &str| {
         fs::write(root.path().join("shape.obj"), text).expect("OBJ");
@@ -153,8 +153,18 @@ fn collisions_leave_out_triangles_with_two_equal_corners() {
         let error = load(&format!("{shape}{lost}f 1 2 3\n")).expect_err(lost);
         assert!(error.0.contains("not on the surface"), "{error}");
     }
-    // Three points in a row stay an error.
-    assert!(load("v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 4\nf 1 2 3\n").is_err());
+    // Three points in a row are on the surface with their longest side or both others.
+    let row = "v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\n";
+    for on in ["f 1 3 4\n", "f 1 2 4\nf 2 3 4\n"] {
+        let expected = load(&format!("{row}{on}")).expect(on);
+        for thin in ["f 1 2 3\n", "f 2 3 1\n", "f 3 2 1\n"] {
+            let mesh = load(&format!("{row}{on}{thin}")).expect(thin);
+            assert_eq!(mesh.vertices, expected.vertices);
+            assert_eq!(mesh.triangles, expected.triangles);
+        }
+    }
+    let error = load(&format!("{row}f 1 2 4\nf 1 2 3\n")).expect_err("half a side");
+    assert!(error.0.contains("not on the surface"), "{error}");
 }
 
 #[test]

@@ -13,7 +13,7 @@ use std::{
 
 const MAX_MATERIALS: usize = 4096;
 
-/// How a surface of an OBJ file looks. Its textures are not supported.
+/// How a surface of an OBJ or Collada file looks. Its textures are not supported.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Material {
     pub diffuse: [f32; 3],
@@ -411,12 +411,7 @@ fn parse(admitted: &[u8], detail: Detail) -> Result<(TriangleMesh, Vec<usize>), 
     }
     let mut faces = Vec::new();
     let mut read = 0;
-    let mut mesh = TriangleMesh {
-        vertices: Vec::new(),
-        triangles: Vec::new(),
-    };
-    let mut indexed = BTreeMap::new();
-    let mut left_out = Vec::new();
+    let mut surface = stl::Surface::new("OBJ", detail, (MAX_VERTICES, MAX_TRIANGLES));
     for model in models {
         let parsed = model.mesh;
         if !parsed.vertex_color.is_empty()
@@ -429,9 +424,6 @@ fn parse(admitted: &[u8], detail: Detail) -> Result<(TriangleMesh, Vec<usize>), 
         for triangle in parsed.indices.chunks_exact(3) {
             let number = read;
             read += 1;
-            if mesh.triangles.len() == MAX_TRIANGLES {
-                return Err(invalid("OBJ aggregate triangle limit"));
-            }
             let mut points = [[0.0; 3]; 3];
             for (output, &index) in points.iter_mut().zip(triangle) {
                 let start = usize::try_from(index)
@@ -443,39 +435,13 @@ fn parse(admitted: &[u8], detail: Detail) -> Result<(TriangleMesh, Vec<usize>), 
                     .get(start..start + 3)
                     .ok_or_else(|| invalid("OBJ position index out of bounds"))?;
                 *output = std::array::from_fn(|i| if point[i] == 0.0 { 0.0 } else { point[i] });
-                if output.iter().any(|v: &f32| !v.is_finite()) {
-                    return Err(invalid("OBJ position must be finite"));
-                }
             }
-            if detail.leaves_out(points, &mut left_out) {
-                continue;
+            if surface.add(points)? {
+                faces.push(number);
             }
-            let mut face = [0; 3];
-            for (output, point) in face.iter_mut().zip(points) {
-                let key = point.map(f32::to_bits);
-                *output = if let Some(&id) = indexed.get(&key) {
-                    id
-                } else {
-                    if mesh.vertices.len() == MAX_VERTICES {
-                        return Err(invalid("OBJ exceeds 131072 unique vertices"));
-                    }
-                    let id = u32::try_from(mesh.vertices.len())
-                        .map_err(|_| invalid("OBJ vertex index overflow"))?;
-                    indexed.insert(key, id);
-                    mesh.vertices.push(point.map(f64::from));
-                    id
-                };
-            }
-            stl::normal(&mesh.vertices, face, "OBJ")?;
-            mesh.triangles.push(face);
-            faces.push(number);
         }
     }
-    if mesh.triangles.is_empty() {
-        return Err(invalid("OBJ has no decoded triangles"));
-    }
-    stl::on_surface(&left_out, &indexed, &mesh.triangles, "OBJ")?;
-    Ok((mesh, faces))
+    Ok((surface.finish()?, faces))
 }
 
 pub(super) fn scaled(

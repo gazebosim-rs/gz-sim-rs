@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Bounded local glTF, STL and OBJ collision input, decoded only when needed.
+//! Bounded local glTF, Collada, STL and OBJ collision input, decoded only when needed.
 use base64::Engine;
 use glam::{DMat4, DVec3};
 use std::{
@@ -17,6 +17,7 @@ const MAX_NODE_VISITS: usize = 1024;
 const MAX_DEPTH: usize = 32;
 
 mod capsule;
+mod collada;
 mod cylinder;
 mod obj;
 mod plane;
@@ -71,7 +72,7 @@ fn relative(value: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         })
 }
-/// The file of a whole local glTF, STL or OBJ mesh with a positive scale. Does not read it.
+/// The file of a whole local glTF, Collada, STL or OBJ mesh with a positive scale. Does not read it.
 pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     if !mesh.submesh.is_empty() || mesh.center_submesh {
         return Err(invalid(
@@ -91,7 +92,7 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     let uri = base.join(&mesh.uri).map_err(|e| invalid(e.to_string()))?;
     if uri.scheme() != "file" || uri.query().is_some() || uri.fragment().is_some() {
         return Err(invalid(
-            "mesh collisions require local glTF, STL or OBJ file URIs",
+            "mesh collisions require local glTF, Collada, STL or OBJ file URIs",
         ));
     }
     let path = uri
@@ -99,10 +100,10 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
         .map_err(|()| invalid("invalid local mesh file URI"))?;
     if !matches!(
         path.extension().and_then(|v| v.to_str()),
-        Some("gltf" | "glb" | "stl" | "obj")
+        Some("gltf" | "glb" | "dae" | "stl" | "obj")
     ) {
         return Err(invalid(
-            "mesh collisions require glTF 2.0 (.gltf or .glb) or local .stl/.obj",
+            "mesh collisions require glTF 2.0 (.gltf or .glb) or local .dae/.stl/.obj",
         ));
     }
     if !path
@@ -117,11 +118,12 @@ pub fn local_path(mesh: &sdformat::Mesh) -> Result<PathBuf, MeshError> {
     Ok(path)
 }
 
-/// Decode a default (otherwise first) glTF scene or an admitted STL/OBJ surface.
-/// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up.
+/// Decode a default (otherwise first) glTF scene, a Collada scene or an admitted STL/OBJ surface.
+/// glTF preserves every node instance and converts Y-up to Z-up; STL/OBJ are Z-up. Collada
+/// preserves instances too and, as in Gazebo, its up axis.
 /// All formats apply the positive finite SDF scale once before the rigid pose.
-/// Materials of an OBJ, attributes of an STL, and triangles of both that have two equal
-/// corners on an edge of another, are left out.
+/// Materials of a Collada file or OBJ, attributes of an STL, and triangles of these without area
+/// that lie on edges of others, are left out.
 /// No texture/image loading, network request, Bevy resource or worker is created.
 /// A mesh that asks for another surface than its own is refused.
 pub fn load(mesh: &sdformat::Mesh) -> Result<TriangleMesh, MeshError> {
@@ -148,32 +150,40 @@ pub fn load_visible(path: &Path) -> Result<TriangleMesh, MeshError> {
     load_file(path, [1.0; 3], Detail::Visible)
 }
 
-/// What an image of an OBJ mesh in the materials of its file shows, for a path from
+/// What an image of a Collada or OBJ mesh in the materials of its file shows, for a path from
 /// [`local_path`], unscaled: the triangles of each material.
 pub fn load_painted(path: &Path) -> Result<Vec<(Material, TriangleMesh)>, MeshError> {
     let (root, bytes) = document(path)?;
-    obj::painted(&bytes, &root)
+    match has_own_materials(path) {
+        true if is_collada(path) => collada::painted(&bytes),
+        true => obj::painted(&bytes, &root),
+        false => Err(invalid("no materials are read from this kind of mesh file")),
+    }
 }
 
 /// Whether [`load_painted`] reads the file.
 pub fn has_own_materials(path: &Path) -> bool {
-    path.extension().is_some_and(|extension| extension == "obj")
+    is_collada(path) || path.extension().is_some_and(|extension| extension == "obj")
+}
+
+fn is_collada(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension == "dae")
 }
 
 /// How much of a file to refuse rather than leave out.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Detail {
     All,
-    /// Materials and attributes are left out, and so are the triangles with two equal
-    /// corners that [`stl::on_surface`] admits, as exporters round thin ones.
+    /// Materials and attributes are left out, and so are the triangles without area that
+    /// [`stl::on_surface`] admits, as exporters round thin ones.
     Shape,
     /// Materials, attributes and triangles without area are left out.
     Visible,
 }
 
 impl Detail {
-    /// The most vertices and triangles of a glTF file, which repeats the vertices between
-    /// its materials.
+    /// The most vertices and triangles of a glTF or Collada file, which repeats the vertices
+    /// between its materials.
     fn limits(self) -> (usize, usize) {
         match self {
             Self::Visible => (8 * MAX_VERTICES, 8 * MAX_TRIANGLES),
@@ -182,13 +192,12 @@ impl Detail {
     }
 
     fn leaves_out(self, points: [[f32; 3]; 3], on_surface: &mut Vec<[[f32; 3]; 3]>) -> bool {
-        let [a, b, c] = points;
-        let equal = a == b || b == c || c == a;
-        if equal && self == Self::Shape {
+        let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
+        let flat = (b - a).cross(c - a) == DVec3::ZERO;
+        if flat && self == Self::Shape {
             on_surface.push(points);
         }
-        let [a, b, c] = points.map(|point| DVec3::from(point.map(f64::from)));
-        equal && self != Self::All || self == Self::Visible && (b - a).cross(c - a) == DVec3::ZERO
+        flat && self != Self::All
     }
 }
 
@@ -212,6 +221,9 @@ fn load_file(path: &Path, scale: [f64; 3], detail: Detail) -> Result<TriangleMes
     let (root, bytes) = document(path)?;
     if path.extension().and_then(|v| v.to_str()) == Some("stl") {
         return stl::scaled(&bytes, scale, detail);
+    }
+    if is_collada(path) {
+        return collada::scaled(&bytes, scale, detail);
     }
     if has_own_materials(path) {
         return obj::scaled(&bytes, scale, detail);
