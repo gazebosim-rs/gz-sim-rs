@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-30",
+  "as_of": "2026-12-31",
   "execution_state": "active",
-  "current_phase": "H1",
+  "current_phase": "H2",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22207,6 +22207,23 @@
         27,
         312
       ]
+    },
+    {
+      "id": "H2",
+      "title": "Mesh and plane camera sensing",
+      "max_working_days": 5,
+      "depends_on": [
+        "H1"
+      ],
+      "scope": "Preserve merged PR107/108; independent transformed mesh/plane RGB/depth/RGBD geometry and occlusion oracle, reusable example, reset and explicit worker shutdown.",
+      "acceptance": "docs/MESH_PLANE_CAMERA_RELEASE.md; independent review and exact-source qualification before Main-contained release.",
+      "excluded": "Textures, lights, browser material parity and unadmitted mesh formats.",
+      "status": "implementation",
+      "halyard_issues": [
+        23,
+        24,
+        28
+      ]
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23894,23 +23911,26 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "H1 / v2.7.0 support baseline",
-  "current_development_phase": "H1",
+  "current_delivery_group": "H2 / mesh and plane camera sensing",
+  "current_development_phase": "H2",
   "board": {
-    "updated_at": "2026-12-30",
+    "updated_at": "2026-12-31",
     "current": {
-      "title": "H1: current port baseline and traceable support matrix",
+      "title": "H2: mesh and plane camera sensing",
       "items": [
-        "Baseline Source review complete; qualification-discovered depth correction and regression under independent review."
+        "Preserve merged PR107/108; add independent geometry/occlusion and reset/worker-shutdown regression and reusable example.",
+        "One stacked child PR; complete whole-batch source review before consolidated checks."
       ]
     },
-    "done": [],
+    "done": [
+      "H1 exact-source code/CI/audits qualified; release remains unaccepted."
+    ],
     "next": [
-      "Consolidated required checks and independent audits",
-      "Main-contained v2.7.0 publication after all gates pass"
+      "Consolidated required H2 verification using compatible local warm caches.",
+      "Resolve predecessor release/browser dependency before Main integration and publication."
     ],
     "blockers": [
-      "Halyard312: fix owned color-target COPY_SRC allocation for RGB-to-RGBD transition; original XYZ precision failures now pass."
+      "PR124 release qualification remains incomplete pending browser disposition; no waiver transfers."
     ]
   },
   "parallel_source_phases": [
@@ -24065,7 +24085,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Finish the qualification-discovered oblique-face metric-depth correction, review the complete batch, and qualify the H1 baseline release.",
+  "current_development_task": "Qualify existing mesh and plane camera sensing with an independent geometry oracle, reset and explicit worker shutdown; one child PR.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -74515,18 +74535,14 @@
     "historical_results_unchanged": true
   },
   "current_checkpoint": {
-    "phase": "H1",
-    "state": "failure_correction",
-    "base": "0ca059213d785c48b97c87de4e9d3587e5ddac91",
-    "contract": "docs/PORT_BASELINE_RELEASE.md",
+    "phase": "H2",
+    "state": "implementation_and_source_review",
+    "base": "a8474523b0339201da53aafcacc3ddc6def56c4e",
+    "contract": "docs/MESH_PLANE_CAMERA_RELEASE.md",
     "accepted": false,
-    "checks_run": true,
-    "blocking_issue": 312,
-    "failed_attempt_seconds": [
-      211.176078388,
-      1237.990837646,
-      896.760260857
-    ]
+    "checks_run": false,
+    "dependency_pr": 124,
+    "dependency_release_pending": true
   },
   "previous_provisioning_current_checkpoint": {
     "phase": "R14",
@@ -75174,7 +75190,7 @@
     "browser_qualification": "WAIVED BY OWNER / UNVERIFIED for v2.5.0 only",
     "other_gates_passed": true
   },
-  "planning_url": "https://halyard-ai.com/natekoenig/GazeboRS/milestones/2",
+  "planning_url": "https://halyard-ai.com/natekoenig/GazeboRS/milestones/3",
   "historical_current_fields_before_H1": {
     "current_delivery_group": "v2.6.0 repeatable warehouse operations",
     "current_development_phase": "R36-R38",
@@ -75202,6 +75218,44 @@
         "Run one consolidated required cycle after the full implementation/review batch."
       ],
       "blockers": []
+    }
+  },
+  "historical_current_fields_before_H2": {
+    "current_phase": "H1",
+    "current_delivery_group": "H1 / v2.7.0 support baseline",
+    "current_development_phase": "H1",
+    "current_development_task": "Finish the qualification-discovered oblique-face metric-depth correction, review the complete batch, and qualify the H1 baseline release.",
+    "current_checkpoint": {
+      "phase": "H1",
+      "state": "failure_correction",
+      "base": "0ca059213d785c48b97c87de4e9d3587e5ddac91",
+      "contract": "docs/PORT_BASELINE_RELEASE.md",
+      "accepted": false,
+      "checks_run": true,
+      "blocking_issue": 312,
+      "failed_attempt_seconds": [
+        211.176078388,
+        1237.990837646,
+        896.760260857
+      ]
+    },
+    "planning_url": "https://halyard-ai.com/natekoenig/GazeboRS/milestones/2",
+    "board": {
+      "updated_at": "2026-12-30",
+      "current": {
+        "title": "H1: current port baseline and traceable support matrix",
+        "items": [
+          "Baseline Source review complete; qualification-discovered depth correction and regression under independent review."
+        ]
+      },
+      "done": [],
+      "next": [
+        "Consolidated required checks and independent audits",
+        "Main-contained v2.7.0 publication after all gates pass"
+      ],
+      "blockers": [
+        "Halyard312: fix owned color-target COPY_SRC allocation for RGB-to-RGBD transition; original XYZ precision failures now pass."
+      ]
     }
   }
 }
