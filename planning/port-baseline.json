@@ -1,0 +1,2325 @@
+{
+  "schema_version": 1,
+  "reviewed_source": "0ca059213d785c48b97c87de4e9d3587e5ddac91",
+  "viewer_source": "b8420b395bc3928391530678746e5c4c70d1f436",
+  "milestone": "https://halyard-ai.com/natekoenig/GazeboRS/milestones/2",
+  "qualification": "Source review only; execution evidence belongs to each exact release. Historical results and unsupported variants are not passing evidence.",
+  "systems": [
+    {
+      "name": "ackermann_steering",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No named AckermannSteering admission/controller in the current model plugin whitelist; DiffDrive is not a substitute.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/91"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "acoustic_comms",
+      "family": "SYS-COMMS",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "Current built-in plugin inventory/refusal and application-claim boundary inspected. No built-in delayed acoustic datagram propagation endpoint/queue model; upstream Zenoh transport usage is not simulated acoustic communication.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/40"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "advanced_lift_drag",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted AdvancedLiftDrag model plugin or aerodynamic coefficient/stall/control-surface law.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/106",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/107"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "air_pressure",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/air_pressure.rs",
+        "crates/gz-sim-scene/src/air_pressure.rs",
+        "crates/gz-sim-server/src/air_pressure.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sensors/tests/air_pressure.rs",
+        "crates/gz-sim-scene/tests/air_pressure_noise.rs",
+        "crates/gz-sim-server/tests/private/air_pressure_io.rs"
+      ],
+      "limitation": "Loaded bounded Rapier pressure sensing, schedule, supported pressure noise, demand/reset and canonical output exist; reference altitude must be zero and nondefault world atmosphere is rejected. Full retained atmosphere/configuration parity is not established.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "air_speed",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/air_speed.rs",
+        "crates/gz-sim-scene/src/air_speed.rs",
+        "crates/gz-sim-server/src/air_speed.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sensors/tests/air_speed.rs",
+        "crates/gz-sim-scene/tests/air_speed_noise.rs",
+        "crates/gz-sim-server/tests/private/air_speed_io.rs"
+      ],
+      "limitation": "Loaded Rapier relative-airflow/pressure sensing with supported noise and finite shared wind exists; model/link wind force activation is rejected and this does not implement WindEffects.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "altimeter",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/altimeter.rs",
+        "crates/gz-sim-scene/src/altimeter.rs",
+        "crates/gz-sim-server/src/altimeter.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sensors/tests/altimeter.rs",
+        "crates/gz-sim-scene/tests/altimeter_noise.rs",
+        "crates/gz-sim-server/tests/private/altimeter_io.rs"
+      ],
+      "limitation": "Loaded bounded Rapier vertical position/velocity, supported noise, demand and reset exist. Sensor limits and metadata restrictions remain; full retained domain is not established.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "apply_joint_force",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/joint_force_lifecycle.rs",
+        "crates/gz-sim-server/src/forces.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/configured_joint_force.rs",
+        "crates/gz-sim-scene/tests/upstream_joint_force.rs",
+        "crates/gz-sim-server/tests/joint_force_feedback.rs"
+      ],
+      "limitation": "Loaded ApplyJointForce and runtime force feedback exist for admitted joint/backend domains. Full upstream joint variants and command/schedule semantics remain subject to the runtime contract audit.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "apply_link_wrench",
+      "source_paths": [
+        "crates/gz-sim-scene/src/apply_link_wrench.rs",
+        "crates/gz-sim-server/src/apply_link_wrench.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/apply_link_wrench.rs",
+        "crates/gz-sim-scene/tests/wrench_odometry.rs"
+      ],
+      "limitation": "Canonical bounded wrench application exists; retained target/frame/lifetime variants must be reconciled, not treated as missing implementation.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "battery_plugin",
+      "source_paths": [
+        "crates/gz-sim-scene/src/linear_battery.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/linear_battery.rs"
+      ],
+      "limitation": "Loaded LinearBatteryPlugin supports one battery per model, linear open-circuit voltage, loads and recharge. This does not establish every BatteryPlugin subclass/configuration or wire lifecycle variant.",
+      "verification": "source_review_only",
+      "family": "SYS-DYNAMICS",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "breadcrumbs",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted Breadcrumbs template emitter/lifecycle contract; generic runtime spawn does not implement emission policy.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-WORLD",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/126"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "buoyancy",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted Buoyancy model plugin or submerged-volume/center-of-buoyancy force path.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/108",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/109"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "buoyancy_engine",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted commanded-displacement/ballast BuoyancyEngine plugin.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/110"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "camera_video_recorder",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "No built-in implementation located; built-in admission boundaries inspected. Camera images are produced, but no admitted maintained encoder/container video-recording system with output/overwrite/failure contract is implemented.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/72",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/141"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "collada_world_exporter",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "No built-in implementation located; built-in admission boundaries inspected. No built-in resource-complete Collada world export path. Mesh import/rendering is a different capability.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/76",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/77"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "comms_endpoint",
+      "family": "SYS-COMMS",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "Current built-in plugin inventory/refusal and application-claim boundary inspected. No built-in retained entity CommsEndpoint registry/address/queue lifecycle is admitted. Existing simulator transport endpoints are different APIs.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/38"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "contact",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/contact_sensor.rs",
+        "crates/gz-sim-server/src/contact.rs",
+        "crates/gz-sim-server/src/contact_io.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/contact_sensor.rs",
+        "crates/gz-sim-server/tests/private/contact.rs",
+        "crates/gz-sim-server/tests/private/contact_compound.rs"
+      ],
+      "limitation": "Selected Rapier primitive collision parts, bounded contact identity/position/normal/depth canonical output exist (MAX_CONTACT_POINTS=64). Does not establish every contact force/torque field, mesh/backend or TouchPlugin policy.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "cpu_lidar",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/lidar.rs",
+        "crates/gz-sim-scene/src/lidar.rs",
+        "crates/gz-sim-scene/src/visual_rays.rs",
+        "crates/gz-sim-server/src/lidar_io.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/multiple_lidars.rs",
+        "crates/gz-sim-scene/tests/gpu_lidar.rs",
+        "crates/gz-sim-scene/tests/lidar_noise.rs",
+        "crates/gz-sim-server/tests/private/lidar_io.rs"
+      ],
+      "limitation": "Bounded planar collision lidar and gpu_lidar visual-query semantics exist, with supported noise/intensity/masks; resolution=1, vertical samples=1 and zero vertical span. Visual semantics do not imply GPU hardware execution. Multi-ring and interpolated scans remain excluded.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/17",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/18"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "detachable_joint",
+      "source_paths": [
+        "crates/gz-sim-scene/src/payload_carry.rs",
+        "crates/gz-physics-rapier/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/payload_carry.rs",
+        "crates/gz-physics-rapier/tests/weld.rs"
+      ],
+      "limitation": "Kinematic payload carry and physical weld primitives exist; carry is explicitly not a reacting physical joint. Canonical DetachableJoint plugin/wire lifecycle still needs its bounded adapter and evidence.",
+      "verification": "source_review_only",
+      "family": "SYS-WORLD",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/127"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "diff_drive",
+      "source_paths": [
+        "crates/gz-sim-scene/src/diff_drive.rs",
+        "crates/gz-sim-scene/src/diff_drive/config.rs",
+        "crates/gz-sim-server/src/diff_drive.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/multiple_diff_drives.rs",
+        "crates/gz-sim-server/tests/multiple_diff_drives.rs"
+      ],
+      "limitation": "Loaded DiffDrive, multiple isolated controllers and wire path exist. Full configuration/default/schedule parity remains an audit, not a greenfield controller task.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "drive_to_pose_controller",
+      "source_paths": [
+        "crates/gz-sim-cli/src/warehouse_navigation.rs",
+        "crates/gz-sim-cli/src/navigation_run.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-cli/tests/warehouse_navigation.rs"
+      ],
+      "limitation": "Waypoint navigation reuses DiffDrive, odometry and lidar. Named reusable DriveToPoseController system contract, goal/stop/result boundaries remain a separate adapter slice.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/92"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "dvl",
+      "family": "SYS-SENSOR",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/producer_guard.rs",
+        "crates/gz-sim-scene/tests/typed_sensors.rs"
+      ],
+      "limitation": "Canonical DVL schemas exist but loaded sensor whitelist does not admit DVL; neither bottom/water-track runtime or calibration is implemented here.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/32"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "elevator",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted Elevator floor/car/door system; general prismatic joints do not implement elevator policy.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/93",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/94"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "entity_semantics",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted EntitySemantics/Label plugin or loaded semantic-camera label ownership; basic entity names/IDs are not semantic labels.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-WORLD",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/25"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "environment_preload",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted EnvironmentPreload dataset/CRS/no-data contract; existing scalar world fields do not supply geospatial dataset ownership.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-WORLD",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/31"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "environmental_sensor_system",
+      "family": "SYS-SENSOR",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/producer_guard.rs",
+        "crates/gz-sim-scene/tests/typed_sensors.rs"
+      ],
+      "limitation": "Loaded sensor whitelist lacks environmental sensors; no shared environmental scalar/vector dataset runtime is admitted. Parser metadata/CSV support elsewhere is not simulator sensor support.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/31",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/33",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/34"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "follow_actor",
+      "source_paths": [
+        "crates/gz-sim-scene/src/actor_script.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/actor_script.rs"
+      ],
+      "limitation": "Scripted kinematic actor paths exist; no named FollowActor target-offset/speed-cap system is admitted by the model plugin whitelist.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/95"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "force_torque",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/force_torque.rs",
+        "crates/gz-sim-server/src/force_torque.rs",
+        "crates/gz-sim-server/src/force_torque_io.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-server/tests/private/force_torque.rs",
+        "crates/gz-sim-server/tests/private/force_torque_io.rs"
+      ],
+      "limitation": "Ideal reaction sensing for one world-mounted Rapier hinge or fixed-joint origin exists, with declared orientation/direction. Not arbitrary joint trees, arbitrary backend reactions or complete retained noise variants.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "free_space_explorer",
+      "source_paths": [
+        "crates/gz-sim-scene/src/occupancy_map.rs",
+        "crates/gz-sim-cli/src/warehouse_navigation.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/occupancy_map.rs",
+        "crates/gz-sim-cli/tests/warehouse_navigation.rs"
+      ],
+      "limitation": "Occupancy and navigation foundations exist. Frontier selection, progress/termination and canonical FreeSpaceExplorer adapter remain retained work.",
+      "verification": "source_review_only",
+      "family": "SYS-WORLD",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/128"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "hydrodynamics",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted Hydrodynamics coefficient/current-relative force law.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/111",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/112"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "imu",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/imu_reference.rs",
+        "crates/gz-sim-scene/src/imu_lifecycle.rs",
+        "crates/gz-sim-server/src/imu_io.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/imu_noise.rs",
+        "crates/gz-sim-scene/tests/imu_reference_frames.rs",
+        "crates/gz-sim-server/tests/mvp_imu.rs"
+      ],
+      "limitation": "Loaded IMU orientation/acceleration/angular velocity, selected reference frames/noise, rates and lifecycle exist. Runtime-created IMU activation and arbitrary retained/backend variants remain outside proven scope; check exact admission before claiming support.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/15",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "joint_controller",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_controller/config.rs",
+        "crates/gz-sim-scene/src/joint_controller/model.rs",
+        "crates/gz-sim-server/src/joint_controllers.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/multiple_joint_controllers.rs",
+        "crates/gz-sim-scene/tests/local_robot_controllers.rs",
+        "crates/gz-sim-server/tests/multiple_joint_controllers.rs"
+      ],
+      "limitation": "Velocity motors and position-via-velocity modes exist across explicitly admitted joint/backend domains, including multifidelity. Force-command velocity mode remains refused; general controller parity is not established.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/11",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "joint_position_controller",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_controller/config.rs",
+        "crates/gz-sim-scene/src/joint_controller/pid.rs",
+        "crates/gz-sim-server/src/joint_controllers.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/upstream_joint_position.rs",
+        "crates/gz-sim-scene/tests/hinged_robot.rs",
+        "crates/gz-sim-server/tests/private/joint_controllers.rs"
+      ],
+      "limitation": "Current Main already has force PID on multifidelity revolute/prismatic joints, plus bounded position-via-velocity domains. Do not implement position_pid child from scratch; reconcile admitted limits, other backends/joints and remaining contract variants.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/16",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "joint_state_publisher",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_state_publisher.rs",
+        "crates/gz-sim-server/src/joint_state.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/joint_state_publication.rs",
+        "crates/gz-sim-scene/tests/multiple_joint_state_publishers.rs"
+      ],
+      "limitation": "Loaded and wire JointStatePublisher support and multi-publisher isolation exist. Supported joint fields, rates and lifecycle variants still need contract-by-contract evidence reconciliation.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "joint_traj_control",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No named JointTrajectoryController goal/time/cancel/result contract; joint controllers and walking trajectories are foundations only.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/96",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/97"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "kinetic_energy_monitor",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "Physics exposes energy/momentum computations, but no named demand-owned KineticEnergyMonitor publication contract is admitted.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/104"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "label",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted Label plugin and label lifetime/encoding contract; stable entity IDs are not semantic class labels.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-WORLD",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/25"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "led_plugin",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "No built-in implementation located; built-in admission boundaries inspected. No built-in retained LED state/pattern system identified; source contract/provenance must be recovered before implementation.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/78",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/79"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "lens_flare",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "No built-in implementation located; built-in admission boundaries inspected. Camera lighting exists, but no retained lens-flare screen effect/occlusion system is admitted.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/80",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/81"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "lift_drag",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted LiftDrag surface coefficient/reference-axis force law.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/105"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "lighter_than_air_dynamics",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted LighterThanAirDynamics lift/drag law.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/113"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "log",
+      "family": "SYS-MEDIA",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/state_log.rs",
+        "crates/gz-sim-scene/src/inputs.rs",
+        "crates/gz-sim-server/src/inputs.rs",
+        "crates/gz-sim-cli/src/web/recording/mod.rs",
+        "crates/gz-mcap/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/state_log.rs",
+        "crates/gz-sim-scene/tests/inputs.rs",
+        "crates/gz-sim-cli/tests/private/web_recording.rs",
+        "crates/gz-mcap/tests/recorder.rs"
+      ],
+      "limitation": "Current state snapshots, bounded input recording/replay, browser archive replay and schema-bearing MCAP recording exist. Compatibility with all upstream Gazebo log formats/version/seek contracts is not established; runtime create recording remains restricted.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/43"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "log_video_recorder",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "No built-in implementation located; built-in admission boundaries inspected. Browser archive/input/state/MCAP logging exists, but replay-driven encoded-video export is not a built-in.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/73",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/142"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "logical_audio_sensor_plugin",
+      "family": "SYS-SENSOR",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/producer_guard.rs",
+        "crates/gz-sim-scene/tests/typed_sensors.rs"
+      ],
+      "limitation": "No built-in loaded logical audio source/microphone attenuation/detection runtime is admitted; ordinary sensor/plugin guards remain. No waveform-generation obligation is inferred.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/84",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/85"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "logical_camera",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/logical_camera.rs",
+        "crates/gz-sim-scene/src/logical_camera.rs",
+        "crates/gz-sim-server/src/logical_camera_io.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sensors/tests/logical_camera.rs",
+        "crates/gz-sim-scene/tests/multiple_logical_cameras.rs",
+        "crates/gz-sim-server/tests/private/logical_camera_world_io.rs"
+      ],
+      "limitation": "Bounded ideal Rapier loaded logical cameras, frustum model observations and canonical output exist, up to eight cameras. Admission retains strict model/world metadata and topology constraints; not universal scene/backends.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "lookup_wheel_slip",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted LookupWheelSlip table interpolation/configuration contract.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/123"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "magnetometer",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/magnetometer.rs",
+        "crates/gz-sim-scene/src/magnetometer.rs",
+        "crates/gz-sim-server/src/magnetometer.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sensors/tests/magnetometer.rs",
+        "crates/gz-sim-scene/tests/magnetometer_noise.rs",
+        "crates/gz-sim-server/tests/private/magnetometer_io.rs"
+      ],
+      "limitation": "Loaded bounded Rapier sensor-frame magnetic readings, finite field preflight, supported noise, demand/reset and up to eight loaded sensors exist. This is not unrestricted backend/metadata parity.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "mecanum_drive",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted MecanumDrive wheel geometry/mixing/odometry controller.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/98"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "model_photo_shoot",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "No built-in implementation located; built-in admission boundaries inspected. No built-in standardized multi-view capture/pose manifest and joint-randomization photo-shoot workflow.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/74",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/75"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "multicopter_control",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted MulticopterVelocityControl/attitude/outer-loop system; general joint PID is not flight control.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/116",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/117"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "multicopter_motor_model",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted MulticopterMotorModel lag/thrust/reaction-torque law.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/114",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/115"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "navsat",
+      "family": "SYS-SENSOR",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/producer_guard.rs",
+        "crates/gz-sim-scene/tests/typed_sensors.rs"
+      ],
+      "limitation": "Canonical NavSat schemas exist but loaded sensor whitelist does not admit NavSat and no geodetic loaded sensor runtime is present. Geodetic producer metadata alone is not implementation.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/19"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "odometry_publisher",
+      "source_paths": [
+        "crates/gz-sim-scene/src/odometry_publisher.rs",
+        "crates/gz-sim-server/src/poses.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/odometry_publisher.rs",
+        "crates/gz-sim-scene/tests/odometry_3d.rs",
+        "crates/gz-sim-scene/tests/odometry_translation_offsets.rs",
+        "crates/gz-sim-scene/tests/odometry_rotation_offsets.rs",
+        "crates/gz-sim-scene/tests/multiple_odometry_publishers.rs"
+      ],
+      "limitation": "2D/3D odometry, offsets, noise and multiple publishers exist for bounded admitted models. Preserve their current semantics and audit remaining upstream configuration/epoch/error cases.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "optical_tactile_plugin",
+      "family": "SYS-SENSOR",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/producer_guard.rs",
+        "crates/gz-sim-scene/tests/typed_sensors.rs"
+      ],
+      "limitation": "No loaded optical-tactile depth-to-normal producer or marker workflow is admitted. Existing contact sensors and camera output are reusable foundations only.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/88",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/89"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "particle_emitter",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/local_replay.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/producer_guard.rs"
+      ],
+      "limitation": "Link particle_emitters are explicitly rejected; camera/viewer emitter rendering and controls are not implemented. Deformable physical particles are unrelated and must not be counted as this system.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/68",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/69",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/145"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "perfect_comms",
+      "family": "SYS-COMMS",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "Current built-in plugin inventory/refusal and application-claim boundary inspected. No built-in entity-to-entity perfect-comms delivery model is admitted.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/38"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "performer_detector",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted PerformerDetector region membership stream.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-WORLD",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/48",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/47"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "physics",
+      "source_paths": [
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-physics-rapier/src/lib.rs",
+        "crates/gz-physics-tpe/src/lib.rs",
+        "crates/gz-physics-multifidelity/src/lib.rs",
+        "crates/gz-sim-scene/src/world_systems.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/world_physics.rs",
+        "crates/gz-physics-rapier/tests/joints.rs",
+        "crates/gz-physics-multifidelity/tests/articulation.rs"
+      ],
+      "limitation": "Rapier f64, TPE and multifidelity/XPBD plus optional GPU code exist with engine-specific admission. Source breadth is not universal Gazebo physics parity; DART/MuJoCo are retired, not completed.",
+      "verification": "source_review_only",
+      "family": "SYS-WORLD",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "pose_publisher",
+      "source_paths": [
+        "crates/gz-sim-scene/src/pose_publisher.rs",
+        "crates/gz-sim-server/src/pose_publisher.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/pose_publication.rs",
+        "crates/gz-sim-scene/tests/pose_static_publication.rs",
+        "crates/gz-sim-scene/tests/multiple_pose_publishers.rs"
+      ],
+      "limitation": "Dynamic/static PosePublisher and multiple-publisher cases exist. Per-entity selection, frame/rate and lifecycle coverage remains bounded by admitted config.",
+      "verification": "source_review_only",
+      "family": "SYS-WORLD",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "python_system_loader",
+      "family": "SYS-EXTENSION",
+      "source_paths": [
+        "docs/DECISIONS.md",
+        "scripts/qualify-python-wire-client.py"
+      ],
+      "test_paths": [
+        "tests/test_python_wire_client_evidence.py",
+        "tests/test_python_wire_client_prepare.py"
+      ],
+      "limitation": "Dynamic simulation system loading is retired by D26. Retained Python application workflows use maintained upstream Zenoh and consumer-generated schemas; they do not restore a plugin host.",
+      "verification": "source_review_only",
+      "status": "retired",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/42"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "rf_comms",
+      "family": "SYS-COMMS",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "Current built-in plugin inventory/refusal and application-claim boundary inspected. No built-in range/attenuation/loss RF communication model is admitted.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/39"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "scene_broadcaster",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/flat_publication.rs",
+        "crates/gz-sim-server/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/world_systems.rs",
+        "crates/gz-sim-server/tests/private/world_io.rs"
+      ],
+      "limitation": "SceneBroadcaster metadata is recognized; existing scene/pose/status publication is provided through simulator server/viewer contracts. Full upstream topology/event/service compatibility is not inferred from the metadata marker.",
+      "verification": "source_review_only",
+      "family": "SYS-WORLD",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/53"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "sensors",
+      "family": "SYS-SENSOR",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-camera-output/src/application.rs",
+        "crates/gz-render-worker/src/main.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs",
+        "crates/gz-render-worker/tests/several_cameras.rs",
+        "crates/gz-render-worker/tests/camera_output.rs"
+      ],
+      "limitation": "Demand-activated admitted sensor families plus periodic RGB/depth/RGBD, up to16 mixed cameras, bounded image sizes and merged mesh/plane/light/capacity support exist. Loaded camera triggered/noise/distortion/depth-specific clip/segmentation/box options still rejected by supports_camera_sensor. Camera worker presence is not full Sensors plugin parity.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/37",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/21",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/46"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "shader_param",
+      "family": "SYS-MEDIA",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "No built-in implementation located; built-in admission boundaries inspected. Fixed renderer shaders do not implement retained arbitrary per-visual ShaderParam language/uniform/time behavior; visual plugin records are rejected unless application-claimed.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/82",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/83",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/144"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "spacecraft_thruster_model",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted SpacecraftThrusterModel duty/impulse/array contract.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/118",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/119"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "swerve_drive",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted SwerveDrive module-vector/steering continuity controller.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/99"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "thermal",
+      "family": "SYS-SENSOR",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/producer_guard.rs",
+        "crates/gz-sim-scene/tests/typed_sensors.rs"
+      ],
+      "limitation": "Loaded camera whitelist admits only Camera/DepthCamera/RgbdCamera; thermal sensor/material temperature image runtime is not admitted.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/29"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "thruster",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted Thruster propeller command/force/feedback model.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/120",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/121"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "timeline_publisher",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "Existing clocks and replay progress are foundations, but no admitted TimelinePublisher canonical progress/seek stream.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-WORLD",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/129",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/130"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "touch_plugin",
+      "family": "SYS-SENSOR",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/contact_sensor.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/contact_sensor.rs",
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "Contact sensing is implemented but the retained target/duration/one-shot/enable TouchPlugin state machine is not a built-in. Application-owned claimed plugin records do not implement it automatically.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/86",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/87"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "track_controller",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted TrackController surface-traction/slip system.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/100"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "tracked_vehicle",
+      "source_paths": [
+        "crates/gz-sim-scene/src/joint_forces.rs",
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/plugin_claims.rs",
+        "crates/gz-sim-scene/tests/world_systems.rs"
+      ],
+      "limitation": "No admitted TrackedVehicle body-twist/two-track controller.",
+      "verification": "source_review_only",
+      "evidence_kind": "Closed built-in admission lists and generic rejection tests, not a dedicated feature regression or execution pass.",
+      "family": "SYS-CONTROL",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/101"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "trajectory_follower",
+      "source_paths": [
+        "crates/gz-sim-scene/src/prescribed_motion.rs",
+        "crates/gz-sim-scene/src/prescribed_motion/trajectory.rs",
+        "crates/gz-sim-scene/src/actor_script.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/prescribed_trajectory.rs",
+        "crates/gz-sim-scene/tests/actor_script.rs"
+      ],
+      "limitation": "Prescribed and actor trajectory foundations exist. Named TrajectoryFollower plugin contract/interpolation and physical-versus-prescribed ownership still need reconciliation/adaptation.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/102"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "triggered_publisher",
+      "family": "SYS-COMMS",
+      "status": "not_admitted",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_systems.rs",
+        "crates/gz-sim-scene/src/plugin_claims.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/private/world_systems.rs"
+      ],
+      "limitation": "Current built-in plugin inventory/refusal and application-claim boundary inspected. No built-in configured incoming-message predicate and outgoing triggered-publisher runtime is admitted.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/41"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "user_commands",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_create.rs",
+        "crates/gz-sim-scene/src/world_edit.rs",
+        "crates/gz-sim-server/src/create.rs",
+        "crates/gz-sim-server/src/set_pose.rs",
+        "crates/gz-sim-server/src/set_physics.rs",
+        "crates/gz-sim-server/src/inputs.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/world_spawn.rs",
+        "crates/gz-sim-scene/tests/world_edit.rs",
+        "crates/gz-sim-server/tests/private/create.rs",
+        "crates/gz-sim-server/tests/private/inputs.rs"
+      ],
+      "limitation": "Runtime SDF creation, pose/edit/remove, physics and input recording paths exist with explicit bounded model domains. Creation while recording and broader articulated/sensor payload creation remain restricted; do not claim generic UserCommands parity.",
+      "verification": "source_review_only",
+      "family": "SYS-WORLD",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/12",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/10",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/13",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/131",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/132",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/52",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/60"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "velocity_control",
+      "source_paths": [
+        "crates/gz-sim-scene/src/prescribed_motion.rs",
+        "crates/gz-sim-scene/src/world_edit.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/prescribed_motion.rs",
+        "crates/gz-sim-scene/tests/world_edit.rs"
+      ],
+      "limitation": "Body velocity-setting/prescribed-motion foundations exist. Named VelocityControl system frame/hold/lifecycle contract remains a separate adapter, not a new physics engine.",
+      "verification": "source_review_only",
+      "family": "SYS-CONTROL",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/103"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "websocket_server",
+      "family": "SYS-COMMS",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-cli/src/web.rs",
+        "crates/gz-sim-cli/src/web/socket.rs",
+        "crates/gz-sim-cli/src/web/lifecycle.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-cli/tests/private/web.rs",
+        "crates/gz-sim-cli/tests/private/web_recording.rs"
+      ],
+      "limitation": "Explicit local --web-viewer owns loopback WebSocket scene/pose/control and recording paths with origin policy/lifecycle. Not a general deployed WebsocketServer plugin/remote-origin parity claim; native Zenoh viewer alternative remains separate.",
+      "verification": "source_review_only",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/53",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/54",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "wheel_slip",
+      "source_paths": [
+        "crates/gz-sim-cli/examples/traction_course.rs",
+        "crates/gz-sim-scene/src/contact_material.rs",
+        "crates/gz-physics-rapier/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-physics-rapier/tests/mixed_friction.rs"
+      ],
+      "limitation": "Physical friction/traction machinery and a wheel-slip measurement example exist. Named WheelSlip plugin/load/sign/config contract is not admitted; do not equate generic friction with completed WheelSlip migration.",
+      "verification": "source_review_only",
+      "family": "SYS-DYNAMICS",
+      "status": "partial",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/122"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    },
+    {
+      "name": "wind_effects",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "crates/gz-sim-scene/src/air_speed.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "test_paths": [
+        "crates/gz-sim-scene/tests/air_speed_wind.rs"
+      ],
+      "limitation": "Sensor-relative world wind is supported, but producer_guard explicitly refuses model/link wind forces. WindEffects force/profile migration remains not admitted.",
+      "verification": "source_review_only",
+      "family": "SYS-DYNAMICS",
+      "status": "not_admitted",
+      "full_parity_claim": false,
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/124",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/125"
+      ],
+      "closure_issue": "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+    }
+  ],
+  "packets": [
+    {
+      "id": "REF-01",
+      "status": "partial",
+      "source_paths": [
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "docs/DECISIONS.md"
+      ],
+      "limitation": "Pinned dependencies and decisions exist; this inventory does not recertify an old runtime environment.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "REF-02",
+      "status": "partial",
+      "source_paths": [
+        "planning/test-ledger.json",
+        "planning/wire-interoperability-retirement.json"
+      ],
+      "limitation": "Historical test inventory and explicit wire-only retirements; full retained runtime enumeration remains open.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "REF-03",
+      "status": "partial",
+      "source_paths": [
+        "docs/B03_PHYSICS_BENCHMARK.md",
+        "docs/measurements/local-manipulation/terrain-walk.md"
+      ],
+      "limitation": "Historical equal-work and walking measurements are source/hardware/domain bound, not a new speedup claim.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/67"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PHY-00",
+      "status": "partial",
+      "source_paths": [
+        "docs/DECISIONS.md",
+        "crates/gz-physics-rapier/src/lib.rs"
+      ],
+      "limitation": "Rapier f64 selected; capability coverage is engine-specific.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "API-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-core/src/lib.rs",
+        "crates/gz-sim-server/src/lib.rs"
+      ],
+      "limitation": "Typed lifecycle and wire boundaries exist; complete retained API semantics remain selective.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "QLT-01",
+      "status": "partial",
+      "source_paths": [
+        "scripts/verify.py",
+        "planning/coverage-profiles.json"
+      ],
+      "limitation": "Staged strict coverage and hosted gates exist; no unexecuted candidate pass is implied.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "CORE-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-core/src/lib.rs",
+        "Cargo.toml"
+      ],
+      "limitation": "Bevy ECS and stable simulation values exist; no alternate ECS is selected.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "EXT-01",
+      "status": "retired",
+      "source_paths": [
+        "docs/DECISIONS.md"
+      ],
+      "limitation": "Dynamic system loader retired by D26; retained application scripting maps to focused wire workflows.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/42"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "MSG-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-proto/build.rs",
+        "scripts/proto_inputs.py"
+      ],
+      "limitation": "Canonical pinned schemas and consumer-owned generation; schema producer remains independent.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/42"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "MSG-02",
+      "status": "retired",
+      "source_paths": [
+        "docs/DECISIONS.md"
+      ],
+      "limitation": "Custom Messages runtime/reflection/CLI/codec work retired by D29, not counted as passed.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/42"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SDF-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs",
+        "Cargo.toml"
+      ],
+      "limitation": "Consume pinned sdformat semantics; selective admitted fields and errors, not complete producer parity.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/137"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SDF-02",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/urdf.rs",
+        "crates/gz-sim-scene/src/producer_guard.rs"
+      ],
+      "limitation": "Startup URDF trees exist; retained include/frame/conversion/inertia variants need producer-bound audit.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/137"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "NET-01",
+      "status": "retired",
+      "source_paths": [
+        "docs/DECISIONS.md"
+      ],
+      "limitation": "Owned transport/ZeroMQ replacement retired by D28; direct upstream Zenoh consumer integration retained.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/53"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "NET-02",
+      "status": "retired",
+      "source_paths": [
+        "docs/DECISIONS.md"
+      ],
+      "limitation": "Standalone transport runtime/CLI retired; simulator endpoint semantics remain required.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/54"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "ZEN-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-server/src/lib.rs",
+        "docs/WIRE_INTEROPERABILITY.md"
+      ],
+      "limitation": "Upstream Rust Zenoh wire publication/services exist; simulated RF/acoustic delivery is separate.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/38"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "FUEL-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-assets/src/lib.rs",
+        "Cargo.toml"
+      ],
+      "limitation": "Existing owner-maintained Fuel API is consumed; no Fuel implementation changes authorized.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/63",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/64"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "CORE-02",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_create.rs",
+        "crates/gz-sim-server/src/create.rs"
+      ],
+      "limitation": "Bounded lifecycle/create exists; broader topology and multiworld contracts remain open.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/46",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/131",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/132"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "ACT-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-server/src/lib.rs"
+      ],
+      "limitation": "Demand activation exists in supported systems; absence/last-consumer invariants are not universal parity claims.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/37",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/139"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PHY-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-physics/src/lib.rs"
+      ],
+      "limitation": "Explicit physics interfaces/capabilities; unsupported domains must remain errors.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PHY-02",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-physics-tpe/src/lib.rs",
+        "docs/TPE_SCENE.md"
+      ],
+      "limitation": "TPE kinematics/overlap subset, not a full dynamic solver.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PHY-03",
+      "status": "retired",
+      "source_paths": [
+        "docs/DECISIONS.md"
+      ],
+      "limitation": "DART backend cancelled by owner D33; no future implementation obligation.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PHY-04",
+      "status": "retired",
+      "source_paths": [
+        "docs/DECISIONS.md"
+      ],
+      "limitation": "MuJoCo backend cancelled by owner D33; no future implementation obligation.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PHY-05",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-physics-rapier/src/lib.rs",
+        "crates/gz-physics-multifidelity/src/lib.rs"
+      ],
+      "limitation": "Rapier f64 and local multifidelity exist with backend-specific topology and precision contracts.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SENSOR-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/lib.rs",
+        "crates/gz-sim-scene/src/imu_lifecycle.rs"
+      ],
+      "limitation": "Supported sensor scheduling/noise/demand exists; retained family variants need individual audit.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/37",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "IO-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-server/src/lib.rs",
+        "docs/WIRE_INTEROPERABILITY.md"
+      ],
+      "limitation": "Canonical command/publication and lifecycle paths; native C++ client compatibility retired.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "LOAD-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/lib.rs",
+        "crates/gz-sim-scene/src/world_create.rs"
+      ],
+      "limitation": "Loaded scenes and bounded runtime create are different admission domains.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/131",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/132"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SLICE-01",
+      "status": "partial",
+      "source_paths": [
+        "docs/LOCAL_CPU_MVP.md",
+        "docs/HEADLESS.md"
+      ],
+      "limitation": "Runnable bounded local worlds exist; the original broad packet is not fully qualified by one example.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/138"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "ASSET-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-assets/src/lib.rs",
+        "crates/gz-render-scene/src/lib.rs"
+      ],
+      "limitation": "Admitted mesh camera rendering is merged; OBJ/DAE materials and diffuse textures remain separate pending work.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/7",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/9",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/36",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/8"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "ASSET-02",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs"
+      ],
+      "limitation": "Terrain/DEM and environmental domains require explicit bounded integration, not parser-only support claims.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/30",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/31"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "RENDER-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-render-worker/src/main.rs",
+        "crates/gz-renderer/src/lib.rs"
+      ],
+      "limitation": "Mesh/plane/light/capacity code merged; embeddable worker PR111 remains separate.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/5",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/139"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "RENDER-02",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-camera-output/src/lib.rs",
+        "crates/gz-sim-scene/src/lib.rs"
+      ],
+      "limitation": "Loaded camera admission remains bounded; programmatic helpers do not establish loaded-mode parity.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/6",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/20",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/21",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/22",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/23",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/24"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "RENDER-03",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs"
+      ],
+      "limitation": "Labels/schema fields do not establish loaded segmentation, thermal or effects admission.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/25",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/26",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/27",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/28",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/29",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/68"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SENSOR-02",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sensors/src/lib.rs",
+        "crates/gz-sim-scene/src/producer_guard.rs"
+      ],
+      "limitation": "Several loaded scalar/IMU/contact/force-torque families exist; NavSat and residual variants remain open.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/19",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/146"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SENSOR-03",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/lidar.rs"
+      ],
+      "limitation": "Planar collision and visual query domains exist; vertical multi-ring scans remain excluded.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/17",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/18"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SENSOR-04",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/producer_guard.rs"
+      ],
+      "limitation": "DVL and environmental loaded families remain unadmitted.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/32",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/35",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/33",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/34"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SENSOR-05",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-camera-output/src/lib.rs",
+        "crates/gz-sim-server/src/lib.rs"
+      ],
+      "limitation": "Bounded scheduling/cancellation exists; all sensor combinations and overload domains are not qualified.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/5",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/37",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/140"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "WORLD-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-scene/src/world_create.rs",
+        "crates/gz-sim-server/src/create.rs"
+      ],
+      "limitation": "Single-link runtime SDF creation exists with explicit limitations and recording refusal.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/46",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/12",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/131",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/132"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "WORLD-02",
+      "status": "partial",
+      "source_paths": [
+        "scripts/local_release_scope.py",
+        "crates/gz-sim-scene/src/world_systems.rs"
+      ],
+      "limitation": "Current release excludes distributed worker source; retained levels/partition behavior requires future admitted slices.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/48",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/49",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/50",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/135"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "LOG-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-mcap/src/lib.rs",
+        "crates/gz-sim-server/src/inputs.rs"
+      ],
+      "limitation": "MCAP and input/scene recording exist; arbitrary upstream log formats and creation replay are not implied.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/43",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/73"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "SCRIPT-01",
+      "status": "partial",
+      "source_paths": [
+        "scripts/qualify-python-wire-client.py"
+      ],
+      "limitation": "Maintained Python wire-client workflow remains distinct from retired dynamic system loading.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/42"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "CLI-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-sim-cli/src/main.rs",
+        "docs/LOCAL_CPU_MVP.md"
+      ],
+      "limitation": "Simulator commands/examples exist; retained grammar/discovery and package ownership need audit.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/44"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "MATH-01",
+      "status": "partial",
+      "source_paths": [
+        "crates/gz-physics/src/lib.rs",
+        "planning/test-ledger.json"
+      ],
+      "limitation": "Reuse maintained math; historical header inventory is not complete semantic parity.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/136",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/137"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PERF-01",
+      "status": "partial",
+      "source_paths": [
+        "docs/measurements/local-manipulation/terrain-walk.md",
+        "docs/R36_CACHE_SCOPE.md"
+      ],
+      "limitation": "Existing measurements retain original source/hardware/workload limits; no new controlled speedup measured.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/67",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/66",
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/140"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "PKG-01",
+      "status": "partial",
+      "source_paths": [
+        "scripts/package-preview.py",
+        "docs/LOCAL_CPU_MVP.md"
+      ],
+      "limitation": "Packaging procedure exists; artifacts must be tied to their own source and dependency closure.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/milestones/45"
+      ],
+      "verification": "source_review_only"
+    },
+    {
+      "id": "QUAL-01",
+      "status": "partial",
+      "source_paths": [
+        "scripts/verify.py",
+        "docs/TESTING.md",
+        "docs/RELEASE_POLICY.md"
+      ],
+      "limitation": "Full retained-port qualification remains open; each scoped release requires exact-source gates.",
+      "successors": [
+        "https://halyard-ai.com/natekoenig/GazeboRS/issue/309"
+      ],
+      "verification": "source_review_only"
+    }
+  ]
+}

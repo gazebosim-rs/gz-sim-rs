@@ -233,3 +233,16 @@ narrowed calibration, preserving the existing 1e−4 metre bound. Its oracle doe
 not read installed transforms, GPU assets or output to derive expectations.
 Canonical wire, scheduling, installation and native-consumer evidence belong to
 their separate gates; this renderer API does not add packaging or depth pairs.
+
+Metric depth corrects rasterizer subpixel vertex snapping in the fragment
+shader. Each covered fragment intersects its exact pixel-center camera ray with
+its triangle plane, reconstructed from interpolated world positions and their
+screen derivatives. Both plain and lit materials write this depth to the same
+GPU attachment consumed by depth/RGBD readback. Visibility, frame custody and
+readback remain GPU operations; there is no CPU scene-ray substitute. The
+existing `1e-4` metre checks remain unchanged, including oblique box faces.
+The correction does not change raster coverage at silhouettes or make faceted
+curved meshes analytically curved. Degenerate, edge-on fragments retain their
+raster depth when no plane/ray intersection can be formed. Plain materials use
+Bevy's forward PBR functions for the admitted opaque colors; decals, visibility
+range dithering and order-independent transparency are not configured here.

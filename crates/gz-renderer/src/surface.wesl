@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Light on a surface as Ogre 2's default BRDF computes it for a Gazebo material.
 import bevy_pbr::render::{
-    forward_io::{FragmentOutput, VertexOutput},
+    forward_io::VertexOutput,
     mesh_view_bindings::{lights as shadow_lights, view},
     shadows::fetch_directional_shadow,
 };
+
+import gz_renderer::metric_depth::{MetricFragmentOutput, metric_depth};
 
 const PI: f32 = 3.14159265;
 // What Gazebo gives a material that is not physically based.
@@ -78,7 +80,8 @@ fn shadow(light: Light, in: VertexOutput, normal: vec3<f32>) -> f32 {
 }
 
 @fragment
-fn fragment(in: VertexOutput) -> FragmentOutput {
+fn fragment(in: VertexOutput) -> MetricFragmentOutput {
+    let depth = metric_depth(in);
     var normal = in.world_normal;
     let position = in.world_position.xyz;
     // Not in the branch: derivatives need every fragment to take them.
@@ -112,7 +115,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
             / (0.5 + (light.linear + light.quadratic * distance) * distance);
         color += attenuation * cone * reflected(light, normal, to_light, to_eye);
     }
-    var out: FragmentOutput;
+    var out: MetricFragmentOutput;
+    out.depth = depth;
     out.color = vec4(color, 1.0);
     return out;
 }

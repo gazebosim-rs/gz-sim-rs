@@ -1,3 +1,21 @@
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Current delivery: Halyard support baseline / v2.7.0
+
+The owner authorized [Halyard milestone 2](https://halyard-ai.com/natekoenig/GazeboRS/milestones/2)
+through completion and shipment on 2026-12-30. Read the [current source matrix](PORT_BASELINE.md)
+and [release contract](PORT_BASELINE_RELEASE.md). This bounded batch updates documentation,
+traceability and release identity; it does not select later product feature work.
+Halyard is the current planning destination. All earlier current/in-progress
+headings below are historical checkpoints and cannot select obsolete work.
+Preserve existing implementation, normal hooks, strict coverage, exact hosted
+checks and independent audits. Reuse valid evidence and compatible caches only
+where maintained procedures allow it. No historical browser waiver transfers.
+Preserve Fuel, the live demo, pending worktrees and original verification evidence.
+
+## Historical record and continuing architecture constraints
+
 ## Owner priority: D33 backend retirement (2026-11-17)
 
 DART and MuJoCo are cancelled product backends. Their implementation, parity,

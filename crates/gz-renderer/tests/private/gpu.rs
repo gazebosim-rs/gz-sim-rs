@@ -655,12 +655,15 @@ fn directional_install_is_atomic_and_retires_owned_entity() {
         let material = renderer
             .app
             .world()
-            .resource::<Assets<StandardMaterial>>()
+            .resource::<Assets<PlainMaterial>>()
             .get(&material)
             .unwrap();
-        assert!(!material.unlit);
+        assert!(!material.base.unlit);
         assert_eq!(
-            (material.reflectance, material.perceptual_roughness),
+            (
+                material.base.reflectance,
+                material.base.perceptual_roughness
+            ),
             (0.0, 1.0)
         );
     };
@@ -769,12 +772,15 @@ fn directional_install_is_atomic_and_retires_owned_entity() {
     let material = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .get(&material)
         .unwrap();
-    assert!(material.unlit);
+    assert!(material.base.unlit);
     assert_eq!(
-        (material.reflectance, material.perceptual_roughness),
+        (
+            material.base.reflectance,
+            material.base.perceptual_roughness
+        ),
         (
             StandardMaterial::default().reflectance,
             StandardMaterial::default().perceptual_roughness
@@ -1106,7 +1112,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
     let before_materials = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .len();
     let before_camera = *renderer
         .app
@@ -1132,7 +1138,7 @@ fn cylinder_dimensions_and_mixed_ids_preflight_before_scene_mutation() {
             renderer
                 .app
                 .world()
-                .resource::<Assets<StandardMaterial>>()
+                .resource::<Assets<PlainMaterial>>()
                 .len(),
             before_materials
         );
@@ -1451,7 +1457,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
     let materials = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .len();
     let entity = renderer.visuals[&2].entity;
     let material = renderer.visuals[&2].material.id();
@@ -1471,7 +1477,7 @@ fn sphere_preflight_preserves_mixed_scene_and_pending_capture_before_mesh_alloca
         assert!(r.sphere_mesh.is_none() && r.cylinder_mesh.is_none());
         assert_eq!(r.app.world().resource::<Assets<Mesh>>().len(), meshes);
         assert_eq!(
-            r.app.world().resource::<Assets<StandardMaterial>>().len(),
+            r.app.world().resource::<Assets<PlainMaterial>>().len(),
             materials
         );
         assert_eq!(r.visuals.len(), 1);
@@ -1599,7 +1605,7 @@ fn unit_uv_sphere_and_three_shape_replacements_keep_selected_mesh_and_asset_boun
     let original_materials = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .len();
     assert!(renderer.sphere_mesh.is_none() && renderer.cylinder_mesh.is_none());
     let camera = WorldPose {
@@ -1692,7 +1698,7 @@ fn unit_uv_sphere_and_three_shape_replacements_keep_selected_mesh_and_asset_boun
             renderer
                 .app
                 .world()
-                .resource::<Assets<StandardMaterial>>()
+                .resource::<Assets<PlainMaterial>>()
                 .len(),
             original_materials + 1
         );
@@ -1770,7 +1776,7 @@ fn sphere_snapshot_busy_depth_and_cancelled_slot_keep_their_original_ownership()
     let original_materials = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .len();
     let camera = WorldPose {
         translation: DVec3::ZERO,
@@ -1846,7 +1852,7 @@ fn sphere_snapshot_busy_depth_and_cancelled_slot_keep_their_original_ownership()
         renderer
             .app
             .world()
-            .resource::<Assets<StandardMaterial>>()
+            .resource::<Assets<PlainMaterial>>()
             .len(),
         original_materials
     );
@@ -1916,7 +1922,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
     let materials = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .len();
     let camera_transform = *renderer
         .app
@@ -1927,7 +1933,7 @@ fn ellipsoid_each_axis_preflight_preserves_pending_scene_and_shared_bound() {
         assert!(r.sphere_mesh.is_none() && r.cylinder_mesh.is_none());
         assert_eq!(r.app.world().resource::<Assets<Mesh>>().len(), meshes);
         assert_eq!(
-            r.app.world().resource::<Assets<StandardMaterial>>().len(),
+            r.app.world().resource::<Assets<PlainMaterial>>().len(),
             materials
         );
         assert_eq!(r.visuals.len(), 1);
@@ -2049,7 +2055,7 @@ fn ellipsoid_first_reuses_sphere_mesh_and_axis_scale_through_all_replacements() 
     let initial_materials = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .len();
     let camera = WorldPose {
         translation: DVec3::ZERO,
@@ -2110,7 +2116,7 @@ fn ellipsoid_first_reuses_sphere_mesh_and_axis_scale_through_all_replacements() 
             renderer
                 .app
                 .world()
-                .resource::<Assets<StandardMaterial>>()
+                .resource::<Assets<PlainMaterial>>()
                 .len(),
             initial_materials + 1
         );
@@ -2172,7 +2178,7 @@ fn ellipsoid_first_reuses_sphere_mesh_and_axis_scale_through_all_replacements() 
         renderer
             .app
             .world()
-            .resource::<Assets<StandardMaterial>>()
+            .resource::<Assets<PlainMaterial>>()
             .len(),
         initial_materials
     );
@@ -2305,7 +2311,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
     let materials = renderer
         .app
         .world()
-        .resource::<Assets<StandardMaterial>>()
+        .resource::<Assets<PlainMaterial>>()
         .len();
     let original = scene.clone();
     let mut invalid = Vec::new();
@@ -2360,7 +2366,7 @@ fn primitive_depth_refusals_preserve_pending_mode_assets_and_nearest_surface() {
             renderer
                 .app
                 .world()
-                .resource::<Assets<StandardMaterial>>()
+                .resource::<Assets<PlainMaterial>>()
                 .len(),
             materials
         );
@@ -2556,6 +2562,22 @@ fn primitive_depth_selected_meshes_and_rgb_transitions_keep_three_asset_ownershi
 #[test]
 fn rgbd_admission_is_effect_free_and_the_real_dual_copy_retains_one_shared_slot() {
     let mut renderer = Renderer::new().unwrap();
+    // Initial and resized targets are copyable before RGBD is installed.
+    for dimensions in [[80, 64], [64, 64]] {
+        assert!(
+            renderer
+                .app
+                .world()
+                .resource::<Assets<Image>>()
+                .get(&renderer.target)
+                .unwrap()
+                .texture_descriptor
+                .usage
+                .contains(wgpu::TextureUsages::COPY_SRC)
+        );
+        renderer.resize_target(dimensions);
+    }
+
     assert!(renderer.take_rgbd_frame().unwrap().is_none());
     assert!(matches!(
         renderer.request_rgbd_readback(),

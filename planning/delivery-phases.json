@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-24",
-  "execution_state": "v2.6.0 implementation and independent source review",
-  "current_phase": "R36-R38",
+  "as_of": "2026-12-30",
+  "execution_state": "active",
+  "current_phase": "H1",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22193,6 +22193,20 @@
       "scope": "Job and reservation traces, reset, archives and first-field diagnosis",
       "acceptance": "docs/R36_SHIFT_RELEASE.md; required review and verification before acceptance",
       "excluded": "General planning, arbitrary fleets, multiple crossings, payload reaction forces"
+    },
+    {
+      "id": "H1",
+      "title": "Current port baseline and traceable support matrix",
+      "max_working_days": 4,
+      "depends_on": [],
+      "scope": "Source-supported 78-system and45-packet matrix; viewer dataflow; historical measurement limits; v2.7.0 support release. Correct the qualification-discovered oblique-face metric-depth precision defect without weakening the retained bound.",
+      "acceptance": "Independent review, complete traceability and valid exact-source release gates; no full-parity claim.",
+      "status": "implementation",
+      "halyard_issues": [
+        26,
+        27,
+        312
+      ]
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23880,23 +23894,24 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "v2.6.0 repeatable warehouse operations",
-  "current_development_phase": "R36-R38",
+  "current_delivery_group": "H1 / v2.7.0 support baseline",
+  "current_development_phase": "H1",
   "board": {
-    "updated_at": "2026-12-17T18:34:36.796507+00:00",
+    "updated_at": "2026-12-30",
     "current": {
-      "title": "R16: world-fixed reaction sensing",
+      "title": "H1: current port baseline and traceable support matrix",
       "items": [
-        "Implement native fixed-joint sensing and Scene/wire regressions; independent review and audit preparation in parallel."
+        "Baseline Source review complete; qualification-discovered depth correction and regression under independent review."
       ]
     },
-    "done": [
-      "R15 accepted on exact Main e86a2836 with all required gates."
-    ],
+    "done": [],
     "next": [
-      "Run one consolidated required cycle after the full implementation/review batch."
+      "Consolidated required checks and independent audits",
+      "Main-contained v2.7.0 publication after all gates pass"
     ],
-    "blockers": []
+    "blockers": [
+      "Halyard312: fix owned color-target COPY_SRC allocation for RGB-to-RGBD transition; original XYZ precision failures now pass."
+    ]
   },
   "parallel_source_phases": [
     "R14 CLI/runtime",
@@ -24050,7 +24065,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Bounded job queues, physical return deliveries, fair crossing reservations and complete shift replay",
+  "current_development_task": "Finish the qualification-discovered oblique-face metric-depth correction, review the complete batch, and qualify the H1 baseline release.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -74500,12 +74515,18 @@
     "historical_results_unchanged": true
   },
   "current_checkpoint": {
-    "phase": "R36-R38",
-    "state": "implementation_and_source_review",
-    "base": "74ca0c844ee28ef770108a28c8a1204d6391d651",
-    "contract": "docs/R36_SHIFT_RELEASE.md",
+    "phase": "H1",
+    "state": "failure_correction",
+    "base": "0ca059213d785c48b97c87de4e9d3587e5ddac91",
+    "contract": "docs/PORT_BASELINE_RELEASE.md",
     "accepted": false,
-    "checks_run": false
+    "checks_run": true,
+    "blocking_issue": 312,
+    "failed_attempt_seconds": [
+      211.176078388,
+      1237.990837646,
+      896.760260857
+    ]
   },
   "previous_provisioning_current_checkpoint": {
     "phase": "R14",
@@ -75152,5 +75173,35 @@
     "release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.5.0",
     "browser_qualification": "WAIVED BY OWNER / UNVERIFIED for v2.5.0 only",
     "other_gates_passed": true
+  },
+  "planning_url": "https://halyard-ai.com/natekoenig/GazeboRS/milestones/2",
+  "historical_current_fields_before_H1": {
+    "current_delivery_group": "v2.6.0 repeatable warehouse operations",
+    "current_development_phase": "R36-R38",
+    "current_development_task": "Bounded job queues, physical return deliveries, fair crossing reservations and complete shift replay",
+    "current_checkpoint": {
+      "phase": "R36-R38",
+      "state": "implementation_and_source_review",
+      "base": "74ca0c844ee28ef770108a28c8a1204d6391d651",
+      "contract": "docs/R36_SHIFT_RELEASE.md",
+      "accepted": false,
+      "checks_run": false
+    },
+    "board": {
+      "updated_at": "2026-12-17T18:34:36.796507+00:00",
+      "current": {
+        "title": "R16: world-fixed reaction sensing",
+        "items": [
+          "Implement native fixed-joint sensing and Scene/wire regressions; independent review and audit preparation in parallel."
+        ]
+      },
+      "done": [
+        "R15 accepted on exact Main e86a2836 with all required gates."
+      ],
+      "next": [
+        "Run one consolidated required cycle after the full implementation/review batch."
+      ],
+      "blockers": []
+    }
   }
 }

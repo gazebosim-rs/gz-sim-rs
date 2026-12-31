@@ -2600,7 +2600,7 @@ dependencies = [
 
 [[package]]
 name = "gz-assets"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "base64",
  "glam 0.33.12",
@@ -2618,7 +2618,7 @@ dependencies = [
 
 [[package]]
 name = "gz-camera-output"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "gz-render-client",
@@ -2661,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "gz-mcap"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "clap",
  "gz-sim-proto",
@@ -2677,7 +2677,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2688,7 +2688,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-gpu"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
@@ -2713,7 +2713,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-multifidelity"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "gz-physics",
@@ -2723,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-rapier"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "bincode",
@@ -2738,7 +2738,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-tpe"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2753,7 +2753,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-xpbd"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bincode",
  "glam 0.33.12",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-client"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "gz-render-protocol",
  "rustix",
@@ -2804,7 +2804,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-frame"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "glam 0.33.12",
  "gz-sensors",
@@ -2813,7 +2813,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-protocol"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "gz-sensors",
  "serde",
@@ -2822,7 +2822,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-scene"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2837,7 +2837,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-test-support"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "gz-camera-output",
  "gz-render-client",
@@ -2853,7 +2853,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-worker"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2877,7 +2877,7 @@ dependencies = [
 
 [[package]]
 name = "gz-renderer"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy",
  "glam 0.33.12",
@@ -2890,7 +2890,7 @@ dependencies = [
 
 [[package]]
 name = "gz-ros-bridge"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "gz-sim-proto",
  "gz-sim-scene",
@@ -2903,7 +2903,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sensors"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "glam 0.33.12",
  "rand_chacha 0.10.0",
@@ -2913,7 +2913,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-cli"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
@@ -2955,7 +2955,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-core"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "thiserror 2.0.18",
@@ -2963,7 +2963,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-proto"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "gz-prost-derive",
  "prost",
@@ -2978,7 +2978,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-scene"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
@@ -3009,7 +3009,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-server"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bevy_ecs",
  "crossbeam-channel",

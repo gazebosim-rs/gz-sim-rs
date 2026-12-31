@@ -766,6 +766,8 @@ class UbuntuBootstrapSources(unittest.TestCase):
             package = 'gz-fixture-' + name
             source = root / (package + str(version))
             (source / 'DEBIAN').mkdir(parents=True)
+            # dpkg requires this mode independently of the caller's umask.
+            (source / 'DEBIAN').chmod(0o755)
             (source / payload).mkdir(parents=True)
             (source / payload / name).write_text(str(version))
             control = (f'Package: {package}\nVersion: {version}\nArchitecture: all\n'
