@@ -1388,6 +1388,7 @@ fn mesh_visuals_name_their_local_file_and_the_rest_is_refused() {
         Geometry::Mesh {
             path: "/robot/meshes/arm.stl".to_owned(),
             scale: mesh.scale,
+            own_materials: false,
         }
     );
     let refused = [
@@ -2226,4 +2227,60 @@ fn scalar_non_square_calibration_preserves_intrinsic_projection_precedence() {
         ),
         (320, 240)
     );
+}
+
+#[test]
+fn an_obj_mesh_without_a_material_shows_those_of_its_file() {
+    let extract = |file: &str, depth: bool| {
+        let source = if depth {
+            DEPTH_PRIMITIVES_SCENE
+        } else {
+            ELLIPSOID_SCENE
+        };
+        let (mut sim, id) = ellipsoid_source(source);
+        let visual = ellipsoid_visual(&sim);
+        let visual_id = sim
+            .world()
+            .get::<gz_sim_core::EntityId>(visual)
+            .unwrap()
+            .get();
+        let mesh = sdformat::Mesh {
+            uri: file.to_owned(),
+            scale: [1.0; 3],
+            submesh: String::new(),
+            center_submesh: false,
+            optimization: sdformat::MeshOptimization::None,
+            convex_decomposition: None,
+            source: sdformat::Source {
+                uri: "file:///robot/model.sdf".into(),
+                line: 1,
+                column: 1,
+            },
+        };
+        let mut entity = sim.world_mut().entity_mut(visual);
+        entity.get_mut::<gz_sim_scene::VisualGeometry>().unwrap().0 =
+            Arc::new(sdformat::Geometry::Mesh(mesh));
+        entity.remove::<gz_sim_scene::VisualMaterial>();
+        let visuals = match extract_camera(&sim, id, 1, [0.0; 3]) {
+            Ok(Request::CalibratedDepthShapeSnapshot { visuals, .. }) if depth => visuals,
+            Ok(Request::CalibratedShapeSnapshot { visuals, .. }) if !depth => visuals,
+            Ok(other) => panic!("{other:?}"),
+            Err(error) => {
+                assert_eq!(error, SnapshotError::MissingVisualData(visual_id));
+                return None;
+            }
+        };
+        let shape = visuals.into_iter().find(|shape| shape.id == visual_id);
+        let gz_render_protocol::Geometry::Mesh { own_materials, .. } = shape.unwrap().geometry
+        else {
+            panic!("a mesh")
+        };
+        Some(own_materials)
+    };
+    assert_eq!(extract("arm.obj", false), Some(true));
+    // A depth image needs no colors.
+    assert_eq!(extract("arm.obj", true), Some(false));
+    for depth in [false, true] {
+        assert_eq!(extract("arm.stl", depth), None);
+    }
 }

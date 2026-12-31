@@ -38,6 +38,7 @@ struct GpuSurface {
     diffuse: Vec3,
     light_count: u32,
     specular: Vec3,
+    roughness: f32,
     glow: Vec3,
     lights: [GpuLight; MAX_LIGHTS],
 }
@@ -102,6 +103,10 @@ pub(super) fn prepare(lighting: &Lighting, origin: DVec3) -> Result<Prepared, Re
             .chain(of_surfaces)
             .chain(of_lights)
             .all(|c| color(&c))
+        || !lighting
+            .surfaces
+            .iter()
+            .all(|surface| (0.0..=1.0).contains(&surface.roughness))
     {
         return Err(RenderError::InvalidLight);
     }
@@ -226,6 +231,7 @@ impl LitScene {
                 id: shape.id,
                 specular: [0.0; 3],
                 emissive: [0.0; 3],
+                roughness: SDF_ROUGHNESS,
                 casts_shadows: true,
                 visible: true,
             };
@@ -235,6 +241,7 @@ impl LitScene {
                 diffuse,
                 light_count: prepared.count,
                 specular: extra.specular.into(),
+                roughness: extra.roughness,
                 glow: diffuse * Vec3::from(lighting.ambient) / std::f32::consts::PI
                     + Vec3::from(extra.emissive),
                 lights: prepared.lights,

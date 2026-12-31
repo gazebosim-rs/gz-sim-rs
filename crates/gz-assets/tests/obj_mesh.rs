@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use gz_assets::mesh::{decode_obj, decode_stl, load, obj_visual_glb, stl_visual_glb};
+use gz_assets::mesh::{
+    Material, decode_obj, decode_stl, load, load_painted, obj_visual_glb, stl_visual_glb,
+};
 use sdformat::{Mesh, MeshOptimization, Source};
 use std::fs;
 
@@ -114,7 +116,7 @@ fn collisions_ignore_the_materials_that_an_obj_names() {
     let plain = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 3 4\n";
     let expected = load(plain).expect("plain");
     // There is no such file, and names may have spaces.
-    let named = "mtllib ../no such.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl Red steel\nf 1 2 3\nusemtl\nf 1 3 4\n";
+    let named = "mtllib ../no such.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl Red steel\nf 1 2 3\nusemtl\nusemtl#x\nf 1 3 4\n";
     let actual = load(named).expect("materials");
     assert_eq!(actual.vertices, expected.vertices);
     assert_eq!(actual.triangles, expected.triangles);
@@ -305,4 +307,119 @@ fn obj_local_resource_admission_preserves_options_and_symlink_boundary() {
         .expect("symlink");
         assert!(load(&input(root.path(), "escape.obj", [1.; 3])).is_err());
     }
+}
+
+#[test]
+fn an_obj_is_painted_in_the_materials_of_its_file() {
+    let root = tempfile::tempdir().expect("fixture");
+    fs::create_dir(root.path().join("paint")).expect("directory");
+    let shape = root.path().join("shape.obj");
+    let paint = |obj: &str, mtl: &str| {
+        fs::write(&shape, obj).expect("OBJ");
+        fs::write(root.path().join("paint/a.mtl"), mtl).expect("MTL");
+        load_painted(&shape)
+    };
+    let corners = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n";
+    // The second face has no area, and the last is of the first material again.
+    let obj = format!(
+        "mtllib paint/none.mtl paint/a.mtl\n{corners}o one\nusemtl Red steel\nf 1 2 3\nf 1 1 2\nusemtl glow\nf 2 4 3\no two\nusemtl Red steel\nf 1 3 4\n"
+    );
+    let mtl = "newmtl unused\nmap_Kd a.png\nnewmtl glow\nKe 0 0.25 3\nPr 0.5\nnewmtl Red steel\nNs 250\nKa 1 1 1\nKd 1 0.5 0\nKs 0.5 0.5 0.25\nd 1\nillum 3\n";
+    let parts = paint(&obj, mtl).expect("painted");
+    let [(glow, lit), (red, steel)] = &parts[..] else {
+        panic!("{parts:?}")
+    };
+    let expected = Material {
+        diffuse: [1.0, 0.5, 0.0],
+        specular: [0.5, 0.5, 0.25],
+        emissive: [0.0; 3],
+        roughness: 0.0,
+    };
+    assert_eq!(*red, expected);
+    let expected = Material {
+        diffuse: [0.0; 3],
+        specular: [0.0; 3],
+        emissive: [0.0, 0.25, 1.0],
+        roughness: 0.5,
+    };
+    assert_eq!(*glow, expected);
+    let origin = [0.0; 3];
+    let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    assert_eq!(lit.vertices, [x, z, y]);
+    assert_eq!(lit.triangles, [[0, 1, 2]]);
+    assert_eq!(steel.vertices, [origin, x, y, z]);
+    assert_eq!(steel.triangles, [[0, 1, 2], [0, 2, 3]]);
+
+    let one = |material: &str, lines: &str| {
+        let obj =
+            format!("mtllib paint/none.mtl paint/a.mtl\n{corners}usemtl {material}\nf 1 2 3\n");
+        paint(&obj, &format!("newmtl a\n{lines}\n"))
+    };
+    for lines in [
+        "Kd 1 1 1\nTr 0\nPm 0\nKa 0",
+        "Tr 1\nd 1",
+        "d 1\nTr 1",
+        "Pr 0.5 # rough",
+        "Kd 1 0 0 # red",
+        "map_Kd\nillum 2.0\nNs",
+        "# caf\u{e9}",
+        // No new material.
+        "newmtl\nKd 1 1 1",
+    ] {
+        assert!(one("a", lines).is_ok(), "{lines}");
+    }
+    // Of materials of one name the first, and names may have `#`, tabs before and spaces.
+    let colors = "newmtl a\nKd 0 1 0\nnewmtl a #2\nKd 0 0 1\nnewmtl b\nKd 1";
+    for name in ["a", "\ta", "a #2"] {
+        let [(material, _)] = &one(name, &format!("Kd 1 0 0\n{colors}")).expect(name)[..] else {
+            panic!("{name}")
+        };
+        let blue = f32::from(u8::from(name.contains('#')));
+        assert_eq!(material.diffuse, [1.0 - blue, 0.0, blue], "{name}");
+    }
+    for (lines, reason) in [
+        ("map_Kd a.png", "textures"),
+        ("map_Pr a.png", "textures"),
+        ("norm a.png", "textures"),
+        ("d 0.5", "transparency"),
+        ("Tr 0.5", "transparency"),
+        ("Pm 1", "metal"),
+        ("Pr 2", "roughness"),
+        ("Pr x", "Pr lacks"),
+        ("Kd NaN 0 0", "Kd lacks"),
+        ("Kd 1", "Kd lacks"),
+        ("Ke a b c", "Ke lacks"),
+        ("Pr -0.5", "roughness"),
+    ] {
+        let error = one("a", lines).expect_err(lines);
+        assert!(error.0.contains(reason), "{lines}: {error}");
+    }
+    let error = one("other", "Kd 1 1 1").expect_err("no such material");
+    assert!(error.0.contains("no material \"other\""), "{error}");
+    let error = paint(TRIANGLE, "").expect_err("no material");
+    assert!(error.0.contains("without a material"), "{error}");
+
+    let library = |name: &str| {
+        let obj = format!("mtllib {name}\n{corners}usemtl a\nf 1 2 3\n");
+        paint(&obj, "newmtl a\n").expect_err(name).0
+    };
+    let error = library("none.mtl");
+    assert!(error.contains("none.mtl"), "{error}");
+    let outside = tempfile::NamedTempFile::new().expect("file");
+    let error = library(outside.path().to_str().expect("path"));
+    assert!(error.contains("outside its directory"), "{error}");
+
+    let names = format!("mtllib {}\n", "none.mtl ".repeat(200)).repeat(21);
+    let error = paint(&format!("{names}{TRIANGLE}"), "").expect_err("too many files");
+    assert!(error.0.contains("4096 material files"), "{error}");
+    let many = "newmtl a\n".repeat(4097);
+    let error = one("a", &many).expect_err("too many materials");
+    assert!(error.0.contains("4096 materials"), "{error}");
+    // A file counts once, and all of them together are bounded.
+    let filler = format!("newmtl a\n#{}\n", " ".repeat(9 << 20));
+    let twice = format!("mtllib paint/a.mtl\nmtllib paint/a.mtl\n{corners}usemtl a\nf 1 2 3\n");
+    assert!(paint(&twice, &filler).is_ok());
+    fs::write(root.path().join("b.mtl"), &filler).expect("MTL");
+    let error = paint(&format!("mtllib b.mtl\n{twice}"), &filler).expect_err("two large files");
+    assert!(error.0.contains("exceed 16 MiB"), "{error}");
 }

@@ -53,7 +53,9 @@ mod rgbd;
 pub use rgbd::RgbdFrame;
 #[path = "surface.rs"]
 mod surface;
-pub use gz_render_protocol::{Light, LightKind, Lighting, MAX_LIGHTS, MAX_VISUALS, Reach, Surface};
+pub use gz_render_protocol::{
+    Light, LightKind, Lighting, MAX_LIGHTS, MAX_VISUALS, Reach, SDF_ROUGHNESS, Surface,
+};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;

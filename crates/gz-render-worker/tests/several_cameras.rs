@@ -607,3 +607,70 @@ fn a_mesh_looks_like_the_box_it_describes() {
         .to_string();
     assert!(error.contains("missing.obj"), "{error}");
 }
+
+#[test]
+fn an_obj_mesh_without_a_material_has_those_of_its_file() {
+    let root = tempfile::tempdir().unwrap();
+    // Before the wall, facing the camera: to the left red, to the right green.
+    let obj = "mtllib a.mtl\nv 0 2 -2\nv 0 2 2\nv 0 0 -2\nv 0 0 2\nv 0 -2 -2\nv 0 -2 2\nusemtl red\nf 1 3 4\nf 1 4 2\nusemtl green\nf 3 5 6\nf 3 6 4\n";
+    std::fs::write(root.path().join("a.obj"), obj).unwrap();
+    let view = |glow: &str, properties: &str, elements: &str| {
+        let mtl = format!("newmtl green\nKd 0 0.4 0\n{glow}\nnewmtl red\nKd 0.4 0 0\n");
+        std::fs::write(root.path().join("a.mtl"), mtl).unwrap();
+        let uri = root.path().join("a.obj");
+        let mesh = format!(
+            "<visual name='shape'><pose relative_to='body'>-1 0 0 0 0 0</pose>{properties}<geometry><mesh><uri>file://{}</uri><scale>1 0.5 0.5</scale></mesh></geometry></visual>",
+            uri.display()
+        );
+        rgbd_view_in(&mesh, elements).map(|[color, depth]| {
+            // The wall, the red, the green and the wall again.
+            let row = [2, 100, 220, 317].map(|column| {
+                let start = 3 * (100 * 320 + column);
+                <[u8; 3]>::try_from(&color[start..start + 3]).unwrap()
+            });
+            (row, depths(&depth)[100 * 320 + 100])
+        })
+    };
+    let (row, metres) = view("", "", "").unwrap();
+    let [wall, red, green, right] = row;
+    assert_eq!([wall, right], [[255, 0, 0]; 2]);
+    assert!(
+        red[0] > 100 && red[0] < 200 && red[1..] == [0; 2],
+        "{red:?}"
+    );
+    assert_eq!(green, [0, red[0], 0]);
+    assert!((metres - 1.5).abs() < 1e-4, "{metres}");
+
+    // A material of the scene that glows needs a light too.
+    let error = view("Ke 0 0 0.5", "", "").unwrap_err();
+    assert!(format!("{error:?}").contains("needs a light"), "{error:?}");
+    let sun = |shadows: bool| {
+        format!(
+            "<light name='sun' type='directional'><cast_shadows>{shadows}</cast_shadows><diffuse>0.8 0.8 0.8 1</diffuse><direction>1 0 0</direction></light>"
+        )
+    };
+    let (lit, _) = view("Ke 0 0 0.5", "", &sun(false)).unwrap();
+    let [_, red, green, _] = lit;
+    assert!(red[0] > 100 && red[1..] == [0; 2], "{red:?}");
+    assert!(green[0] == 0 && green[1] == red[0], "{green:?}");
+    // Half as bright, in sRGB.
+    assert!(green[2].abs_diff(188) <= 1, "{green:?}");
+
+    // Each material counts as a visual.
+    let shape = |index| {
+        format!(
+            "<visual name='v{index}'><geometry><box><size>1 1 1</size></box></geometry><material><diffuse>1 1 1 1</diffuse></material></visual>"
+        )
+    };
+    let many: String = (0..4090).map(shape).collect();
+    let many = |more: usize| {
+        let more: String = (5000..5000 + more).map(shape).collect();
+        format!(
+            "<model name='many'><pose>0 0 -50 0 0 0</pose><static>true</static><link name='l'><collision name='c'><geometry><box><size>1 1 1</size></box></geometry></collision>{many}{more}</link></model>"
+        )
+    };
+    // With the wall and the two of the file.
+    assert!(view("", "", &many(3)).is_ok());
+    let error = format!("{:?}", view("", "", &many(4)).unwrap_err());
+    assert!(error.contains("at most 4096"), "{error}");
+}

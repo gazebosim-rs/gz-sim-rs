@@ -9,13 +9,14 @@ mod exit_deadline;
 
 use exit_deadline::ExitDeadline;
 use glam::{DQuat, DVec3};
+use gz_assets::mesh::Material;
 use gz_render_frame::{
     WorldPose,
     camera::{Calibration, CameraConfig},
 };
 use gz_render_protocol::{
-    Camera, FailureKind, Geometry, PROTOCOL_VERSION, Reply, Request, ShapeVisual, Stamp, Visual,
-    read_request, write_reply,
+    Camera, FailureKind, Geometry, Lighting, MAX_VISUALS, PROTOCOL_VERSION, Reply, Request,
+    ShapeVisual, Stamp, Surface, Visual, read_request, write_reply,
 };
 use gz_renderer::{
     BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, MeshId, MeshVisual, PlaneVisual,
@@ -43,7 +44,7 @@ enum WorkerRequest {
         origin: [f64; 3],
         visuals: WorkerVisuals,
         camera: Option<Box<Camera>>,
-        lighting: Option<Box<gz_render_protocol::Lighting>>,
+        lighting: Option<Box<Lighting>>,
         kind: CaptureKind,
     },
     Capture {
@@ -371,28 +372,177 @@ impl From<RenderError> for SnapshotFailure {
     }
 }
 
-/// The mesh files read so far.
+/// The mesh files read so far, once in one color and once in their own materials.
 #[derive(Default)]
-struct Meshes(BTreeMap<String, MeshId>);
+struct Meshes {
+    files: BTreeMap<(String, bool), Vec<Part>>,
+    /// The identities of the further parts of a visual, whose first part has its own.
+    further: BTreeMap<(u64, usize), u64>,
+}
+
+struct Part {
+    mesh: MeshId,
+    material: Option<Material>,
+}
 
 impl Meshes {
     fn load(&mut self, renderer: &mut Renderer, visuals: &[ShapeVisual]) -> Result<(), String> {
         for visual in visuals {
-            let Geometry::Mesh { path, .. } = &visual.geometry else {
+            let Geometry::Mesh {
+                path,
+                own_materials,
+                ..
+            } = &visual.geometry
+            else {
                 continue;
             };
-            let Entry::Vacant(entry) = self.0.entry(path.clone()) else {
+            let Entry::Vacant(entry) = self.files.entry((path.clone(), *own_materials)) else {
                 continue;
             };
             let named = |error: &dyn std::fmt::Display| format!("mesh {path}: {error}");
-            let mesh = gz_assets::mesh::load_visible(path.as_ref()).map_err(|e| named(&e))?;
-            let id = renderer
-                .add_mesh(&mesh.vertices, &mesh.triangles)
-                .map_err(|e| named(&e))?;
-            entry.insert(id);
+            let meshes = if *own_materials {
+                gz_assets::mesh::load_painted(path.as_ref()).map(|parts| {
+                    let part = |(material, mesh)| (Some(material), mesh);
+                    parts.into_iter().map(part).collect()
+                })
+            } else {
+                gz_assets::mesh::load_visible(path.as_ref()).map(|mesh| vec![(None, mesh)])
+            };
+            let mut parts = Vec::new();
+            for (material, mesh) in meshes.map_err(|e| named(&e))? {
+                let mesh = renderer
+                    .add_mesh(&mesh.vertices, &mesh.triangles)
+                    .map_err(|e| named(&e))?;
+                parts.push(Part { mesh, material });
+            }
+            entry.insert(parts);
         }
         Ok(())
     }
+
+    /// The visuals to render: of a file that shows its own materials, one for each. Their
+    /// surfaces replace that of the whole.
+    fn visuals(
+        &mut self,
+        renderer: &mut Renderer,
+        shapes: Vec<ShapeVisual>,
+        lighting: Option<&mut Lighting>,
+    ) -> Result<Vec<PrimitiveVisual>, String> {
+        self.load(renderer, &shapes)?;
+        let mut surfaces = Vec::new();
+        let mut visuals = Vec::with_capacity(shapes.len());
+        for shape in shapes {
+            let ShapeVisual { id, color, .. } = shape;
+            let pose = WorldPose {
+                translation: DVec3::from_array(shape.translation),
+                rotation: DQuat::from_array(shape.rotation),
+            };
+            visuals.push(match shape.geometry {
+                Geometry::Box { size } => PrimitiveVisual::Box(BoxVisual {
+                    id,
+                    pose,
+                    size: size.into(),
+                    color,
+                }),
+                Geometry::Cylinder { radius, length } => {
+                    PrimitiveVisual::Cylinder(CylinderVisual {
+                        id,
+                        pose,
+                        radius,
+                        length,
+                        color,
+                    })
+                }
+                Geometry::Sphere { radius } => PrimitiveVisual::Sphere(SphereVisual {
+                    id,
+                    pose,
+                    radius,
+                    color,
+                }),
+                Geometry::Ellipsoid { radii } => PrimitiveVisual::Ellipsoid(EllipsoidVisual {
+                    id,
+                    pose,
+                    radii: radii.into(),
+                    color,
+                }),
+                Geometry::Plane { size } => PrimitiveVisual::Plane(PlaneVisual {
+                    id,
+                    pose,
+                    size: size.into(),
+                    color,
+                }),
+                Geometry::Mesh {
+                    path,
+                    scale,
+                    own_materials,
+                } => {
+                    for (index, part) in self.files[&(path, own_materials)].iter().enumerate() {
+                        let part_id = part_id(&mut self.further, id, index);
+                        if let Some(material) = part.material {
+                            surfaces.push((id, part_id, material));
+                        }
+                        visuals.push(PrimitiveVisual::Mesh(MeshVisual {
+                            id: part_id,
+                            pose,
+                            mesh: part.mesh,
+                            scale: scale.into(),
+                            color: part.material.map_or(color, |material| material.diffuse),
+                        }));
+                    }
+                    continue;
+                }
+            });
+        }
+        if visuals.len() > MAX_VISUALS {
+            return Err(format!(
+                "the visuals and the further materials of meshes are {}, and at most {MAX_VISUALS} are supported",
+                visuals.len()
+            ));
+        }
+        if surfaces.is_empty() {
+            return Ok(visuals);
+        }
+        let Some(lighting) = lighting else {
+            // As for a material of the scene.
+            return match surfaces.iter().find(|(_, _, m)| m.emissive != [0.0; 3]) {
+                Some((id, ..)) => Err(format!("visual {id} glows, which needs a light")),
+                None => Ok(visuals),
+            };
+        };
+        add_surfaces(&mut lighting.surfaces, surfaces);
+        Ok(visuals)
+    }
+}
+
+/// The identity of a part of a visual: that of the visual for the first, and one that stays the
+/// same for each of the others.
+fn part_id(further: &mut BTreeMap<(u64, usize), u64>, visual: u64, index: usize) -> u64 {
+    // Those of a scene count up from one.
+    let next = u64::MAX - further.len() as u64;
+    match index {
+        0 => visual,
+        _ => *further.entry((visual, index)).or_insert(next),
+    }
+}
+
+/// Gives each part, as (visual, part, material), its own surface. Whether it shows and casts
+/// shadows is up to the visual.
+fn add_surfaces(surfaces: &mut Vec<Surface>, parts: Vec<(u64, u64, Material)>) {
+    let mut all: BTreeMap<_, _> = surfaces.drain(..).map(|s| (s.id, s)).collect();
+    for (visual, id, material) in parts {
+        // The first part takes the place of the visual, with the same flags.
+        let whole = all.get(&visual);
+        let surface = Surface {
+            id,
+            specular: material.specular,
+            emissive: material.emissive,
+            roughness: material.roughness,
+            casts_shadows: whole.is_none_or(|whole| whole.casts_shadows),
+            visible: whole.is_none_or(|whole| whole.visible),
+        };
+        all.insert(id, surface);
+    }
+    surfaces.extend(all.into_values());
 }
 
 fn snapshot_reply(
@@ -592,12 +742,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 true,
                             );
                         }
-                        if let WorkerVisuals::Shapes(visuals) = &visuals
-                            && let Err(error) = meshes.load(&mut renderer, visuals)
-                        {
-                            let kind = FailureKind::InvalidSnapshot;
-                            break 'dispatch (Some(failure(kind, Some(request_id), error)), false);
-                        }
                         let (snapshot, primitive_snapshot) = match visuals {
                             WorkerVisuals::Boxes(visuals) => (
                                 Some(Snapshot {
@@ -619,76 +763,33 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 }),
                                 None,
                             ),
-                            WorkerVisuals::Shapes(visuals) => (
-                                None,
-                                Some(PrimitiveSnapshot {
-                                    epoch: stamp.epoch,
-                                    time: Duration::new(stamp.seconds, stamp.nanoseconds),
-                                    origin: DVec3::from_array(origin),
-                                    visuals: visuals
-                                        .into_iter()
-                                        .map(|v| {
-                                            let pose = WorldPose {
-                                                translation: DVec3::from_array(v.translation),
-                                                rotation: DQuat::from_array(v.rotation),
-                                            };
-                                            match v.geometry {
-                                                Geometry::Box { size } => {
-                                                    PrimitiveVisual::Box(BoxVisual {
-                                                        id: v.id,
-                                                        pose,
-                                                        size: DVec3::from_array(size),
-                                                        color: v.color,
-                                                    })
-                                                }
-                                                Geometry::Cylinder { radius, length } => {
-                                                    PrimitiveVisual::Cylinder(CylinderVisual {
-                                                        id: v.id,
-                                                        pose,
-                                                        radius,
-                                                        length,
-                                                        color: v.color,
-                                                    })
-                                                }
-                                                Geometry::Sphere { radius } => {
-                                                    PrimitiveVisual::Sphere(SphereVisual {
-                                                        id: v.id,
-                                                        pose,
-                                                        radius,
-                                                        color: v.color,
-                                                    })
-                                                }
-                                                Geometry::Plane { size } => {
-                                                    PrimitiveVisual::Plane(PlaneVisual {
-                                                        id: v.id,
-                                                        pose,
-                                                        size: size.into(),
-                                                        color: v.color,
-                                                    })
-                                                }
-                                                Geometry::Mesh { path, scale } => {
-                                                    PrimitiveVisual::Mesh(MeshVisual {
-                                                        id: v.id,
-                                                        pose,
-                                                        mesh: meshes.0[&path],
-                                                        scale: scale.into(),
-                                                        color: v.color,
-                                                    })
-                                                }
-                                                Geometry::Ellipsoid { radii } => {
-                                                    PrimitiveVisual::Ellipsoid(EllipsoidVisual {
-                                                        id: v.id,
-                                                        pose,
-                                                        radii: DVec3::from_array(radii),
-                                                        color: v.color,
-                                                    })
-                                                }
-                                            }
-                                        })
-                                        .collect(),
-                                    lighting: lighting.map(|lighting| *lighting),
-                                }),
-                            ),
+                            WorkerVisuals::Shapes(shapes) => {
+                                let mut lighting = lighting.map(|lighting| *lighting);
+                                let visuals = match meshes.visuals(
+                                    &mut renderer,
+                                    shapes,
+                                    lighting.as_mut(),
+                                ) {
+                                    Ok(visuals) => visuals,
+                                    Err(error) => {
+                                        let kind = FailureKind::InvalidSnapshot;
+                                        break 'dispatch (
+                                            Some(failure(kind, Some(request_id), error)),
+                                            false,
+                                        );
+                                    }
+                                };
+                                (
+                                    None,
+                                    Some(PrimitiveSnapshot {
+                                        epoch: stamp.epoch,
+                                        time: Duration::new(stamp.seconds, stamp.nanoseconds),
+                                        origin: DVec3::from_array(origin),
+                                        visuals,
+                                        lighting,
+                                    }),
+                                )
+                            }
                         };
                         let result = if let Some(camera) = camera {
                             let config = CameraConfig {
